@@ -4,29 +4,31 @@
 
 ### I. Frontend isolation
 
-Use Tauri v2, React, TypeScript and Vite. Business code MUST use only `BackendClient`
-for backend access. No mode branches or direct storage, fixture or Tauri API access.
-Select the adapter only when assembling the application.
+Business code MUST access backend state and operations only through a single
+typed backend client boundary, with no mode branches or direct access to native
+APIs, local persistence or mock fixtures. Select the concrete adapter only at
+application composition time.
 
-- `MockAdapter` simulates state in browser memory using fictitious data only. It MUST
-  never accept real secrets or access Tauri commands, live RPC or funds.
-- `TauriIpcAdapter` handles only native IPC, conversion, validation and error mapping.
-  Only it and necessary IPC infrastructure may import Tauri APIs. No localhost server.
-- Wallet releases MUST select Tauri explicitly and exclude Mock debug controls.
-  In Tauri mode, report missing runtime, backend, commands, required capabilities or
-  version mismatches. Never silently fall back to Mock or assume success.
+- Mock adapters MUST simulate state in memory using fictitious data only, and
+  MUST never accept real secrets or access native commands, live RPC or funds.
+- Native adapters MUST handle only IPC transport, conversion, validation and
+  error mapping. Only adapter and IPC infrastructure may import native shell APIs.
+  Do not expose a localhost server for frontend-backend communication.
+- Release builds MUST explicitly bind the native adapter and exclude mock debug
+  controls. Missing runtime, commands, capabilities or version mismatches MUST
+  fail explicitly and never fall back to mock mode.
 
 ### II. IPC contracts
 
-Both adapters MUST share one versioned contract. Pin the JSON Schema draft in
-`contracts/ipc-schema.json`, the sole source for IPC data types. Generate TypeScript types
-from it. Validate Mock requests and both adapters' responses at runtime. Test Rust
-`serde` mappings against contract examples. Keep errors and documentation in sync.
-Check compatibility at startup. Breaking changes MUST bump the contract version and
-document compatibility.
+Mock and native adapters MUST conform to a single versioned IPC contract that
+serves as the sole source of truth for cross-boundary types, errors and schemas.
+Keep frontend types, Rust `serde` mappings and documentation mechanically
+synchronized and verified by automated tests. Validate mock inputs and adapter
+responses at runtime, check contract compatibility at startup, and bump the
+contract version on breaking changes.
 
-Use `camelCase` JSON fields, explicit union tags, ISO 8601 UTC timestamps and opaque
-pagination cursors. Distinguish absent fields, nulls and empty strings.
+Distinguish absent fields, nulls and empty strings, and use explicit union tags,
+ISO 8601 UTC timestamps and opaque pagination cursors.
 
 ### III. Security
 
