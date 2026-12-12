@@ -1,0 +1,590 @@
+import type {
+  BackendClient,
+  Id,
+  Onboarded,
+  SafeError,
+  Sample,
+  UInt,
+  Unsubscribe,
+  Wallet,
+  WalletSummary,
+  WriteCoordinator,
+} from '../backend/client'
+import {
+  applyVersionedSnapshot,
+  createQueryGenerationTracker,
+  type ObservationLifecycle,
+  type ReturnRefreshOutcome,
+  type VersionedRecord,
+} from './records'
+import {
+  createInitialSessionState,
+  sessionReducer,
+  type SessionAction,
+  type SessionState,
+} from './reducer'
+import type { SensitiveCleanupReason, SensitiveCleanupRegistry } from './privacy'
+
+export type WalletListStatus = 'idle' | 'loading' | 'ready' | 'unavailable'
+
+export interface WalletScopeState {
+  readonly session: SessionState
+  readonly wallets: readonly WalletSummary[]
+  readonly walletsStatus: WalletListStatus
+  readonly walletsError: SafeError | null
+  readonly walletLoading: boolean
+  readonly walletError: SafeError | null
+  readonly lockPending: boolean
+  readonly lockAmbiguous: boolean
+  readonly unlockPending: boolean
+  readonly onboardingPending: boolean
+  readonly onboardingError: SafeError | null
+  readonly lastOnboarded: Onboarded | null
+}
+
+export interface WalletScopeControllerOptions {
+  readonly client: BackendClient
+  readonly writeCoordinator: WriteCoordinator
+  readonly lifecycle: ObservationLifecycle
+  readonly cleanup: SensitiveCleanupRegistry
+  readonly initialChainId?: UInt | null
+}
+
+export interface WalletScopeController {
+  getState(): WalletScopeState
+  subscribe(listener: () => void): Unsubscribe
+  refreshWallets(): Promise<boolean>
+  selectWallet(walletId: Id | null): Promise<void>
+  selectNetwork(chainId: UInt | null): Promise<void>
+  reloadSelectedWallet(): Promise<boolean>
+  createSampleWallet(setup: Sample): Promise<Onboarded | null>
+  importSampleWallet(
+    importChoice: Sample,
+    scanOrigin?: { chainId: UInt; height: UInt },
+  ): Promise<Onboarded | null>
+  lockActiveWallet(): Promise<void>
+  reconcileLockState(): Promise<boolean>
+  unlockActiveWallet(): Promise<boolean>
+  handleWalletRefreshNotice(): Promise<void>
+  handleDisconnect(): void
+  handleResume(
+    checkCompatibility: () => Promise<boolean>,
+    refreshScopedRecords?: () => Promise<void>,
+  ): Promise<ReturnRefreshOutcome>
+  clearOnboardingError(): void
+}
+
+/**
+ * Coordinates wallet selection, onboarding, locking/unlocking, permission reloads,
+ * disconnection, and resume transitions.
+ * - Always masks private state and clears sensitive forms/caches BEFORE awaiting IPC.
+ * - Rejects stale generation or older-revision replies even when returning to the same wallet.
+ * - Disposes wallet-scoped observations without cancelling backend work.
+ */
+export function createWalletScopeController(
+  options: WalletScopeControllerOptions,
+): WalletScopeController {
+  const { client, writeCoordinator, lifecycle, cleanup } = options
+  const queries = createQueryGenerationTracker()
+  const listeners = new Set<() => void>()
+
+  let versionedWallet: VersionedRecord<Wallet> | null = null
+  let state: WalletScopeState = {
+    session: createInitialSessionState({
+      chainId: options.initialChainId ?? null,
+    }),
+    wallets: [],
+    walletsStatus: 'idle',
+    walletsError: null,
+    walletLoading: false,
+    walletError: null,
+    lockPending: false,
+    lockAmbiguous: false,
+    unlockPending: false,
+    onboardingPending: false,
+    onboardingError: null,
+    lastOnboarded: null,
+  }
+
+  function emit(): void {
+    for (const listener of [...listeners]) {
+      listener()
+    }
+  }
+
+  function setState(patch: Partial<WalletScopeState>): void {
+    state = { ...state, ...patch }
+    emit()
+  }
+
+  function dispatchSession(action: SessionAction): SessionState {
+    const nextSession = sessionReducer(state.session, action)
+    state = { ...state, session: nextSession }
+    return nextSession
+  }
+
+  function maskAndInvalidate(
+    action: SessionAction,
+    reason: SensitiveCleanupReason,
+    extraPatch?: Partial<WalletScopeState>,
+  ): SessionState {
+    const nextSession = dispatchSession(action)
+    versionedWallet = null
+    queries.invalidate()
+    lifecycle.detachAll()
+    cleanup.clearAll(reason)
+    if (reason === 'lock' || reason === 'disconnect') {
+      writeCoordinator.maskOnLock()
+    }
+    state = {
+      ...state,
+      walletError: null,
+      onboardingError: null,
+      ...extraPatch,
+    }
+    emit()
+    return nextSession
+  }
+
+  async function refreshWallets(): Promise<boolean> {
+    const token = queries.begin('list_wallets')
+    if (state.walletsStatus === 'idle') {
+      setState({ walletsStatus: 'loading', walletsError: null })
+    }
+
+    const res = await client.listWallets({ page: { limit: 50 } })
+    if (!queries.isCurrent('list_wallets', token)) {
+      return false
+    }
+
+    if (!res.ok) {
+      setState({
+        walletsStatus: 'unavailable',
+        walletsError: res.error,
+      })
+      return false
+    }
+
+    setState({
+      wallets: res.result.items,
+      walletsStatus: 'ready',
+      walletsError: null,
+    })
+    return true
+  }
+
+  async function reloadSelectedWallet(): Promise<boolean> {
+    const walletId = state.session.selectedWallet
+    if (walletId === null) {
+      setState({ walletLoading: false, walletError: null })
+      return false
+    }
+
+    const capturedGeneration = state.session.generation
+    const token = queries.begin('get_wallet')
+    setState({ walletLoading: true, walletError: null })
+
+    const res = await client.getWallet({ walletId })
+
+    // Reject stale generation, wallet switch, or superseded query replies.
+    if (
+      capturedGeneration !== state.session.generation ||
+      state.session.selectedWallet !== walletId ||
+      !queries.isCurrent('get_wallet', token)
+    ) {
+      return false
+    }
+
+    if (!res.ok) {
+      setState({
+        walletLoading: false,
+        walletError: res.error,
+      })
+      return false
+    }
+
+    const snapshot = res.result
+    const merge = applyVersionedSnapshot(versionedWallet, {
+      sessionGeneration: capturedGeneration,
+      currentGeneration: state.session.generation,
+      revision: snapshot.revision,
+      value: snapshot,
+    })
+
+    if (merge.outcome === 'stale' || merge.outcome === 'staleGeneration' || merge.outcome === 'invalidRevision') {
+      setState({ walletLoading: false })
+      return false
+    }
+
+    if (merge.shouldRefetch) {
+      versionedWallet = merge.record
+      return reloadSelectedWallet()
+    }
+
+    versionedWallet = merge.record
+    const nextSession = dispatchSession({
+      type: 'WALLET_SNAPSHOT_RECEIVED',
+      generation: capturedGeneration,
+      wallet: snapshot,
+    })
+
+    if (snapshot.kind === 'locked') {
+      cleanup.clearAll('lock')
+      writeCoordinator.maskOnLock()
+    }
+
+    setState({
+      session: nextSession,
+      walletLoading: false,
+      walletError: null,
+      lockPending: false,
+      lockAmbiguous: false,
+    })
+
+    return nextSession.lockState === 'unlocked'
+  }
+
+  async function selectWallet(walletId: Id | null): Promise<void> {
+    maskAndInvalidate(
+      { type: 'SELECT_WALLET', walletId },
+      'switch',
+      {
+        walletLoading: walletId !== null,
+        lockPending: false,
+        lockAmbiguous: false,
+        unlockPending: false,
+      },
+    )
+
+    if (walletId !== null) {
+      await reloadSelectedWallet()
+    }
+  }
+
+  async function selectNetwork(chainId: UInt | null): Promise<void> {
+    maskAndInvalidate(
+      { type: 'SELECT_NETWORK', chainId },
+      'switch',
+      {
+        walletLoading: state.session.selectedWallet !== null,
+      },
+    )
+
+    if (state.session.selectedWallet !== null) {
+      await reloadSelectedWallet()
+    }
+  }
+
+  async function createSampleWallet(setup: Sample): Promise<Onboarded | null> {
+    setState({ onboardingPending: true, onboardingError: null })
+
+    const outcome = await writeCoordinator.execute(
+      'create_wallet',
+      { setup },
+      {
+        actionKey: 'onboarding:create',
+        conflictKeys: ['onboarding'],
+      },
+    )
+
+    if (outcome.status === 'suppressed' || outcome.status === 'blocked' || outcome.status === 'masked') {
+      setState({ onboardingPending: false })
+      return null
+    }
+
+    if (outcome.status !== 'completed') {
+      setState({
+        onboardingPending: false,
+        onboardingError: outcome.error,
+      })
+      return null
+    }
+
+    const onboarded = outcome.result
+    setState({
+      onboardingPending: false,
+      onboardingError: null,
+      lastOnboarded: onboarded,
+    })
+
+    await refreshWallets()
+    await selectWallet(onboarded.walletId)
+    return onboarded
+  }
+
+  async function importSampleWallet(
+    importChoice: Sample,
+    scanOrigin?: { chainId: UInt; height: UInt },
+  ): Promise<Onboarded | null> {
+    setState({ onboardingPending: true, onboardingError: null })
+
+    const args = scanOrigin !== undefined ? { importChoice, scanOrigin } : { importChoice }
+    const outcome = await writeCoordinator.execute('import_wallet', args, {
+      actionKey: 'onboarding:import',
+      conflictKeys: ['onboarding'],
+    })
+
+    if (outcome.status === 'suppressed' || outcome.status === 'blocked' || outcome.status === 'masked') {
+      setState({ onboardingPending: false })
+      return null
+    }
+
+    if (outcome.status !== 'completed') {
+      setState({
+        onboardingPending: false,
+        onboardingError: outcome.error,
+      })
+      return null
+    }
+
+    const onboarded = outcome.result
+    setState({
+      onboardingPending: false,
+      onboardingError: null,
+      lastOnboarded: onboarded,
+    })
+
+    await refreshWallets()
+    await selectWallet(onboarded.walletId)
+    return onboarded
+  }
+
+  async function lockActiveWallet(): Promise<void> {
+    const walletId = state.session.selectedWallet
+    if (walletId === null) return
+
+    // Mask immediately BEFORE calling lock_wallet so private content, drafts, and errors disappear at once.
+    const lockedGen = maskAndInvalidate(
+      { type: 'LOCK_REQUESTED' },
+      'lock',
+      {
+        lockPending: true,
+        lockAmbiguous: false,
+        unlockPending: false,
+      },
+    ).generation
+
+    const outcome = await writeCoordinator.execute(
+      'lock_wallet',
+      { walletId },
+      {
+        actionKey: `lock:${walletId}`,
+        conflictKeys: [`wallet:${walletId}`],
+      },
+    )
+
+    if (state.session.selectedWallet !== walletId || state.session.generation !== lockedGen) {
+      setState({ lockPending: false })
+      return
+    }
+
+    if (outcome.status === 'completed') {
+      const nextSession = dispatchSession({
+        type: 'LOCK_CONFIRMED',
+        walletId: outcome.result.walletId,
+        revision: outcome.result.revision,
+      })
+      versionedWallet = {
+        sessionGeneration: nextSession.generation,
+        revision: outcome.result.revision,
+        value: outcome.result,
+        needsRefetch: false,
+      }
+      setState({
+        session: nextSession,
+        lockPending: false,
+        lockAmbiguous: false,
+        walletError: null,
+      })
+      await refreshWallets()
+      return
+    }
+
+    if (outcome.status === 'unresolved' || outcome.status === 'rejected') {
+      const nextSession = dispatchSession({ type: 'LOCK_AMBIGUOUS' })
+      setState({
+        session: nextSession,
+        lockPending: false,
+        lockAmbiguous: true,
+        walletError: outcome.error,
+      })
+      return
+    }
+
+    setState({ lockPending: false })
+  }
+
+  async function reconcileLockState(): Promise<boolean> {
+    const walletId = state.session.selectedWallet
+    if (walletId === null) {
+      await refreshWallets()
+      setState({ lockAmbiguous: false })
+      return false
+    }
+
+    // Reconcile tracked lock/unlock writes after fresh authoritative read.
+    for (const tracked of writeCoordinator.listTrackedWrites()) {
+      if (tracked.command === 'lock_wallet' || tracked.command === 'unlock_wallet') {
+        writeCoordinator.markReconciled(tracked.idempotencyKey)
+      }
+    }
+
+    await refreshWallets()
+    return reloadSelectedWallet()
+  }
+
+  async function unlockActiveWallet(): Promise<boolean> {
+    const walletId = state.session.selectedWallet
+    if (walletId === null) return false
+
+    // Never restore old forms or drafts on unlock.
+    cleanup.clearAll('lock')
+    const capturedGeneration = state.session.generation
+    setState({ unlockPending: true, walletError: null })
+
+    const outcome = await writeCoordinator.execute(
+      'unlock_wallet',
+      { walletId, unlockInteraction: 'sample' },
+      {
+        actionKey: `unlock:${walletId}`,
+        conflictKeys: [`wallet:${walletId}`],
+      },
+    )
+
+    if (
+      state.session.selectedWallet !== walletId ||
+      state.session.generation !== capturedGeneration
+    ) {
+      setState({ unlockPending: false })
+      return false
+    }
+
+    if (outcome.status === 'completed') {
+      const snapshot = outcome.result
+      const nextSession = dispatchSession({
+        type: 'UNLOCK_CONFIRMED',
+        generation: capturedGeneration,
+        wallet: snapshot,
+      })
+      versionedWallet = {
+        sessionGeneration: nextSession.generation,
+        revision: snapshot.revision,
+        value: snapshot,
+        needsRefetch: false,
+      }
+      setState({
+        session: nextSession,
+        unlockPending: false,
+        lockAmbiguous: false,
+        walletError: null,
+      })
+      await refreshWallets()
+      return nextSession.lockState === 'unlocked'
+    }
+
+    if (outcome.status === 'unresolved') {
+      const nextSession = dispatchSession({ type: 'LOCK_AMBIGUOUS' })
+      setState({
+        session: nextSession,
+        unlockPending: false,
+        lockAmbiguous: true,
+        walletError: outcome.error,
+      })
+      return false
+    }
+
+    if (outcome.status === 'rejected') {
+      setState({
+        unlockPending: false,
+        walletError: outcome.error,
+      })
+      return false
+    }
+
+    setState({ unlockPending: false })
+    return false
+  }
+
+  async function handleWalletRefreshNotice(): Promise<void> {
+    // Mask first on a possible backend lock or permission change, then re-read authoritative state.
+    maskAndInvalidate(
+      { type: 'LOCK_NOTICE' },
+      'lock',
+      {
+        walletLoading: state.session.selectedWallet !== null,
+      },
+    )
+
+    await refreshWallets()
+    if (state.session.selectedWallet !== null) {
+      await reloadSelectedWallet()
+    }
+  }
+
+  function handleDisconnect(): void {
+    maskAndInvalidate(
+      { type: 'DISCONNECTED' },
+      'disconnect',
+      {
+        walletLoading: false,
+        lockPending: false,
+        unlockPending: false,
+        onboardingPending: false,
+      },
+    )
+  }
+
+  async function handleResume(
+    checkCompatibility: () => Promise<boolean>,
+    refreshScopedRecords?: () => Promise<void>,
+  ): Promise<ReturnRefreshOutcome> {
+    maskAndInvalidate(
+      { type: 'RESUMED' },
+      'resume',
+      {
+        walletLoading: state.session.selectedWallet !== null,
+      },
+    )
+
+    return lifecycle.resumeAndRefresh({
+      checkCompatibility,
+      checkLockAndScope: async () => {
+        await refreshWallets()
+        if (state.session.selectedWallet === null) {
+          return false
+        }
+        return reloadSelectedWallet()
+      },
+      refreshScopedRecords: async () => {
+        if (refreshScopedRecords) {
+          await refreshScopedRecords()
+        }
+      },
+    })
+  }
+
+  return {
+    getState: () => state,
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    refreshWallets,
+    selectWallet,
+    selectNetwork,
+    reloadSelectedWallet,
+    createSampleWallet,
+    importSampleWallet,
+    lockActiveWallet,
+    reconcileLockState,
+    unlockActiveWallet,
+    handleWalletRefreshNotice,
+    handleDisconnect,
+    handleResume,
+    clearOnboardingError() {
+      setState({ onboardingError: null })
+    },
+  }
+}

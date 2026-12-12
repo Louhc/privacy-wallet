@@ -1,0 +1,285 @@
+import { describe, expect, it } from 'vitest'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { App } from '../../src/app/App'
+import { createMockClient, createMockService } from '../../src/backend/mock/service'
+import { createMockRuntime } from '../../src/backend/mock/runtime'
+import { createNativeClient } from '../../src/backend/native/client'
+import {
+  SAMPLE_FULL_WALLET_ID,
+  SAMPLE_VIEW_ONLY_WALLET_ID,
+} from '../../src/backend/mock/fixtures/wallets'
+
+describe('Wallet lifecycle components (T031)', () => {
+  it('offers visibly labelled sample-only onboarding with full/view-only choices and zero secret inputs', async () => {
+    const user = userEvent.setup()
+    const service = createMockService({ seed: { wallets: [] } })
+    const client = createMockClient(service)
+
+    render(
+      <App
+        client={client}
+        environment={{
+          label: 'Demo Preview',
+          allowSampleInteractions: true,
+          demoBannerText:
+            'Offline demo preview using fictitious sample data only. No real keys, signing, proofs, or funds.',
+        }}
+      />,
+    )
+
+    await waitFor(() => {
+      expect(document.querySelector('[data-bootstrap-phase="ready"]')).not.toBeNull()
+    })
+
+    // Demo banner visible; zero password/secret inputs anywhere
+    expect(document.querySelector('[data-demo-banner="true"]')).not.toBeNull()
+    expect(document.querySelectorAll('input[type="password"]')).toHaveLength(0)
+    expect(screen.queryByLabelText(/recovery phrase|mnemonic|seed phrase|private key/i)).toBeNull()
+
+    // Create full sample wallet
+    const createSection = screen.getByRole('region', { name: /create sample wallet/i })
+    await user.selectOptions(
+      within(createSection).getByLabelText(/sample profile/i),
+      'sampleA',
+    )
+    await user.selectOptions(
+      within(createSection).getByLabelText(/wallet type/i),
+      'full',
+    )
+    await user.click(within(createSection).getByRole('button', { name: /create sample wallet/i }))
+
+    await waitFor(() => {
+      expect(screen.getByText('sample-priv-addr-a')).toBeInTheDocument()
+    })
+
+    // Import view-only sample wallet
+    const importSection = screen.getByRole('region', { name: /import sample wallet/i })
+    await user.selectOptions(
+      within(importSection).getByLabelText(/sample profile/i),
+      'sampleB',
+    )
+    await user.selectOptions(
+      within(importSection).getByLabelText(/wallet type/i),
+      'viewOnly',
+    )
+    await user.click(within(importSection).getByRole('button', { name: /import sample wallet/i }))
+
+    await waitFor(() => {
+      expect(screen.getByText('sample-priv-addr-b')).toBeInTheDocument()
+    })
+    // Prior wallet's private address disappeared
+    expect(screen.queryByText('sample-priv-addr-a')).not.toBeInTheDocument()
+  })
+
+  it('clears private content immediately when switching wallets and derives action visibility solely from backend permissions', async () => {
+    const user = userEvent.setup()
+    const runtime = createMockRuntime()
+    const service = createMockService({ runtime })
+    // Grant shield to view-only wallet and revoke transfer from full wallet to prove walletType never grants authority
+    service.setWalletPermissions(SAMPLE_FULL_WALLET_ID, ['view', 'sync'])
+    service.setWalletPermissions(SAMPLE_VIEW_ONLY_WALLET_ID, ['view', 'shield', 'sync'])
+
+    const client = createMockClient(service)
+
+    render(
+      <App
+        client={client}
+        environment={{
+          label: 'Demo Preview',
+          allowSampleInteractions: true,
+          demoBannerText: 'Offline demo preview using fictitious sample data only.',
+        }}
+      />,
+    )
+
+    await waitFor(() => {
+      expect(document.querySelector('[data-bootstrap-phase="ready"]')).not.toBeNull()
+    })
+
+    // Select full wallet
+    await user.click(screen.getByRole('button', { name: new RegExp(SAMPLE_FULL_WALLET_ID) }))
+    await waitFor(() => {
+      expect(screen.getByText('sample-priv-addr-a')).toBeInTheDocument()
+    })
+
+    // Full wallet has transfer revoked -> Payments nav / transfer action disabled
+    const permissionsRegion = screen.getByRole('region', { name: /current wallet permissions/i })
+    expect(within(permissionsRegion).getByTestId('action-perm-transfer')).toHaveAttribute(
+      'data-permitted',
+      'false',
+    )
+    expect(within(permissionsRegion).getByTestId('action-perm-shield')).toHaveAttribute(
+      'data-permitted',
+      'false',
+    )
+    expect(screen.getByRole('button', { name: 'Payments' })).toBeDisabled()
+
+    // Delay get_wallet for wallet B to verify immediate masking before response arrives
+    runtime.scheduleFault({ command: 'get_wallet', kind: 'delay', releaseOnManual: true })
+    await user.click(screen.getByRole('button', { name: new RegExp(SAMPLE_VIEW_ONLY_WALLET_ID) }))
+
+    // Wallet A private address disappears IMMEDIATELY while wallet B read is still in flight
+    expect(screen.queryByText('sample-priv-addr-a')).not.toBeInTheDocument()
+
+    runtime.releaseNextDelayed()
+
+    await waitFor(() => {
+      expect(screen.getByText('sample-priv-addr-b')).toBeInTheDocument()
+    })
+    // View-only wallet was granted shield by backend -> shield permitted, transfer denied
+    const updatedPermissions = screen.getByRole('region', { name: /current wallet permissions/i })
+    expect(within(updatedPermissions).getByTestId('action-perm-shield')).toHaveAttribute(
+      'data-permitted',
+      'true',
+    )
+    expect(within(updatedPermissions).getByTestId('action-perm-transfer')).toHaveAttribute(
+      'data-permitted',
+      'false',
+    )
+    expect(screen.getByRole('button', { name: 'Payments' })).toBeEnabled()
+  })
+
+  it('masks immediately on manual lock, blocks continuation, does not restore drafts on unlock, and keeps errors sentinel-safe', async () => {
+    const user = userEvent.setup()
+    const sentinel = 'FICTITIOUS_SENTINEL_NOTE_8842'
+    const runtime = createMockRuntime()
+    const service = createMockService({ runtime })
+    const client = createMockClient(service)
+
+    render(
+      <App
+        client={client}
+        environment={{
+          label: 'Demo Preview',
+          allowSampleInteractions: true,
+          demoBannerText: 'Offline demo preview using fictitious sample data only.',
+        }}
+      />,
+    )
+
+    await waitFor(() => {
+      expect(document.querySelector('[data-bootstrap-phase="ready"]')).not.toBeNull()
+    })
+
+    await user.click(screen.getByRole('button', { name: new RegExp(SAMPLE_FULL_WALLET_ID) }))
+    await waitFor(() => {
+      expect(screen.getByText('sample-priv-addr-a')).toBeInTheDocument()
+    })
+
+    // Enter a distinctive fictitious sentinel in the session draft form
+    const draftInput = screen.getByLabelText(/rehearsal draft note/i)
+    await user.type(draftInput, sentinel)
+    expect(draftInput).toHaveValue(sentinel)
+
+    // Trigger a malformed/transport error on lock -> must stay masked, require fresh read, and never leak sentinel
+    runtime.scheduleFault({
+      command: 'lock_wallet',
+      kind: 'malformed',
+      payload: { bad: sentinel },
+    })
+    await user.click(screen.getByRole('button', { name: /^lock wallet$/i }))
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /check lock state/i })).toBeInTheDocument()
+    })
+    expect(screen.queryByText('sample-priv-addr-a')).not.toBeInTheDocument()
+    expect(document.body.textContent ?? '').not.toContain(sentinel)
+    // Dependent actions blocked while lock status is ambiguous
+    expect(screen.getByRole('button', { name: 'Payments' })).toBeDisabled()
+
+    // Reconcile lock state reads fresh state, then perform confirmed lock + unlock
+    await user.click(screen.getByRole('button', { name: /check lock state/i }))
+    await waitFor(() => {
+      expect(screen.getByText('sample-priv-addr-a')).toBeInTheDocument()
+    })
+    // Draft was cleared on lock and NOT restored!
+    expect(screen.getByLabelText(/rehearsal draft note/i)).toHaveValue('')
+
+    // Confirmed manual lock and sample unlock
+    await user.type(screen.getByLabelText(/rehearsal draft note/i), sentinel)
+    await user.click(screen.getByRole('button', { name: /^lock wallet$/i }))
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /unlock sample wallet/i })).toBeInTheDocument()
+    })
+    expect(screen.queryByText('sample-priv-addr-a')).not.toBeInTheDocument()
+    expect(document.body.textContent ?? '').not.toContain(sentinel)
+
+    await user.click(screen.getByRole('button', { name: /unlock sample wallet/i }))
+    await waitFor(() => {
+      expect(screen.getByText('sample-priv-addr-a')).toBeInTheDocument()
+    })
+    // Fresh unlock state never restores prior form draft
+    expect(screen.getByLabelText(/rehearsal draft note/i)).toHaveValue('')
+    expect(document.body.textContent ?? '').not.toContain(sentinel)
+  })
+
+  it('renders NativeUnavailable with recovery guidance and zero demo wallet controls when native service is missing or incompatible', async () => {
+    const missingClient = createNativeClient({
+      transport: {
+        isAvailable: () => false,
+        invoke: async () => ({}),
+        createProgressChannel: () => ({ handle: null, dispose: () => {} }),
+        listenRefresh: async () => () => {},
+      },
+    })
+
+    const { unmount } = render(
+      <App
+        client={missingClient}
+        environment={{
+          label: 'Desktop',
+          allowSampleInteractions: false,
+        }}
+      />,
+    )
+
+    await waitFor(() => {
+      expect(document.querySelector('[data-bootstrap-phase="unavailable"]')).not.toBeNull()
+    })
+
+    expect(screen.getByTestId('native-unavailable')).toBeInTheDocument()
+    expect(screen.getByText(/no demo fallback/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /retry connection/i })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /sample/i })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Overview' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Payments' })).toBeDisabled()
+    unmount()
+
+    // Incompatible version
+    const incompatibleClient = createNativeClient({
+      transport: {
+        isAvailable: () => true,
+        invoke: async (_cmd, payload) => ({
+          kind: 'success',
+          version: '0.1.0',
+          command: payload.request.command,
+          requestId: payload.request.requestId,
+          result: { status: 'ready' },
+        }),
+        createProgressChannel: () => ({ handle: null, dispose: () => {} }),
+        listenRefresh: async () => () => {},
+      },
+    })
+
+    render(
+      <App
+        client={incompatibleClient}
+        environment={{
+          label: 'Desktop',
+          allowSampleInteractions: false,
+        }}
+      />,
+    )
+
+    await waitFor(() => {
+      expect(document.querySelector('[data-bootstrap-phase="incompatible"]')).not.toBeNull()
+    })
+    expect(screen.getByTestId('native-unavailable')).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: /incompatible wallet service/i }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /sample/i })).toBeNull()
+  })
+})

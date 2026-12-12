@@ -1,0 +1,460 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  CONTRACT_VERSION,
+  createWriteCoordinator,
+  type BackendClient,
+  type Id,
+  type Sample,
+  type UInt,
+} from '../backend/client'
+import {
+  createBootstrapController,
+  createInitialBootstrapState,
+  type BootstrapState,
+} from './bootstrap'
+import { NativeUnavailable } from './NativeUnavailable'
+import { HoldingsDashboard } from '../features/holdings/HoldingsDashboard'
+import { LockControls } from '../features/onboarding/LockControls'
+import { SampleOnboarding } from '../features/onboarding/SampleOnboarding'
+import {
+  WalletSwitcher,
+  getEffectiveWalletPermissions,
+} from '../features/onboarding/WalletSwitcher'
+import {
+  createSafeDiagnosticSummary,
+  createSensitiveCleanupRegistry,
+} from '../session/privacy'
+import { createObservationLifecycle } from '../session/records'
+import {
+  createDiscoveryController,
+  type DiscoveryState,
+} from '../session/discovery'
+import {
+  createWalletScopeController,
+  type WalletScopeController,
+  type WalletScopeState,
+} from '../session/wallet-scope'
+import { AppShell, type NavItem } from '../ui/AppShell'
+import { StatusView } from '../ui/StatusView'
+import '../ui/styles.css'
+
+export interface AppEnvironment {
+  readonly label: string
+  readonly allowSampleInteractions: boolean
+  readonly demoBannerText?: string
+}
+
+export interface AppProps {
+  readonly client: BackendClient
+  readonly environment: AppEnvironment
+}
+
+type SectionId = 'overview' | 'payments' | 'activity' | 'contacts' | 'preferences'
+
+export function App({ client, environment }: AppProps) {
+  const [bootstrap, setBootstrap] = useState<BootstrapState>(createInitialBootstrapState)
+  const [activeSection, setActiveSection] = useState<SectionId>('overview')
+  const [announcement, setAnnouncement] = useState('')
+
+  const lifecycleRef = useRef(createObservationLifecycle())
+  const cleanupRef = useRef(createSensitiveCleanupRegistry())
+  const bootstrapControllerRef = useRef<ReturnType<typeof createBootstrapController> | null>(null)
+
+  const walletScope = useMemo<WalletScopeController>(() => {
+    const coordinator = createWriteCoordinator(client)
+    return createWalletScopeController({
+      client,
+      writeCoordinator: coordinator,
+      lifecycle: lifecycleRef.current,
+      cleanup: cleanupRef.current,
+    })
+  }, [client])
+
+  const discovery = useMemo(() => createDiscoveryController({ client }), [client])
+  const [discoveryState, setDiscoveryState] = useState<DiscoveryState>(() => discovery.getState())
+  const [scopedRefreshVersion, setScopedRefreshVersion] = useState(0)
+  const [scopeState, setScopeState] = useState<WalletScopeState>(() => walletScope.getState())
+
+  useEffect(() => {
+    setDiscoveryState(discovery.getState())
+    return discovery.subscribe(() => setDiscoveryState(discovery.getState()))
+  }, [discovery])
+
+  useEffect(() => {
+    setScopeState(walletScope.getState())
+    return walletScope.subscribe(() => {
+      setScopeState(walletScope.getState())
+    })
+  }, [walletScope])
+
+  const allowSample = environment.allowSampleInteractions
+
+  const runCheck = useCallback(async () => {
+    const controller = bootstrapControllerRef.current
+    if (!controller) return false
+    const result = await controller.check()
+    if (!result) return false
+    if (result.phase !== 'ready') {
+      walletScope.handleDisconnect()
+      setAnnouncement(`Wallet service status: ${result.phase}.`)
+      return false
+    }
+    setAnnouncement('Wallet service compatibility check succeeded.')
+    await walletScope.refreshWallets()
+    return true
+  }, [walletScope])
+
+  useEffect(() => {
+    let active = true
+    const controller = createBootstrapController(
+      client,
+      { allowSampleInteractions: allowSample },
+      nextState => {
+        if (active) {
+          setBootstrap(nextState)
+        }
+      },
+    )
+    bootstrapControllerRef.current = controller
+
+    const detachRefresh = client.onRefresh(notice => {
+      if (!active) return
+      if (notice.topic === 'capabilities') {
+        void runCheck()
+      } else if (notice.topic === 'wallet') {
+        void walletScope.handleWalletRefreshNotice()
+      } else {
+        if (notice.topic === 'network') {
+          void discovery.handleNetworkRefresh(walletScope.getState().session.selectedWallet)
+        }
+        setScopedRefreshVersion(version => version + 1)
+      }
+    })
+
+    void runCheck()
+
+    const lifecycle = lifecycleRef.current
+    const cleanup = cleanupRef.current
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        lifecycle.suspend()
+      } else if (document.visibilityState === 'visible') {
+        void walletScope.handleResume(() => runCheck())
+      }
+    }
+
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+
+    return () => {
+      active = false
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+      detachRefresh()
+      lifecycle.detachAll()
+      cleanup.clearAll('unmount')
+    }
+  }, [client, allowSample, discovery, runCheck, walletScope])
+
+  const effectivePermissions = useMemo(
+    () =>
+      getEffectiveWalletPermissions(
+        scopeState.session.wallet,
+        scopeState.session.masked,
+        bootstrap.gates,
+      ),
+    [scopeState.session.wallet, scopeState.session.masked, bootstrap.gates],
+  )
+
+  const activeWalletUnlocked =
+    !scopeState.session.masked &&
+    scopeState.session.lockState === 'unlocked' &&
+    scopeState.session.wallet?.kind === 'unlocked'
+  const selectedWalletId = scopeState.session.selectedWallet
+  const selectedChainId = scopeState.session.chainId
+  const selectedGeneration = scopeState.session.generation
+
+  useEffect(() => {
+    let active = true
+    if (bootstrap.phase !== 'ready' || !activeWalletUnlocked || selectedWalletId === null) {
+      void discovery.handleScopeChange(null)
+      return () => {
+        active = false
+      }
+    }
+
+    if (selectedChainId === null) {
+      const selectFirstNetwork = async () => {
+        const loaded = await discovery.loadNetworks()
+        const firstNetwork = discovery.getState().networks[0]
+        if (active && loaded && firstNetwork) {
+          await walletScope.selectNetwork(firstNetwork.chainId)
+        }
+      }
+      void selectFirstNetwork()
+    } else {
+      void discovery.handleScopeChange({
+        walletId: selectedWalletId,
+        chainId: selectedChainId,
+      })
+    }
+
+    return () => {
+      active = false
+    }
+  }, [
+    activeWalletUnlocked,
+    bootstrap.phase,
+    bootstrap.checkedCount,
+    discovery,
+    selectedChainId,
+    selectedGeneration,
+    selectedWalletId,
+    walletScope,
+  ])
+
+  const navItems: readonly NavItem[] = useMemo(() => {
+    const ready = bootstrap.phase === 'ready'
+    const gates = bootstrap.gates
+    const unlocked = !scopeState.session.masked && scopeState.session.lockState === 'unlocked'
+
+    const canOverview = ready && gates.canPerformAction('view')
+    const canPay =
+      ready &&
+      unlocked &&
+      (effectivePermissions.has('shield') ||
+        effectivePermissions.has('transfer') ||
+        effectivePermissions.has('unshield'))
+    const canActivity = ready && unlocked && effectivePermissions.has('view')
+    const canContacts = ready && unlocked && effectivePermissions.has('contacts')
+    const canSettings = ready && unlocked && effectivePermissions.has('settings')
+
+    return [
+      { id: 'overview', label: 'Overview', disabled: !canOverview },
+      { id: 'payments', label: 'Payments', disabled: !canPay },
+      { id: 'activity', label: 'Activity', disabled: !canActivity },
+      { id: 'contacts', label: 'Contacts', disabled: !canContacts },
+      { id: 'preferences', label: 'Preferences', disabled: !canSettings },
+    ]
+  }, [bootstrap, scopeState.session.masked, scopeState.session.lockState, effectivePermissions])
+
+  // If the active section becomes disabled (e.g., on lock or wallet switch), return to overview.
+  useEffect(() => {
+    const currentNav = navItems.find(item => item.id === activeSection)
+    if (currentNav?.disabled && activeSection !== 'overview') {
+      setActiveSection('overview')
+    }
+  }, [navItems, activeSection])
+
+  const handleReconnect = useCallback(() => {
+    void runCheck()
+  }, [runCheck])
+
+  const handleCreateSample = useCallback(
+    async (setup: Sample) => {
+      const created = await walletScope.createSampleWallet(setup)
+      if (created) {
+        setAnnouncement('Created and loaded sample wallet.')
+      }
+    },
+    [walletScope],
+  )
+
+  const handleImportSample = useCallback(
+    async (importChoice: Sample, scanOrigin?: { chainId: UInt; height: UInt }) => {
+      const imported = await walletScope.importSampleWallet(importChoice, scanOrigin)
+      if (imported) {
+        setAnnouncement('Imported and loaded sample wallet.')
+      }
+    },
+    [walletScope],
+  )
+
+  const handleSelectWallet = useCallback(
+    (walletId: Id) => {
+      void walletScope.selectWallet(walletId)
+      setAnnouncement('Switched selected wallet and cleared prior private views.')
+    },
+    [walletScope],
+  )
+
+  const handleRefreshWallets = useCallback(() => {
+    void walletScope.refreshWallets()
+  }, [walletScope])
+
+  const handleRefreshPermissions = useCallback(() => {
+    void walletScope.reloadSelectedWallet()
+  }, [walletScope])
+
+  const handleLock = useCallback(() => {
+    void walletScope.lockActiveWallet()
+    setAnnouncement('Wallet lock requested. Sensitive views hidden.')
+  }, [walletScope])
+
+  const handleUnlockSample = useCallback(() => {
+    void walletScope.unlockActiveWallet()
+    setAnnouncement('Sample unlock requested.')
+  }, [walletScope])
+
+  const handleReconcileLock = useCallback(() => {
+    void walletScope.reconcileLockState()
+    setAnnouncement('Refreshing authoritative wallet lock state.')
+  }, [walletScope])
+
+  const diagnostic = createSafeDiagnosticSummary({
+    bootstrapPhase: bootstrap.phase,
+    lockState: scopeState.session.lockState,
+    generation: scopeState.session.generation,
+    errorCode: bootstrap.error?.code ?? scopeState.walletError?.code ?? null,
+  })
+
+  const headerActions = (
+    <button
+      type="button"
+      className="pw-button"
+      onClick={handleReconnect}
+      disabled={bootstrap.phase === 'loading'}
+    >
+      Check connection
+    </button>
+  )
+
+  function renderMainContent() {
+    if (bootstrap.phase === 'loading') {
+      return (
+        <StatusView
+          kind="loading"
+          title="Checking wallet service"
+          description={`Verifying service health and IPC ${CONTRACT_VERSION} capabilities.`}
+        />
+      )
+    }
+
+    if (
+      bootstrap.phase === 'unavailable' ||
+      bootstrap.phase === 'incompatible' ||
+      bootstrap.phase === 'malformed'
+    ) {
+      return (
+        <NativeUnavailable
+          phase={bootstrap.phase}
+          safeError={bootstrap.error}
+          onRetry={handleReconnect}
+        />
+      )
+    }
+
+    const { gates } = bootstrap
+
+    if (activeSection !== 'overview') {
+      return (
+        <StatusView
+          kind="empty"
+          title={`${activeSection[0]!.toUpperCase()}${activeSection.slice(1)} section`}
+          description="This section is permitted for the active unlocked wallet and will be populated in subsequent story phases."
+        />
+      )
+    }
+
+    return (
+      <>
+        <section className="pw-panel" aria-label="Service compatibility summary">
+          <h2 className="pw-panel-title">Service compatibility verified</h2>
+          <dl className="pw-meta-grid">
+            <div className="pw-meta-item">
+              <dt>IPC Contract</dt>
+              <dd>{gates.contractVersion ?? 'Unavailable'}</dd>
+            </div>
+            <div className="pw-meta-item">
+              <dt>Supported Networks</dt>
+              <dd>{gates.networks.length > 0 ? gates.networks.join(', ') : 'None'}</dd>
+            </div>
+            <div className="pw-meta-item">
+              <dt>Submission Methods</dt>
+              <dd>{gates.methods.length > 0 ? gates.methods.join(', ') : 'None'}</dd>
+            </div>
+            <div className="pw-meta-item">
+              <dt>Signing Mode</dt>
+              <dd>{gates.signing}</dd>
+            </div>
+            <div className="pw-meta-item">
+              <dt>Session Generation</dt>
+              <dd>{diagnostic.generation}</dd>
+            </div>
+          </dl>
+        </section>
+
+        <SampleOnboarding
+          gates={gates}
+          pending={scopeState.onboardingPending}
+          error={scopeState.onboardingError}
+          lastOnboarded={scopeState.lastOnboarded}
+          onCreateSample={handleCreateSample}
+          onImportSample={handleImportSample}
+        />
+
+        <LockControls
+          session={scopeState.session}
+          gates={gates}
+          lockPending={scopeState.lockPending}
+          lockAmbiguous={scopeState.lockAmbiguous}
+          unlockPending={scopeState.unlockPending}
+          walletError={scopeState.walletError}
+          onLock={handleLock}
+          onUnlockSample={handleUnlockSample}
+          onReconcileLock={handleReconcileLock}
+        />
+
+        <WalletSwitcher
+          wallets={scopeState.wallets}
+          walletsStatus={scopeState.walletsStatus}
+          walletsError={scopeState.walletsError}
+          session={scopeState.session}
+          walletLoading={scopeState.walletLoading}
+          walletError={scopeState.walletError}
+          gates={gates}
+          cleanup={cleanupRef.current}
+          onSelectWallet={handleSelectWallet}
+          onRefreshWallets={handleRefreshWallets}
+          onRefreshPermissions={handleRefreshPermissions}
+        />
+
+        {activeWalletUnlocked &&
+        selectedWalletId !== null &&
+        selectedChainId !== null &&
+        discoveryState.selectedWalletId === selectedWalletId &&
+        discoveryState.selectedChainId === selectedChainId &&
+        effectivePermissions.has('view') ? (
+          <HoldingsDashboard
+            key={`${selectedWalletId}:${selectedChainId}:${selectedGeneration}`}
+            client={client}
+            scope={{ walletId: selectedWalletId, chainId: selectedChainId }}
+            generation={selectedGeneration}
+            discovery={discoveryState}
+            permissions={effectivePermissions}
+            gates={gates}
+            cleanup={cleanupRef.current}
+            refreshVersion={scopedRefreshVersion}
+          />
+        ) : null}
+      </>
+    )
+  }
+
+  return (
+    <AppShell
+      title="Privacy Wallet"
+      environmentLabel={environment.label}
+      {...(environment.demoBannerText !== undefined
+        ? { demoBannerText: environment.demoBannerText }
+        : {})}
+      navItems={navItems}
+      activeNavId={activeSection}
+      onSelectNav={id => setActiveSection(id as SectionId)}
+      headerActions={headerActions}
+      announcement={announcement}
+      bootstrapPhase={bootstrap.phase}
+    >
+      {renderMainContent()}
+    </AppShell>
+  )
+}

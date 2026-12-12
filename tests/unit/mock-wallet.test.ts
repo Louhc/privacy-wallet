@@ -1,0 +1,359 @@
+import { describe, expect, it } from 'vitest'
+import { createMockClient, createMockService } from '../../src/backend/mock/service'
+import { createMockRuntime } from '../../src/backend/mock/runtime'
+import {
+  SAMPLE_FULL_WALLET_ID,
+  SAMPLE_VIEW_ONLY_WALLET_ID,
+  createDefaultSampleWallets,
+} from '../../src/backend/mock/fixtures/wallets'
+import { createWalletScopeController } from '../../src/session/wallet-scope'
+import { createSensitiveCleanupRegistry } from '../../src/session/privacy'
+import { createObservationLifecycle } from '../../src/session/records'
+import { createWriteCoordinator } from '../../src/backend/client'
+
+describe('Mock wallet lifecycle and session isolation (T030)', () => {
+  it('defines two isolated fictitious full and view-only sample wallets with distinct permissions and optional account link', async () => {
+    const fixtures = createDefaultSampleWallets('demo-caller', 0)
+    expect(fixtures).toHaveLength(2)
+
+    const full = fixtures.find(w => w.walletId === SAMPLE_FULL_WALLET_ID)
+    const viewOnly = fixtures.find(w => w.walletId === SAMPLE_VIEW_ONLY_WALLET_ID)
+    expect(full).toBeDefined()
+    expect(viewOnly).toBeDefined()
+
+    expect(full!.walletType).toBe('full')
+    expect(full!.accountId).toBeDefined()
+    expect(full!.allowed).toContain('transfer')
+    expect(full!.allowed).toContain('shield')
+
+    expect(viewOnly!.walletType).toBe('viewOnly')
+    expect(viewOnly!.accountId).toBeUndefined()
+    expect(viewOnly!.allowed).toContain('view')
+    expect(viewOnly!.allowed).not.toContain('transfer')
+    expect(viewOnly!.allowed).not.toContain('unshield')
+
+    // Isolated private addresses
+    expect(full!.addresses[0]?.value).not.toBe(viewOnly!.addresses[0]?.value)
+  })
+
+  it('supports sample-only create_wallet and import_wallet with network-bound optional scanOrigin', async () => {
+    const runtime = createMockRuntime({ initialUtc: '2026-12-12T12:00:00Z' })
+    const service = createMockService({ runtime, seed: { wallets: [] } })
+    const client = createMockClient(service)
+
+    const emptyList = await client.listWallets({ page: { limit: 10 } })
+    expect(emptyList.ok).toBe(true)
+    if (emptyList.ok) {
+      expect(emptyList.result.items).toEqual([])
+    }
+
+    // Create full sample wallet
+    const created = await client.createWallet(
+      { setup: { sampleId: 'sampleA', walletType: 'full' } },
+      { requestId: 'req-create-1', idempotencyKey: 'idem-create-a' },
+    )
+    expect(created.ok).toBe(true)
+    if (!created.ok) throw new Error('expected create_wallet ok')
+    expect(created.result.walletId).toBe(SAMPLE_FULL_WALLET_ID)
+    expect(['refresh', 'unlock', 'sync']).toContain(created.result.next)
+
+    // Import view-only sample wallet with valid network-bound scanOrigin
+    const imported = await client.importWallet(
+      {
+        importChoice: { sampleId: 'sampleB', walletType: 'viewOnly' },
+        scanOrigin: { chainId: '1001', height: '100' },
+      },
+      { requestId: 'req-import-1', idempotencyKey: 'idem-import-b' },
+    )
+    expect(imported.ok).toBe(true)
+    if (!imported.ok) throw new Error('expected import_wallet ok')
+    expect(imported.result.walletId).toBe(SAMPLE_VIEW_ONLY_WALLET_ID)
+    expect(imported.result.next).toBe('sync')
+
+    // Reject import_wallet with unsupported network in scanOrigin
+    const badNetwork = await client.importWallet(
+      {
+        importChoice: { sampleId: 'sampleB', walletType: 'viewOnly' },
+        scanOrigin: { chainId: '9999', height: '10' },
+      },
+      { requestId: 'req-import-bad-net', idempotencyKey: 'idem-import-bad-net' },
+    )
+    expect(badNetwork.ok).toBe(false)
+    if (!badNetwork.ok) {
+      expect(badNetwork.error.code).toBe('unsupported')
+    }
+
+    // Reject import_wallet with scanOrigin height exceeding current available network height
+    const badHeight = await client.importWallet(
+      {
+        importChoice: { sampleId: 'sampleB', walletType: 'viewOnly' },
+        scanOrigin: { chainId: '1001', height: '999999' },
+      },
+      { requestId: 'req-import-bad-height', idempotencyKey: 'idem-import-bad-height' },
+    )
+    expect(badHeight.ok).toBe(false)
+    if (!badHeight.ok) {
+      expect(badHeight.error.code).toBe('invalid')
+    }
+
+    // Reject invalid sampleId (schema validation in both directions)
+    const badSample = await client.createWallet(
+      { setup: { sampleId: 'realMnemonic' as 'sampleA', walletType: 'full' } },
+      { requestId: 'req-bad-sample', idempotencyKey: 'idem-bad-sample' },
+    )
+    expect(badSample.ok).toBe(false)
+    if (!badSample.ok) {
+      expect(badSample.error.code).toBe('invalid')
+    }
+
+    // List wallets exposes only WalletSummary without private details
+    const list = await client.listWallets({ page: { limit: 10 } })
+    expect(list.ok).toBe(true)
+    if (list.ok) {
+      expect(list.result.items).toHaveLength(2)
+      for (const summary of list.result.items) {
+        expect(Object.keys(summary).sort()).toEqual(['locked', 'revision', 'walletId'])
+      }
+    }
+  })
+
+  it('enforces locked-response minimization, unlock rejection, and current backend permissions independent of walletType', async () => {
+    const runtime = createMockRuntime({ initialUtc: '2026-12-12T12:00:00Z' })
+    const service = createMockService({ runtime })
+    const client = createMockClient(service)
+
+    // Initial full wallet snapshot
+    const beforeLock = await client.getWallet({ walletId: SAMPLE_FULL_WALLET_ID })
+    expect(beforeLock.ok).toBe(true)
+    if (!beforeLock.ok || beforeLock.result.kind !== 'unlocked') {
+      throw new Error('expected unlocked full wallet')
+    }
+    const rev0 = BigInt(beforeLock.result.revision)
+
+    // Manual lock increments revision and minimizes locked get_wallet reply
+    const lockRes = await client.lockWallet(
+      { walletId: SAMPLE_FULL_WALLET_ID },
+      { idempotencyKey: 'idem-lock-1' },
+    )
+    expect(lockRes.ok).toBe(true)
+    if (!lockRes.ok) throw new Error('expected lock ok')
+    expect(lockRes.result.kind).toBe('locked')
+    expect(BigInt(lockRes.result.revision)).toBe(rev0 + 1n)
+
+    const lockedSnapshot = await client.getWallet({ walletId: SAMPLE_FULL_WALLET_ID })
+    expect(lockedSnapshot.ok).toBe(true)
+    if (!lockedSnapshot.ok) throw new Error('expected locked get_wallet ok')
+    expect(lockedSnapshot.result).toEqual({
+      kind: 'locked',
+      walletId: SAMPLE_FULL_WALLET_ID,
+      revision: (rev0 + 1n).toString(),
+    })
+    expect(Object.keys(lockedSnapshot.result).sort()).toEqual(['kind', 'revision', 'walletId'])
+
+    // Rejected unlock leaves wallet locked without advancing revision
+    service.setUnlockPolicy(SAMPLE_FULL_WALLET_ID, 'decline')
+    const declinedUnlock = await client.unlockWallet(
+      { walletId: SAMPLE_FULL_WALLET_ID, unlockInteraction: 'sample' },
+      { idempotencyKey: 'idem-unlock-declined' },
+    )
+    expect(declinedUnlock.ok).toBe(false)
+    if (!declinedUnlock.ok) {
+      expect(declinedUnlock.error.code).toBe('declined')
+    }
+    const stillLocked = await client.getWallet({ walletId: SAMPLE_FULL_WALLET_ID })
+    expect(stillLocked.ok).toBe(true)
+    if (stillLocked.ok) {
+      expect(stillLocked.result.kind).toBe('locked')
+      expect(stillLocked.result.revision).toBe((rev0 + 1n).toString())
+    }
+
+    // Backend permission change on view-only wallet (granting shield) and full wallet (revoking transfer)
+    service.setWalletPermissions(SAMPLE_VIEW_ONLY_WALLET_ID, ['view', 'shield', 'sync'])
+    const viewOnlyWithShield = await client.getWallet({ walletId: SAMPLE_VIEW_ONLY_WALLET_ID })
+    expect(viewOnlyWithShield.ok).toBe(true)
+    if (viewOnlyWithShield.ok && viewOnlyWithShield.result.kind === 'unlocked') {
+      expect(viewOnlyWithShield.result.walletType).toBe('viewOnly')
+      expect(viewOnlyWithShield.result.allowed).toContain('shield')
+    }
+
+    service.setUnlockPolicy(SAMPLE_FULL_WALLET_ID, 'allow')
+    service.setWalletPermissions(SAMPLE_FULL_WALLET_ID, ['view', 'sync'])
+    const unlocked = await client.unlockWallet(
+      { walletId: SAMPLE_FULL_WALLET_ID, unlockInteraction: 'sample' },
+      { idempotencyKey: 'idem-unlock-ok' },
+    )
+    expect(unlocked.ok).toBe(true)
+    if (unlocked.ok && unlocked.result.kind === 'unlocked') {
+      expect(unlocked.result.walletType).toBe('full')
+      expect(unlocked.result.allowed).toEqual(['view', 'sync'])
+      expect(unlocked.result.allowed).not.toContain('transfer')
+      expect(BigInt(unlocked.result.revision)).toBeGreaterThan(rev0 + 1n)
+    }
+  })
+
+  it('auto-locks wallets using the service clock and notifies refresh listeners', async () => {
+    const runtime = createMockRuntime({ initialUtc: '2026-12-12T12:00:00Z' })
+    const service = createMockService({ runtime })
+    const client = createMockClient(service)
+
+    service.setWalletAutoLock(SAMPLE_FULL_WALLET_ID, 60)
+
+    const refreshTopics: string[] = []
+    const unsub = client.onRefresh(notice => {
+      refreshTopics.push(notice.topic)
+    })
+
+    // Still unlocked after 59 seconds
+    runtime.advanceSeconds(59)
+    const beforeExpiry = await client.getWallet({ walletId: SAMPLE_FULL_WALLET_ID })
+    expect(beforeExpiry.ok).toBe(true)
+    if (beforeExpiry.ok) {
+      expect(beforeExpiry.result.kind).toBe('unlocked')
+    }
+    expect(refreshTopics).toEqual([])
+
+    // Advancing 1 more second reaches 60s -> auto-locks via service clock
+    runtime.advanceSeconds(1)
+    expect(refreshTopics).toContain('wallet')
+
+    const afterExpiry = await client.getWallet({ walletId: SAMPLE_FULL_WALLET_ID })
+    expect(afterExpiry.ok).toBe(true)
+    if (afterExpiry.ok) {
+      expect(afterExpiry.result.kind).toBe('locked')
+      expect(Object.keys(afterExpiry.result).sort()).toEqual(['kind', 'revision', 'walletId'])
+    }
+
+    // Subsequent unlock resets the service-clock activity timestamp
+    const reUnlocked = await client.unlockWallet(
+      { walletId: SAMPLE_FULL_WALLET_ID, unlockInteraction: 'sample' },
+      { idempotencyKey: 'idem-reunlock' },
+    )
+    expect(reUnlocked.ok).toBe(true)
+    if (reUnlocked.ok) {
+      expect(reUnlocked.result.kind).toBe('unlocked')
+    }
+
+    runtime.advanceSeconds(30)
+    const after30 = await client.getWallet({ walletId: SAMPLE_FULL_WALLET_ID })
+    expect(after30.ok).toBe(true)
+    if (after30.ok) {
+      expect(after30.result.kind).toBe('unlocked')
+    }
+
+    unsub()
+  })
+
+  it('replays identical create/import/lock/unlock writes with current requestId and rejects changed payloads', async () => {
+    const service = createMockService({ seed: { wallets: [] } })
+    const client = createMockClient(service)
+
+    const create1 = await client.createWallet(
+      { setup: { sampleId: 'sampleA', walletType: 'full' } },
+      { requestId: 'req-c1', idempotencyKey: 'idem-create-replay' },
+    )
+    const create2 = await client.createWallet(
+      { setup: { sampleId: 'sampleA', walletType: 'full' } },
+      { requestId: 'req-c2', idempotencyKey: 'idem-create-replay' },
+    )
+    expect(create1.ok).toBe(true)
+    expect(create2.ok).toBe(true)
+    if (create1.ok && create2.ok) {
+      expect(create1.requestId).toBe('req-c1')
+      expect(create2.requestId).toBe('req-c2')
+      expect(create2.result).toEqual(create1.result)
+    }
+
+    // Only one wallet was created
+    const wallets = await client.listWallets({ page: { limit: 10 } })
+    expect(wallets.ok).toBe(true)
+    if (wallets.ok) {
+      expect(wallets.result.items).toHaveLength(1)
+    }
+
+    // Changed setup on same idempotencyKey yields conflict
+    const createConflict = await client.createWallet(
+      { setup: { sampleId: 'sampleB', walletType: 'viewOnly' } },
+      { requestId: 'req-c3', idempotencyKey: 'idem-create-replay' },
+    )
+    expect(createConflict.ok).toBe(false)
+    if (!createConflict.ok) {
+      expect(createConflict.error.code).toBe('conflict')
+    }
+
+    // Lock replay returns same logical locked snapshot with current delivery ID
+    const lock1 = await client.lockWallet(
+      { walletId: SAMPLE_FULL_WALLET_ID },
+      { requestId: 'req-l1', idempotencyKey: 'idem-lock-replay' },
+    )
+    const lock2 = await client.lockWallet(
+      { walletId: SAMPLE_FULL_WALLET_ID },
+      { requestId: 'req-l2', idempotencyKey: 'idem-lock-replay' },
+    )
+    expect(lock1.ok).toBe(true)
+    expect(lock2.ok).toBe(true)
+    if (lock1.ok && lock2.ok) {
+      expect(lock2.requestId).toBe('req-l2')
+      expect(lock2.result).toEqual(lock1.result)
+    }
+  })
+
+  it('masks immediately on switch/lock and rejects stale in-flight get_wallet replies in wallet-scope controller', async () => {
+    const runtime = createMockRuntime({ initialUtc: '2026-12-12T12:00:00Z' })
+    const service = createMockService({ runtime })
+    const client = createMockClient(service)
+    const writeCoordinator = createWriteCoordinator(client)
+    const lifecycle = createObservationLifecycle()
+    const cleanup = createSensitiveCleanupRegistry()
+
+    let clearedReasons: string[] = []
+    cleanup.register(reason => {
+      clearedReasons.push(reason)
+    })
+
+    const controller = createWalletScopeController({
+      client,
+      writeCoordinator,
+      lifecycle,
+      cleanup,
+      initialChainId: '1001',
+    })
+
+    // Delay the read for wallet A
+    runtime.scheduleFault({ command: 'get_wallet', kind: 'delay', releaseOnManual: true })
+    const selectAPromise = controller.selectWallet(SAMPLE_FULL_WALLET_ID)
+
+    // Immediately masked while in flight
+    expect(controller.getState().session.masked).toBe(true)
+    expect(controller.getState().session.selectedWallet).toBe(SAMPLE_FULL_WALLET_ID)
+
+    // Switch to wallet B before wallet A's read finishes
+    await controller.selectWallet(SAMPLE_VIEW_ONLY_WALLET_ID)
+    expect(controller.getState().session.selectedWallet).toBe(SAMPLE_VIEW_ONLY_WALLET_ID)
+    expect(controller.getState().session.wallet?.walletId).toBe(SAMPLE_VIEW_ONLY_WALLET_ID)
+    expect(controller.getState().session.masked).toBe(false)
+
+    // Now release the stale in-flight read for wallet A -> must be ignored!
+    runtime.releaseNextDelayed()
+    await selectAPromise
+
+    expect(controller.getState().session.selectedWallet).toBe(SAMPLE_VIEW_ONLY_WALLET_ID)
+    expect(controller.getState().session.wallet?.walletId).toBe(SAMPLE_VIEW_ONLY_WALLET_ID)
+    expect(clearedReasons).toContain('switch')
+
+    // Ambiguous lock reply leaves UI masked and requires fresh read
+    clearedReasons = []
+    runtime.scheduleFault({ command: 'lock_wallet', kind: 'drop', afterAccept: true })
+    await controller.lockActiveWallet()
+
+    expect(controller.getState().session.masked).toBe(true)
+    expect(controller.getState().session.wallet).toBeNull()
+    expect(controller.getState().lockAmbiguous).toBe(true)
+    expect(clearedReasons).toContain('lock')
+
+    // Reconcile lock state reads fresh authoritative locked snapshot
+    await controller.reconcileLockState()
+    expect(controller.getState().lockAmbiguous).toBe(false)
+    expect(controller.getState().session.lockState).toBe('locked')
+    expect(controller.getState().session.wallet?.kind).toBe('locked')
+  })
+})

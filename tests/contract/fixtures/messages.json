@@ -1,0 +1,2579 @@
+{
+  "version": "0.2.0",
+  "accepted": [
+    {
+      "id": "req_get_app_health",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "get_app_health",
+        "requestId": "req-001",
+        "args": {}
+      }
+    },
+    {
+      "id": "req_get_capabilities",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "get_capabilities",
+        "requestId": "req-002",
+        "args": {}
+      }
+    },
+    {
+      "id": "req_list_networks_initial",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "list_networks",
+        "requestId": "req-003",
+        "args": {
+          "page": { "limit": 20 }
+        }
+      }
+    },
+    {
+      "id": "req_list_networks_with_cursor",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "list_networks",
+        "requestId": "req-003b",
+        "args": {
+          "page": { "cursor": "cur-net-1", "limit": 50 }
+        }
+      }
+    },
+    {
+      "id": "req_get_network_status",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "get_network_status",
+        "requestId": "req-004",
+        "args": {
+          "chainId": "1001"
+        }
+      }
+    },
+    {
+      "id": "req_list_assets",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "list_assets",
+        "requestId": "req-005",
+        "args": {
+          "chainId": "1001",
+          "page": { "limit": 10 }
+        }
+      }
+    },
+    {
+      "id": "req_list_wallets",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "list_wallets",
+        "requestId": "req-006",
+        "args": {
+          "page": { "limit": 25 }
+        }
+      }
+    },
+    {
+      "id": "req_create_wallet",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "create_wallet",
+        "requestId": "req-007",
+        "idempotencyKey": "idem-create-wallet-1",
+        "args": {
+          "setup": { "sampleId": "sampleA", "walletType": "full" }
+        }
+      }
+    },
+    {
+      "id": "req_import_wallet_no_origin",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "import_wallet",
+        "requestId": "req-008",
+        "idempotencyKey": "idem-import-wallet-1",
+        "args": {
+          "importChoice": { "sampleId": "sampleB", "walletType": "viewOnly" }
+        }
+      }
+    },
+    {
+      "id": "req_import_wallet_with_origin",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "import_wallet",
+        "requestId": "req-008b",
+        "idempotencyKey": "idem-import-wallet-2",
+        "args": {
+          "importChoice": { "sampleId": "sampleA", "walletType": "full" },
+          "scanOrigin": { "chainId": "1001", "height": "0" }
+        }
+      }
+    },
+    {
+      "id": "req_get_wallet",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "get_wallet",
+        "requestId": "req-009",
+        "args": {
+          "walletId": "sample-wallet-a"
+        }
+      }
+    },
+    {
+      "id": "req_unlock_wallet",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "unlock_wallet",
+        "requestId": "req-010",
+        "idempotencyKey": "idem-unlock-1",
+        "args": {
+          "walletId": "sample-wallet-a",
+          "unlockInteraction": "sample"
+        }
+      }
+    },
+    {
+      "id": "req_lock_wallet",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "lock_wallet",
+        "requestId": "req-011",
+        "idempotencyKey": "idem-lock-1",
+        "args": {
+          "walletId": "sample-wallet-a"
+        }
+      }
+    },
+    {
+      "id": "req_get_public_account",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "get_public_account",
+        "requestId": "req-012",
+        "args": {
+          "scope": { "walletId": "sample-wallet-a", "chainId": "1001" }
+        }
+      }
+    },
+    {
+      "id": "req_get_public_balances",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "get_public_balances",
+        "requestId": "req-013",
+        "args": {
+          "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+          "accountId": "sample-acct-1",
+          "spender": { "kind": "public", "chainId": "1001", "value": "sample-spender-1" }
+        }
+      }
+    },
+    {
+      "id": "req_get_private_balances",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "get_private_balances",
+        "requestId": "req-014",
+        "args": {
+          "scope": { "walletId": "sample-wallet-a", "chainId": "1001" }
+        }
+      }
+    },
+    {
+      "id": "req_start_sync",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "start_sync",
+        "requestId": "req-015",
+        "idempotencyKey": "idem-sync-1",
+        "args": {
+          "scope": { "walletId": "sample-wallet-a", "chainId": "1001" }
+        }
+      }
+    },
+    {
+      "id": "req_get_sync_status",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "get_sync_status",
+        "requestId": "req-016",
+        "args": {
+          "scope": { "walletId": "sample-wallet-a", "chainId": "1001" }
+        }
+      }
+    },
+    {
+      "id": "req_get_artifact_status",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "get_artifact_status",
+        "requestId": "req-017",
+        "args": {
+          "resourceRef": {
+            "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+            "resourceId": "sample-circuit-common",
+            "version": "v1"
+          }
+        }
+      }
+    },
+    {
+      "id": "req_ensure_artifacts",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "ensure_artifacts",
+        "requestId": "req-018",
+        "idempotencyKey": "idem-artifact-1",
+        "args": {
+          "resourceRef": {
+            "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+            "resourceId": "sample-circuit-common",
+            "version": "v1"
+          }
+        }
+      }
+    },
+    {
+      "id": "req_estimate_operation_shield",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "estimate_operation",
+        "requestId": "req-019a",
+        "args": {
+          "intent": {
+            "kind": "shield",
+            "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+            "assetId": "asset-usd6",
+            "units": "1000000",
+            "accountId": "sample-acct-1",
+            "destination": { "kind": "private", "chainId": "1001", "value": "sample-priv-addr-a" },
+            "spender": { "kind": "public", "chainId": "1001", "value": "sample-spender-1" }
+          }
+        }
+      }
+    },
+    {
+      "id": "req_estimate_operation_transfer",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "estimate_operation",
+        "requestId": "req-019b",
+        "args": {
+          "intent": {
+            "kind": "transfer",
+            "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+            "assetId": "asset-usd6",
+            "units": "9007199254740993",
+            "destination": { "kind": "private", "chainId": "1001", "value": "sample-priv-addr-b" },
+            "method": "broadcaster"
+          }
+        }
+      }
+    },
+    {
+      "id": "req_estimate_operation_unshield",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "estimate_operation",
+        "requestId": "req-019c",
+        "args": {
+          "intent": {
+            "kind": "unshield",
+            "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+            "assetId": "asset-eth18",
+            "units": "1",
+            "destination": { "kind": "public", "chainId": "1001", "value": "sample-pub-addr-b" },
+            "method": "selfRelay"
+          }
+        }
+      }
+    },
+    {
+      "id": "req_create_operation",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "create_operation",
+        "requestId": "req-020",
+        "idempotencyKey": "idem-create-op-1",
+        "args": {
+          "intent": {
+            "kind": "shield",
+            "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+            "assetId": "asset-usd6",
+            "units": "2000000",
+            "accountId": "sample-acct-1",
+            "destination": { "kind": "private", "chainId": "1001", "value": "sample-priv-addr-a" },
+            "spender": { "kind": "public", "chainId": "1001", "value": "sample-spender-1" }
+          },
+          "confirmedQuote": {
+            "quoteId": "quote-001",
+            "intent": {
+              "kind": "shield",
+              "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+              "assetId": "asset-usd6",
+              "units": "2000000",
+              "accountId": "sample-acct-1",
+              "destination": { "kind": "private", "chainId": "1001", "value": "sample-priv-addr-a" },
+              "spender": { "kind": "public", "chainId": "1001", "value": "sample-spender-1" }
+            },
+            "expiresAt": "2026-12-12T12:00:00Z",
+            "fees": [
+              {
+                "category": "gas",
+                "value": { "chainId": "1001", "assetId": "asset-gas", "units": "21000" }
+              },
+              {
+                "category": "approval",
+                "value": { "chainId": "1001", "assetId": "asset-gas", "units": "10000" }
+              }
+            ],
+            "net": { "chainId": "1001", "assetId": "asset-usd6", "units": "2000000" },
+            "approval": {
+              "accountId": "sample-acct-1",
+              "spender": { "kind": "public", "chainId": "1001", "value": "sample-spender-1" },
+              "assetId": "asset-usd6",
+              "units": "2000000"
+            },
+            "resources": []
+          }
+        }
+      }
+    },
+    {
+      "id": "req_approve_operation_token",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "approve_operation_token",
+        "requestId": "req-021",
+        "idempotencyKey": "idem-approve-1",
+        "args": {
+          "operationId": "op-001",
+          "approvalConsent": {
+            "accountId": "sample-acct-1",
+            "spender": { "kind": "public", "chainId": "1001", "value": "sample-spender-1" },
+            "assetId": "asset-usd6",
+            "units": "2000000"
+          }
+        }
+      }
+    },
+    {
+      "id": "req_start_proving",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "start_proving",
+        "requestId": "req-022",
+        "idempotencyKey": "idem-prove-1",
+        "args": {
+          "operationId": "op-002"
+        }
+      }
+    },
+    {
+      "id": "req_authorize_operation",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "authorize_operation",
+        "requestId": "req-023",
+        "idempotencyKey": "idem-auth-1",
+        "args": {
+          "operationId": "op-002",
+          "authorizationInteraction": "sample"
+        }
+      }
+    },
+    {
+      "id": "req_submit_operation",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "submit_operation",
+        "requestId": "req-024",
+        "idempotencyKey": "idem-submit-1",
+        "args": {
+          "operationId": "op-002"
+        }
+      }
+    },
+    {
+      "id": "req_cancel_operation",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "cancel_operation",
+        "requestId": "req-025",
+        "idempotencyKey": "idem-cancel-1",
+        "args": {
+          "operationId": "op-002"
+        }
+      }
+    },
+    {
+      "id": "req_list_operations_browse",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "list_operations",
+        "requestId": "req-026a",
+        "args": {
+          "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+          "filters": { "kind": "browse" },
+          "page": { "limit": 20 }
+        }
+      }
+    },
+    {
+      "id": "req_list_operations_browse_state",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "list_operations",
+        "requestId": "req-026b",
+        "args": {
+          "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+          "filters": { "kind": "browse", "state": "pending" },
+          "page": { "limit": 10 }
+        }
+      }
+    },
+    {
+      "id": "req_list_operations_creation_key",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "list_operations",
+        "requestId": "req-026c",
+        "args": {
+          "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+          "filters": { "kind": "creationKey", "key": "idem-create-op-1" },
+          "page": { "limit": 1 }
+        }
+      }
+    },
+    {
+      "id": "req_get_operation",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "get_operation",
+        "requestId": "req-027",
+        "args": {
+          "operationId": "op-001"
+        }
+      }
+    },
+    {
+      "id": "req_list_transactions_all",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "list_transactions",
+        "requestId": "req-028a",
+        "args": {
+          "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+          "page": { "limit": 50 }
+        }
+      }
+    },
+    {
+      "id": "req_list_transactions_by_op",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "list_transactions",
+        "requestId": "req-028b",
+        "args": {
+          "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+          "operationId": "op-001",
+          "page": { "limit": 5 }
+        }
+      }
+    },
+    {
+      "id": "req_get_transaction",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "get_transaction",
+        "requestId": "req-029",
+        "args": {
+          "transactionId": "tx-001"
+        }
+      }
+    },
+    {
+      "id": "req_list_contacts",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "list_contacts",
+        "requestId": "req-030",
+        "args": {
+          "context": { "walletId": "sample-wallet-a" },
+          "page": { "limit": 20 }
+        }
+      }
+    },
+    {
+      "id": "req_create_contact",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "create_contact",
+        "requestId": "req-031",
+        "idempotencyKey": "idem-contact-create-1",
+        "args": {
+          "context": { "walletId": "sample-wallet-a" },
+          "contact": {
+            "label": "Sample Recipient",
+            "destinations": [
+              { "kind": "public", "chainId": "1001", "value": "sample-pub-addr-b" },
+              { "kind": "private", "chainId": "1001", "value": "sample-priv-addr-b" }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "req_update_contact",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "update_contact",
+        "requestId": "req-032",
+        "idempotencyKey": "idem-contact-update-1",
+        "args": {
+          "context": { "walletId": "sample-wallet-a" },
+          "contactId": "contact-001",
+          "changes": {
+            "label": "Updated Sample Recipient",
+            "destinations": [
+              { "kind": "private", "chainId": "1001", "value": "sample-priv-addr-b" }
+            ],
+            "revision": "1"
+          }
+        }
+      }
+    },
+    {
+      "id": "req_delete_contact",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "delete_contact",
+        "requestId": "req-033",
+        "idempotencyKey": "idem-contact-delete-1",
+        "args": {
+          "context": { "walletId": "sample-wallet-a", "expectedRevision": "2" },
+          "contactId": "contact-001"
+        }
+      }
+    },
+    {
+      "id": "req_get_settings",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "get_settings",
+        "requestId": "req-034",
+        "args": {
+          "context": { "walletId": "sample-wallet-a" }
+        }
+      }
+    },
+    {
+      "id": "req_update_settings_with_method",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "update_settings",
+        "requestId": "req-035a",
+        "idempotencyKey": "idem-settings-1",
+        "args": {
+          "context": { "walletId": "sample-wallet-a" },
+          "changes": {
+            "network": "1001",
+            "autoLockSeconds": "300",
+            "preferredMethod": "broadcaster",
+            "revision": "0"
+          }
+        }
+      }
+    },
+    {
+      "id": "req_update_settings_omitted_method",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "update_settings",
+        "requestId": "req-035b",
+        "idempotencyKey": "idem-settings-2",
+        "args": {
+          "context": { "walletId": "sample-wallet-a" },
+          "changes": {
+            "network": "1001",
+            "autoLockSeconds": "600",
+            "revision": "1"
+          }
+        }
+      }
+    },
+    {
+      "id": "res_get_app_health_ready",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "get_app_health",
+        "requestId": "req-001",
+        "result": { "status": "ready" }
+      }
+    },
+    {
+      "id": "res_get_app_health_unavailable",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "get_app_health",
+        "requestId": "req-001b",
+        "result": { "status": "unavailable" }
+      }
+    },
+    {
+      "id": "res_get_capabilities",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "get_capabilities",
+        "requestId": "req-002",
+        "result": {
+          "contractVersion": "0.2.0",
+          "networks": ["1001"],
+          "actions": [
+            "view",
+            "shield",
+            "transfer",
+            "unshield",
+            "approve",
+            "prove",
+            "authorize",
+            "submit",
+            "cancel",
+            "sync",
+            "prepare",
+            "contacts",
+            "settings"
+          ],
+          "methods": ["broadcaster", "selfRelay"],
+          "signing": "simulated",
+          "userPreparation": true,
+          "createSample": true,
+          "importSample": true
+        }
+      }
+    },
+    {
+      "id": "res_list_networks_no_cursor",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "list_networks",
+        "requestId": "req-003",
+        "result": {
+          "items": [{ "chainId": "1001", "label": "Sample Testnet" }]
+        }
+      }
+    },
+    {
+      "id": "res_list_networks_with_cursor",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "list_networks",
+        "requestId": "req-003b",
+        "result": {
+          "items": [{ "chainId": "1001", "label": "Sample Testnet" }],
+          "nextCursor": "cur-net-2"
+        }
+      }
+    },
+    {
+      "id": "res_get_network_status_unavailable",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "get_network_status",
+        "requestId": "req-004a",
+        "result": {
+          "chainId": "1001",
+          "available": false
+        }
+      }
+    },
+    {
+      "id": "res_get_network_status_available_full",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "get_network_status",
+        "requestId": "req-004b",
+        "result": {
+          "chainId": "1001",
+          "available": true,
+          "height": "123456",
+          "shieldSpender": { "kind": "public", "chainId": "1001", "value": "sample-spender-1" },
+          "proofResources": [{ "resourceId": "sample-circuit-common", "version": "v1" }]
+        }
+      }
+    },
+    {
+      "id": "res_get_network_status_available_absent_spender",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "get_network_status",
+        "requestId": "req-004c",
+        "result": {
+          "chainId": "1001",
+          "available": true,
+          "proofResources": []
+        }
+      }
+    },
+    {
+      "id": "res_list_assets",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "list_assets",
+        "requestId": "req-005",
+        "result": {
+          "items": [
+            { "chainId": "1001", "assetId": "asset-usd6", "symbol": "SUSD", "decimals": "6" },
+            { "chainId": "1001", "assetId": "asset-eth18", "symbol": "SETH", "decimals": "18" },
+            { "chainId": "1001", "assetId": "asset-zero0", "symbol": "SUNIT", "decimals": "0" }
+          ]
+        }
+      }
+    },
+    {
+      "id": "res_list_wallets",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "list_wallets",
+        "requestId": "req-006",
+        "result": {
+          "items": [
+            { "walletId": "sample-wallet-a", "locked": false, "revision": "1" },
+            { "walletId": "sample-wallet-b", "locked": true, "revision": "0" }
+          ]
+        }
+      }
+    },
+    {
+      "id": "res_create_wallet",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "create_wallet",
+        "requestId": "req-007",
+        "result": {
+          "walletId": "sample-wallet-a",
+          "next": "unlock"
+        }
+      }
+    },
+    {
+      "id": "res_import_wallet",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "import_wallet",
+        "requestId": "req-008",
+        "result": {
+          "walletId": "sample-wallet-b",
+          "next": "sync"
+        }
+      }
+    },
+    {
+      "id": "res_get_wallet_locked",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "get_wallet",
+        "requestId": "req-009a",
+        "result": {
+          "kind": "locked",
+          "walletId": "sample-wallet-a",
+          "revision": "2"
+        }
+      }
+    },
+    {
+      "id": "res_get_wallet_unlocked_with_account",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "get_wallet",
+        "requestId": "req-009b",
+        "result": {
+          "kind": "unlocked",
+          "walletId": "sample-wallet-a",
+          "walletType": "full",
+          "allowed": ["view", "shield", "transfer", "unshield", "sync"],
+          "addresses": [
+            { "kind": "private", "chainId": "1001", "value": "sample-priv-addr-a" }
+          ],
+          "accountId": "sample-acct-1",
+          "revision": "3"
+        }
+      }
+    },
+    {
+      "id": "res_get_wallet_unlocked_no_account",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "get_wallet",
+        "requestId": "req-009c",
+        "result": {
+          "kind": "unlocked",
+          "walletId": "sample-wallet-b",
+          "walletType": "viewOnly",
+          "allowed": ["view", "sync"],
+          "addresses": [
+            { "kind": "private", "chainId": "1001", "value": "sample-priv-addr-b" }
+          ],
+          "revision": "1"
+        }
+      }
+    },
+    {
+      "id": "res_unlock_wallet",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "unlock_wallet",
+        "requestId": "req-010",
+        "result": {
+          "kind": "unlocked",
+          "walletId": "sample-wallet-a",
+          "walletType": "full",
+          "allowed": ["view", "shield", "transfer"],
+          "addresses": [
+            { "kind": "private", "chainId": "1001", "value": "sample-priv-addr-a" }
+          ],
+          "revision": "4"
+        }
+      }
+    },
+    {
+      "id": "res_lock_wallet",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "lock_wallet",
+        "requestId": "req-011",
+        "result": {
+          "kind": "locked",
+          "walletId": "sample-wallet-a",
+          "revision": "5"
+        }
+      }
+    },
+    {
+      "id": "res_get_public_account_absent",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "get_public_account",
+        "requestId": "req-012a",
+        "result": { "kind": "absent" }
+      }
+    },
+    {
+      "id": "res_get_public_account_linked",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "get_public_account",
+        "requestId": "req-012b",
+        "result": {
+          "kind": "linked",
+          "accountId": "sample-acct-1",
+          "address": { "kind": "public", "chainId": "1001", "value": "sample-pub-addr-a" },
+          "signerAvailable": true
+        }
+      }
+    },
+    {
+      "id": "res_get_public_balances",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "get_public_balances",
+        "requestId": "req-013",
+        "result": {
+          "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+          "accountId": "sample-acct-1",
+          "spender": { "kind": "public", "chainId": "1001", "value": "sample-spender-1" },
+          "gas": { "chainId": "1001", "assetId": "asset-gas", "units": "500000000000000000" },
+          "tokens": [
+            {
+              "balance": { "chainId": "1001", "assetId": "asset-usd6", "units": "9007199254740993" },
+              "allowance": "0"
+            }
+          ],
+          "revision": "1"
+        }
+      }
+    },
+    {
+      "id": "res_get_private_balances",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "get_private_balances",
+        "requestId": "req-014",
+        "result": {
+          "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+          "assets": [
+            {
+              "assetId": "asset-usd6",
+              "spendable": "6000000",
+              "incoming": "2000000",
+              "pendingDeposit": "1000000",
+              "reserved": "1000000"
+            }
+          ],
+          "revision": "2"
+        }
+      }
+    },
+    {
+      "id": "res_start_sync",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "start_sync",
+        "requestId": "req-015",
+        "result": {
+          "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+          "origin": "0",
+          "current": "500",
+          "target": "1000",
+          "stage": "syncing",
+          "updatedAt": "2026-12-12T10:15:30.125Z",
+          "canRetry": false,
+          "revision": "1"
+        }
+      }
+    },
+    {
+      "id": "res_get_sync_status",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "get_sync_status",
+        "requestId": "req-016",
+        "result": {
+          "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+          "origin": "0",
+          "current": "1000",
+          "target": "1000",
+          "stage": "ready",
+          "updatedAt": "2026-12-12T10:16:00Z",
+          "canRetry": false,
+          "revision": "2"
+        }
+      }
+    },
+    {
+      "id": "res_get_artifact_status",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "get_artifact_status",
+        "requestId": "req-017",
+        "result": {
+          "resourceRef": {
+            "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+            "resourceId": "sample-circuit-common",
+            "version": "v1"
+          },
+          "stage": "verified",
+          "canRetry": false,
+          "revision": "1"
+        }
+      }
+    },
+    {
+      "id": "res_ensure_artifacts",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "ensure_artifacts",
+        "requestId": "req-018",
+        "result": {
+          "resourceRef": {
+            "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+            "resourceId": "sample-circuit-common",
+            "version": "v1"
+          },
+          "stage": "fetching",
+          "canRetry": true,
+          "revision": "2"
+        }
+      }
+    },
+    {
+      "id": "res_estimate_operation",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "estimate_operation",
+        "requestId": "req-019b",
+        "result": {
+          "quoteId": "quote-002",
+          "intent": {
+            "kind": "transfer",
+            "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+            "assetId": "asset-usd6",
+            "units": "1000000",
+            "destination": { "kind": "private", "chainId": "1001", "value": "sample-priv-addr-b" },
+            "method": "broadcaster"
+          },
+          "expiresAt": "2026-12-12T12:05:00Z",
+          "fees": [
+            {
+              "category": "submission",
+              "value": { "chainId": "1001", "assetId": "asset-usd6", "units": "10000" }
+            },
+            {
+              "category": "protocol",
+              "value": { "chainId": "1001", "assetId": "asset-usd6", "units": "5000" }
+            }
+          ],
+          "net": { "chainId": "1001", "assetId": "asset-usd6", "units": "985000" },
+          "resources": [
+            {
+              "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+              "resourceId": "sample-circuit-common",
+              "version": "v1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "res_create_operation",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "create_operation",
+        "requestId": "req-020",
+        "result": {
+          "operationId": "op-001",
+          "quote": {
+            "quoteId": "quote-001",
+            "intent": {
+              "kind": "shield",
+              "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+              "assetId": "asset-usd6",
+              "units": "2000000",
+              "accountId": "sample-acct-1",
+              "destination": { "kind": "private", "chainId": "1001", "value": "sample-priv-addr-a" },
+              "spender": { "kind": "public", "chainId": "1001", "value": "sample-spender-1" }
+            },
+            "expiresAt": "2026-12-12T12:00:00Z",
+            "fees": [
+              {
+                "category": "gas",
+                "value": { "chainId": "1001", "assetId": "asset-gas", "units": "21000" }
+              }
+            ],
+            "net": { "chainId": "1001", "assetId": "asset-usd6", "units": "2000000" },
+            "approval": {
+              "accountId": "sample-acct-1",
+              "spender": { "kind": "public", "chainId": "1001", "value": "sample-spender-1" },
+              "assetId": "asset-usd6",
+              "units": "2000000"
+            },
+            "resources": []
+          },
+          "state": "approvalRequired",
+          "allowedNext": ["approve", "cancel", "refresh"],
+          "authorization": "none",
+          "reserved": [],
+          "transactionIds": [],
+          "updatedAt": "2026-12-12T11:55:00Z",
+          "revision": "0"
+        }
+      }
+    },
+    {
+      "id": "res_approve_operation_token",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "approve_operation_token",
+        "requestId": "req-021",
+        "result": {
+          "operationId": "op-001",
+          "quote": {
+            "quoteId": "quote-001",
+            "intent": {
+              "kind": "shield",
+              "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+              "assetId": "asset-usd6",
+              "units": "2000000",
+              "accountId": "sample-acct-1",
+              "destination": { "kind": "private", "chainId": "1001", "value": "sample-priv-addr-a" },
+              "spender": { "kind": "public", "chainId": "1001", "value": "sample-spender-1" }
+            },
+            "expiresAt": "2026-12-12T12:00:00Z",
+            "fees": [],
+            "net": { "chainId": "1001", "assetId": "asset-usd6", "units": "2000000" },
+            "resources": []
+          },
+          "state": "approving",
+          "allowedNext": ["refresh"],
+          "authorization": "none",
+          "reserved": [],
+          "transactionIds": ["tx-approval-1"],
+          "progress": { "stage": "waiting", "sequence": "1", "percent": 50 },
+          "updatedAt": "2026-12-12T11:55:10Z",
+          "revision": "1"
+        }
+      }
+    },
+    {
+      "id": "res_start_proving",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "start_proving",
+        "requestId": "req-022",
+        "result": {
+          "operationId": "op-002",
+          "quote": {
+            "quoteId": "quote-002",
+            "intent": {
+              "kind": "transfer",
+              "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+              "assetId": "asset-usd6",
+              "units": "1000000",
+              "destination": { "kind": "private", "chainId": "1001", "value": "sample-priv-addr-b" },
+              "method": "broadcaster"
+            },
+            "expiresAt": "2026-12-12T12:05:00Z",
+            "fees": [],
+            "net": { "chainId": "1001", "assetId": "asset-usd6", "units": "1000000" },
+            "resources": []
+          },
+          "state": "proving",
+          "allowedNext": ["cancel", "refresh"],
+          "authorization": "none",
+          "reserved": [{ "chainId": "1001", "assetId": "asset-usd6", "units": "1000000" }],
+          "transactionIds": [],
+          "progress": { "stage": "proving", "sequence": "0" },
+          "updatedAt": "2026-12-12T11:56:00Z",
+          "revision": "1"
+        }
+      }
+    },
+    {
+      "id": "res_authorize_operation",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "authorize_operation",
+        "requestId": "req-023",
+        "result": {
+          "operationId": "op-002",
+          "quote": {
+            "quoteId": "quote-002",
+            "intent": {
+              "kind": "transfer",
+              "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+              "assetId": "asset-usd6",
+              "units": "1000000",
+              "destination": { "kind": "private", "chainId": "1001", "value": "sample-priv-addr-b" },
+              "method": "broadcaster"
+            },
+            "expiresAt": "2026-12-12T12:05:00Z",
+            "fees": [],
+            "net": { "chainId": "1001", "assetId": "asset-usd6", "units": "1000000" },
+            "resources": []
+          },
+          "state": "ready",
+          "allowedNext": ["submit", "cancel", "refresh"],
+          "authorization": "granted",
+          "reserved": [{ "chainId": "1001", "assetId": "asset-usd6", "units": "1000000" }],
+          "transactionIds": [],
+          "updatedAt": "2026-12-12T11:56:30Z",
+          "revision": "2"
+        }
+      }
+    },
+    {
+      "id": "res_submit_operation",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "submit_operation",
+        "requestId": "req-024",
+        "result": {
+          "operationId": "op-002",
+          "quote": {
+            "quoteId": "quote-002",
+            "intent": {
+              "kind": "transfer",
+              "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+              "assetId": "asset-usd6",
+              "units": "1000000",
+              "destination": { "kind": "private", "chainId": "1001", "value": "sample-priv-addr-b" },
+              "method": "broadcaster"
+            },
+            "expiresAt": "2026-12-12T12:05:00Z",
+            "fees": [],
+            "net": { "chainId": "1001", "assetId": "asset-usd6", "units": "1000000" },
+            "resources": []
+          },
+          "state": "pending",
+          "allowedNext": ["refresh"],
+          "authorization": "granted",
+          "reserved": [{ "chainId": "1001", "assetId": "asset-usd6", "units": "1000000" }],
+          "transactionIds": ["tx-transfer-1"],
+          "updatedAt": "2026-12-12T11:57:00Z",
+          "revision": "3"
+        }
+      }
+    },
+    {
+      "id": "res_cancel_operation",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "cancel_operation",
+        "requestId": "req-025",
+        "result": {
+          "operationId": "op-002",
+          "quote": {
+            "quoteId": "quote-002",
+            "intent": {
+              "kind": "transfer",
+              "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+              "assetId": "asset-usd6",
+              "units": "1000000",
+              "destination": { "kind": "private", "chainId": "1001", "value": "sample-priv-addr-b" },
+              "method": "broadcaster"
+            },
+            "expiresAt": "2026-12-12T12:05:00Z",
+            "fees": [],
+            "net": { "chainId": "1001", "assetId": "asset-usd6", "units": "1000000" },
+            "resources": []
+          },
+          "state": "cancelled",
+          "allowedNext": ["refresh"],
+          "authorization": "invalidated",
+          "reserved": [],
+          "transactionIds": [],
+          "updatedAt": "2026-12-12T11:57:30Z",
+          "revision": "4"
+        }
+      }
+    },
+    {
+      "id": "res_list_operations_page",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "list_operations",
+        "requestId": "req-026a",
+        "result": {
+          "kind": "page",
+          "page": { "items": [] }
+        }
+      }
+    },
+    {
+      "id": "res_list_operations_found",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "list_operations",
+        "requestId": "req-026c",
+        "result": {
+          "kind": "found",
+          "operation": {
+            "operationId": "op-001",
+            "quote": {
+              "quoteId": "quote-001",
+              "intent": {
+                "kind": "unshield",
+                "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+                "assetId": "asset-eth18",
+                "units": "1",
+                "destination": { "kind": "public", "chainId": "1001", "value": "sample-pub-addr-b" },
+                "method": "selfRelay"
+              },
+              "expiresAt": "2026-12-12T12:00:00Z",
+              "fees": [],
+              "net": { "chainId": "1001", "assetId": "asset-eth18", "units": "1" },
+              "resources": []
+            },
+            "state": "created",
+            "allowedNext": ["prove", "cancel"],
+            "authorization": "none",
+            "reserved": [],
+            "transactionIds": [],
+            "updatedAt": "2026-12-12T11:50:00Z",
+            "revision": "0"
+          }
+        }
+      }
+    },
+    {
+      "id": "res_list_operations_unresolved",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "list_operations",
+        "requestId": "req-026d",
+        "result": { "kind": "unresolved" }
+      }
+    },
+    {
+      "id": "res_list_operations_not_accepted",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "list_operations",
+        "requestId": "req-026e",
+        "result": { "kind": "notAccepted" }
+      }
+    },
+    {
+      "id": "res_get_operation",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "get_operation",
+        "requestId": "req-027",
+        "result": {
+          "operationId": "op-001",
+          "quote": {
+            "quoteId": "quote-001",
+            "intent": {
+              "kind": "unshield",
+              "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+              "assetId": "asset-eth18",
+              "units": "1",
+              "destination": { "kind": "public", "chainId": "1001", "value": "sample-pub-addr-b" },
+              "method": "selfRelay"
+            },
+            "expiresAt": "2026-12-12T12:00:00Z",
+            "fees": [],
+            "net": { "chainId": "1001", "assetId": "asset-eth18", "units": "1" },
+            "resources": []
+          },
+          "state": "reversed",
+          "allowedNext": ["refresh", "review"],
+          "authorization": "granted",
+          "reserved": [],
+          "transactionIds": ["tx-001"],
+          "updatedAt": "2026-12-12T11:59:00Z",
+          "revision": "9"
+        }
+      }
+    },
+    {
+      "id": "res_list_transactions",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "list_transactions",
+        "requestId": "req-028a",
+        "result": {
+          "items": [
+            {
+              "transactionId": "tx-001",
+              "operationId": "op-001",
+              "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+              "role": "approval",
+              "state": "confirmed",
+              "hash": "sample-hash-001",
+              "confirmations": "12",
+              "revision": "2"
+            },
+            {
+              "transactionId": "tx-002",
+              "operationId": "op-001",
+              "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+              "role": "deposit",
+              "state": "pending",
+              "revision": "0"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "res_get_transaction",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "get_transaction",
+        "requestId": "req-029",
+        "result": {
+          "transactionId": "tx-001",
+          "operationId": "op-001",
+          "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+          "role": "unshield",
+          "state": "replaced",
+          "hash": "sample-hash-001",
+          "confirmations": "0",
+          "replacementId": "tx-003",
+          "revision": "3"
+        }
+      }
+    },
+    {
+      "id": "res_list_contacts",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "list_contacts",
+        "requestId": "req-030",
+        "result": {
+          "items": [
+            {
+              "contactId": "contact-001",
+              "label": "Sample Recipient",
+              "destinations": [
+                { "kind": "public", "chainId": "1001", "value": "sample-pub-addr-b" }
+              ],
+              "revision": "0"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "res_create_contact",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "create_contact",
+        "requestId": "req-031",
+        "result": {
+          "contactId": "contact-001",
+          "label": "Sample Recipient",
+          "destinations": [
+            { "kind": "public", "chainId": "1001", "value": "sample-pub-addr-b" },
+            { "kind": "private", "chainId": "1001", "value": "sample-priv-addr-b" }
+          ],
+          "revision": "0"
+        }
+      }
+    },
+    {
+      "id": "res_update_contact",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "update_contact",
+        "requestId": "req-032",
+        "result": {
+          "contactId": "contact-001",
+          "label": "Updated Sample Recipient",
+          "destinations": [
+            { "kind": "private", "chainId": "1001", "value": "sample-priv-addr-b" }
+          ],
+          "revision": "2"
+        }
+      }
+    },
+    {
+      "id": "res_delete_contact",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "delete_contact",
+        "requestId": "req-033",
+        "result": {
+          "contactId": "contact-001",
+          "deleted": true
+        }
+      }
+    },
+    {
+      "id": "res_get_settings",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "get_settings",
+        "requestId": "req-034",
+        "result": {
+          "network": "1001",
+          "autoLockSeconds": "300",
+          "preferredMethod": "broadcaster",
+          "revision": "0"
+        }
+      }
+    },
+    {
+      "id": "res_update_settings_omitted_method",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "update_settings",
+        "requestId": "req-035b",
+        "result": {
+          "network": "1001",
+          "autoLockSeconds": "600",
+          "revision": "2"
+        }
+      }
+    },
+    {
+      "id": "fail_unavailable",
+      "branch": "Failure",
+      "message": {
+        "kind": "failure",
+        "version": "0.2.0",
+        "command": "get_app_health",
+        "requestId": "req-fail-1",
+        "error": {
+          "code": "unavailable",
+          "message": "unavailable",
+          "retry": "readAgain"
+        }
+      }
+    },
+    {
+      "id": "fail_unknown_outcome",
+      "branch": "Failure",
+      "message": {
+        "kind": "failure",
+        "version": "0.2.0",
+        "command": "submit_operation",
+        "requestId": "req-fail-2",
+        "error": {
+          "code": "unknownOutcome",
+          "message": "refresh",
+          "retry": "reconcile"
+        }
+      }
+    },
+    {
+      "id": "fail_conflict",
+      "branch": "Failure",
+      "message": {
+        "kind": "failure",
+        "version": "0.2.0",
+        "command": "create_operation",
+        "requestId": "req-fail-3",
+        "error": {
+          "code": "conflict",
+          "message": "review",
+          "retry": "newReview"
+        }
+      }
+    },
+    {
+      "id": "channel_progress_with_percent",
+      "branch": "Channel",
+      "message": {
+        "kind": "progress",
+        "version": "0.2.0",
+        "progress": {
+          "stage": "proving",
+          "sequence": "4",
+          "percent": 100
+        }
+      }
+    },
+    {
+      "id": "channel_progress_without_percent",
+      "branch": "Channel",
+      "message": {
+        "kind": "progress",
+        "version": "0.2.0",
+        "progress": {
+          "stage": "queued",
+          "sequence": "0"
+        }
+      }
+    },
+    {
+      "id": "refresh_wallet",
+      "branch": "Refresh",
+      "message": {
+        "kind": "refresh",
+        "version": "0.2.0",
+        "topic": "wallet"
+      }
+    },
+    {
+      "id": "refresh_capabilities",
+      "branch": "Refresh",
+      "message": {
+        "kind": "refresh",
+        "version": "0.2.0",
+        "topic": "capabilities"
+      }
+    }
+  ],
+  "rejected": [
+    {
+      "id": "rej_old_version_request",
+      "branch": "Request",
+      "category": "version",
+      "serdeReject": true,
+      "message": {
+        "kind": "request",
+        "version": "0.1.0",
+        "command": "get_app_health",
+        "requestId": "r1",
+        "args": {}
+      }
+    },
+    {
+      "id": "rej_old_version_success",
+      "branch": "Success",
+      "category": "version",
+      "serdeReject": true,
+      "message": {
+        "kind": "success",
+        "version": "0.1.0",
+        "command": "get_network_status",
+        "requestId": "r1",
+        "result": { "chainId": "1001", "available": false }
+      }
+    },
+    {
+      "id": "rej_old_version_failure",
+      "branch": "Failure",
+      "category": "version",
+      "serdeReject": true,
+      "message": {
+        "kind": "failure",
+        "version": "0.1.0",
+        "command": "get_app_health",
+        "requestId": "r1",
+        "error": { "code": "unavailable", "message": "unavailable", "retry": "never" }
+      }
+    },
+    {
+      "id": "rej_old_version_channel",
+      "branch": "Channel",
+      "category": "version",
+      "serdeReject": true,
+      "message": {
+        "kind": "progress",
+        "version": "0.1.0",
+        "progress": { "stage": "proving", "sequence": "1" }
+      }
+    },
+    {
+      "id": "rej_old_version_refresh",
+      "branch": "Refresh",
+      "category": "version",
+      "serdeReject": true,
+      "message": {
+        "kind": "refresh",
+        "version": "0.1.0",
+        "topic": "wallet"
+      }
+    },
+    {
+      "id": "rej_null_page_cursor",
+      "branch": "Request",
+      "category": "null_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "list_networks",
+        "requestId": "r1",
+        "args": { "page": { "cursor": null, "limit": 10 } }
+      }
+    },
+    {
+      "id": "rej_null_next_cursor",
+      "branch": "Success",
+      "category": "null_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "list_networks",
+        "requestId": "r1",
+        "result": { "items": [], "nextCursor": null }
+      }
+    },
+    {
+      "id": "rej_null_shield_spender",
+      "branch": "Success",
+      "category": "null_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "get_network_status",
+        "requestId": "r1",
+        "result": { "chainId": "1001", "available": true, "shieldSpender": null, "proofResources": [] }
+      }
+    },
+    {
+      "id": "rej_null_wallet_account_id",
+      "branch": "Success",
+      "category": "null_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "get_wallet",
+        "requestId": "r1",
+        "result": {
+          "kind": "unlocked",
+          "walletId": "sample-wallet-a",
+          "walletType": "full",
+          "allowed": ["view"],
+          "addresses": [],
+          "accountId": null,
+          "revision": "1"
+        }
+      }
+    },
+    {
+      "id": "rej_null_preferred_method",
+      "branch": "Request",
+      "category": "null_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "update_settings",
+        "requestId": "r1",
+        "idempotencyKey": "k1",
+        "args": {
+          "context": { "walletId": "sample-wallet-a" },
+          "changes": { "network": "1001", "autoLockSeconds": "60", "preferredMethod": null, "revision": "0" }
+        }
+      }
+    },
+    {
+      "id": "rej_null_progress_percent",
+      "branch": "Channel",
+      "category": "null_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "progress",
+        "version": "0.2.0",
+        "progress": { "stage": "proving", "sequence": "1", "percent": null }
+      }
+    },
+    {
+      "id": "rej_null_scan_origin",
+      "branch": "Request",
+      "category": "null_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "import_wallet",
+        "requestId": "r1",
+        "idempotencyKey": "k1",
+        "args": {
+          "importChoice": { "sampleId": "sampleA", "walletType": "full" },
+          "scanOrigin": null
+        }
+      }
+    },
+    {
+      "id": "rej_utc_non_z_offset",
+      "branch": "Success",
+      "category": "utc",
+      "serdeReject": false,
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "get_sync_status",
+        "requestId": "r1",
+        "result": {
+          "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+          "origin": "0",
+          "current": "1",
+          "target": "1",
+          "stage": "ready",
+          "updatedAt": "2026-12-12T10:15:30+02:00",
+          "canRetry": false,
+          "revision": "1"
+        }
+      }
+    },
+    {
+      "id": "rej_utc_invalid_calendar_date",
+      "branch": "Success",
+      "category": "utc",
+      "serdeReject": false,
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "get_sync_status",
+        "requestId": "r1",
+        "result": {
+          "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+          "origin": "0",
+          "current": "1",
+          "target": "1",
+          "stage": "ready",
+          "updatedAt": "2026-02-30T10:15:30Z",
+          "canRetry": false,
+          "revision": "1"
+        }
+      }
+    },
+    {
+      "id": "rej_utc_lowercase_z",
+      "branch": "Success",
+      "category": "utc",
+      "serdeReject": false,
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "get_sync_status",
+        "requestId": "r1",
+        "result": {
+          "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+          "origin": "0",
+          "current": "1",
+          "target": "1",
+          "stage": "ready",
+          "updatedAt": "2026-12-12T10:15:30z",
+          "canRetry": false,
+          "revision": "1"
+        }
+      }
+    },
+    {
+      "id": "rej_utc_missing_z",
+      "branch": "Success",
+      "category": "utc",
+      "serdeReject": false,
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "get_sync_status",
+        "requestId": "r1",
+        "result": {
+          "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+          "origin": "0",
+          "current": "1",
+          "target": "1",
+          "stage": "ready",
+          "updatedAt": "2026-12-12T10:15:30",
+          "canRetry": false,
+          "revision": "1"
+        }
+      }
+    },
+    {
+      "id": "rej_int_leading_zero",
+      "branch": "Request",
+      "category": "integer",
+      "serdeReject": false,
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "get_network_status",
+        "requestId": "r1",
+        "args": { "chainId": "01" }
+      }
+    },
+    {
+      "id": "rej_int_double_zero",
+      "branch": "Success",
+      "category": "integer",
+      "serdeReject": false,
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "lock_wallet",
+        "requestId": "r1",
+        "result": { "kind": "locked", "walletId": "sample-wallet-a", "revision": "00" }
+      }
+    },
+    {
+      "id": "rej_int_negative",
+      "branch": "Request",
+      "category": "integer",
+      "serdeReject": false,
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "get_network_status",
+        "requestId": "r1",
+        "args": { "chainId": "-1" }
+      }
+    },
+    {
+      "id": "rej_int_json_number_chain_id",
+      "branch": "Request",
+      "category": "integer",
+      "serdeReject": true,
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "get_network_status",
+        "requestId": "r1",
+        "args": { "chainId": 1001 }
+      }
+    },
+    {
+      "id": "rej_positive_zero_units",
+      "branch": "Request",
+      "category": "integer",
+      "serdeReject": false,
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "estimate_operation",
+        "requestId": "r1",
+        "args": {
+          "intent": {
+            "kind": "transfer",
+            "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+            "assetId": "asset-usd6",
+            "units": "0",
+            "destination": { "kind": "private", "chainId": "1001", "value": "sample-priv-addr-b" },
+            "method": "broadcaster"
+          }
+        }
+      }
+    },
+    {
+      "id": "rej_positive_zero_autolock",
+      "branch": "Request",
+      "category": "integer",
+      "serdeReject": false,
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "update_settings",
+        "requestId": "r1",
+        "idempotencyKey": "k1",
+        "args": {
+          "context": { "walletId": "sample-wallet-a" },
+          "changes": { "network": "1001", "autoLockSeconds": "0", "revision": "0" }
+        }
+      }
+    },
+    {
+      "id": "rej_extra_field_request_envelope",
+      "branch": "Request",
+      "category": "unknown_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "get_app_health",
+        "requestId": "r1",
+        "args": {},
+        "extra": true
+      }
+    },
+    {
+      "id": "rej_extra_field_sample_name",
+      "branch": "Request",
+      "category": "unknown_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "create_wallet",
+        "requestId": "r1",
+        "idempotencyKey": "k1",
+        "args": {
+          "setup": { "sampleId": "sampleA", "walletType": "full", "name": "unexpected" }
+        }
+      }
+    },
+    {
+      "id": "rej_extra_field_locked_wallet",
+      "branch": "Success",
+      "category": "unknown_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "get_wallet",
+        "requestId": "r1",
+        "result": {
+          "kind": "locked",
+          "walletId": "sample-wallet-a",
+          "revision": "1",
+          "allowed": ["view"]
+        }
+      }
+    },
+    {
+      "id": "rej_extra_field_failure_error",
+      "branch": "Failure",
+      "category": "unknown_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "failure",
+        "version": "0.2.0",
+        "command": "get_app_health",
+        "requestId": "r1",
+        "error": {
+          "code": "unavailable",
+          "message": "unavailable",
+          "retry": "never",
+          "raw": "leaked stack trace"
+        }
+      }
+    },
+    {
+      "id": "rej_extra_field_refresh",
+      "branch": "Refresh",
+      "category": "unknown_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "refresh",
+        "version": "0.2.0",
+        "topic": "wallet",
+        "payload": "private"
+      }
+    },
+    {
+      "id": "rej_extra_field_channel",
+      "branch": "Channel",
+      "category": "unknown_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "progress",
+        "version": "0.2.0",
+        "progress": { "stage": "proving", "sequence": "1", "detail": "secret" }
+      }
+    },
+    {
+      "id": "rej_network_unavailable_with_spender",
+      "branch": "Success",
+      "category": "unknown_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "get_network_status",
+        "requestId": "r1",
+        "result": {
+          "chainId": "1001",
+          "available": false,
+          "shieldSpender": { "kind": "public", "chainId": "1001", "value": "sample-spender-1" }
+        }
+      }
+    },
+    {
+      "id": "rej_network_unavailable_with_resources",
+      "branch": "Success",
+      "category": "unknown_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "get_network_status",
+        "requestId": "r1",
+        "result": {
+          "chainId": "1001",
+          "available": false,
+          "proofResources": []
+        }
+      }
+    },
+    {
+      "id": "rej_network_available_missing_resources",
+      "branch": "Success",
+      "category": "missing_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "get_network_status",
+        "requestId": "r1",
+        "result": {
+          "chainId": "1001",
+          "available": true
+        }
+      }
+    },
+    {
+      "id": "rej_network_available_duplicate_resources",
+      "branch": "Success",
+      "category": "duplicate",
+      "serdeReject": false,
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "get_network_status",
+        "requestId": "r1",
+        "result": {
+          "chainId": "1001",
+          "available": true,
+          "proofResources": [
+            { "resourceId": "sample-circuit-common", "version": "v1" },
+            { "resourceId": "sample-circuit-common", "version": "v1" }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rej_network_available_private_spender",
+      "branch": "Success",
+      "category": "tag",
+      "serdeReject": true,
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "get_network_status",
+        "requestId": "r1",
+        "result": {
+          "chainId": "1001",
+          "available": true,
+          "shieldSpender": { "kind": "private", "chainId": "1001", "value": "sample-priv-1" },
+          "proofResources": []
+        }
+      }
+    },
+    {
+      "id": "rej_absent_spender_public_balances",
+      "branch": "Request",
+      "category": "missing_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "get_public_balances",
+        "requestId": "r1",
+        "args": {
+          "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+          "accountId": "sample-acct-1"
+        }
+      }
+    },
+    {
+      "id": "rej_absent_spender_shield_intent",
+      "branch": "Request",
+      "category": "missing_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "estimate_operation",
+        "requestId": "r1",
+        "args": {
+          "intent": {
+            "kind": "shield",
+            "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+            "assetId": "asset-usd6",
+            "units": "100",
+            "accountId": "sample-acct-1",
+            "destination": { "kind": "private", "chainId": "1001", "value": "sample-priv-addr-a" }
+          }
+        }
+      }
+    },
+    {
+      "id": "rej_missing_quote_resources",
+      "branch": "Success",
+      "category": "missing_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "estimate_operation",
+        "requestId": "r1",
+        "result": {
+          "quoteId": "quote-002",
+          "intent": {
+            "kind": "transfer",
+            "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+            "assetId": "asset-usd6",
+            "units": "100",
+            "destination": { "kind": "private", "chainId": "1001", "value": "sample-priv-addr-b" },
+            "method": "broadcaster"
+          },
+          "expiresAt": "2026-12-12T12:05:00Z",
+          "fees": [],
+          "net": { "chainId": "1001", "assetId": "asset-usd6", "units": "100" }
+        }
+      }
+    },
+    {
+      "id": "rej_write_missing_idempotency_key",
+      "branch": "Request",
+      "category": "missing_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "lock_wallet",
+        "requestId": "r1",
+        "args": { "walletId": "sample-wallet-a" }
+      }
+    },
+    {
+      "id": "rej_read_with_idempotency_key",
+      "branch": "Request",
+      "category": "unknown_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "get_app_health",
+        "requestId": "r1",
+        "idempotencyKey": "unexpected-key",
+        "args": {}
+      }
+    },
+    {
+      "id": "rej_malformed_id_whitespace",
+      "branch": "Request",
+      "category": "reference",
+      "serdeReject": false,
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "get_wallet",
+        "requestId": "r1",
+        "args": { "walletId": "wallet with space" }
+      }
+    },
+    {
+      "id": "rej_malformed_id_empty",
+      "branch": "Request",
+      "category": "reference",
+      "serdeReject": false,
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "get_operation",
+        "requestId": "r1",
+        "args": { "operationId": "" }
+      }
+    },
+    {
+      "id": "rej_malformed_label_blank",
+      "branch": "Request",
+      "category": "reference",
+      "serdeReject": false,
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "create_contact",
+        "requestId": "r1",
+        "idempotencyKey": "k1",
+        "args": {
+          "context": { "walletId": "sample-wallet-a" },
+          "contact": {
+            "label": "   ",
+            "destinations": [{ "kind": "private", "chainId": "1001", "value": "sample-priv-1" }]
+          }
+        }
+      }
+    },
+    {
+      "id": "rej_malformed_resource_missing_version",
+      "branch": "Request",
+      "category": "missing_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "get_artifact_status",
+        "requestId": "r1",
+        "args": {
+          "resourceRef": {
+            "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+            "resourceId": "sample-circuit-common"
+          }
+        }
+      }
+    },
+    {
+      "id": "rej_page_limit_zero",
+      "branch": "Request",
+      "category": "range",
+      "serdeReject": false,
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "list_networks",
+        "requestId": "r1",
+        "args": { "page": { "limit": 0 } }
+      }
+    },
+    {
+      "id": "rej_page_limit_over_50",
+      "branch": "Request",
+      "category": "range",
+      "serdeReject": false,
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "list_networks",
+        "requestId": "r1",
+        "args": { "page": { "limit": 51 } }
+      }
+    },
+    {
+      "id": "rej_progress_percent_over_100",
+      "branch": "Channel",
+      "category": "range",
+      "serdeReject": false,
+      "message": {
+        "kind": "progress",
+        "version": "0.2.0",
+        "progress": { "stage": "proving", "sequence": "1", "percent": 101 }
+      }
+    },
+    {
+      "id": "rej_contact_empty_destinations",
+      "branch": "Request",
+      "category": "range",
+      "serdeReject": false,
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "create_contact",
+        "requestId": "r1",
+        "idempotencyKey": "k1",
+        "args": {
+          "context": { "walletId": "sample-wallet-a" },
+          "contact": { "label": "Empty Dest", "destinations": [] }
+        }
+      }
+    },
+    {
+      "id": "rej_transfer_public_destination",
+      "branch": "Request",
+      "category": "tag",
+      "serdeReject": true,
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "estimate_operation",
+        "requestId": "r1",
+        "args": {
+          "intent": {
+            "kind": "transfer",
+            "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+            "assetId": "asset-usd6",
+            "units": "100",
+            "destination": { "kind": "public", "chainId": "1001", "value": "sample-pub-addr-b" },
+            "method": "broadcaster"
+          }
+        }
+      }
+    },
+    {
+      "id": "rej_unshield_private_destination",
+      "branch": "Request",
+      "category": "tag",
+      "serdeReject": true,
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "estimate_operation",
+        "requestId": "r1",
+        "args": {
+          "intent": {
+            "kind": "unshield",
+            "scope": { "walletId": "sample-wallet-a", "chainId": "1001" },
+            "assetId": "asset-usd6",
+            "units": "100",
+            "destination": { "kind": "private", "chainId": "1001", "value": "sample-priv-addr-b" },
+            "method": "selfRelay"
+          }
+        }
+      }
+    },
+    {
+      "id": "rej_lookup_found_missing_operation",
+      "branch": "Success",
+      "category": "missing_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "list_operations",
+        "requestId": "r1",
+        "result": { "kind": "found" }
+      }
+    },
+    {
+      "id": "rej_command_result_mismatch",
+      "branch": "Success",
+      "category": "tag",
+      "serdeReject": true,
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "get_app_health",
+        "requestId": "r1",
+        "result": { "kind": "absent" }
+      }
+    },
+    {
+      "id": "rej_non_sample_unlock_interaction",
+      "branch": "Request",
+      "category": "tag",
+      "serdeReject": true,
+      "message": {
+        "kind": "request",
+        "version": "0.2.0",
+        "command": "unlock_wallet",
+        "requestId": "r1",
+        "idempotencyKey": "k1",
+        "args": { "walletId": "sample-wallet-a", "unlockInteraction": "password" }
+      }
+    },
+    {
+      "id": "rej_delete_contact_false",
+      "branch": "Success",
+      "category": "tag",
+      "serdeReject": true,
+      "message": {
+        "kind": "success",
+        "version": "0.2.0",
+        "command": "delete_contact",
+        "requestId": "r1",
+        "result": { "contactId": "contact-001", "deleted": false }
+      }
+    }
+  ]
+}

@@ -8,6 +8,8 @@ node_modules/
 .yarn/cache/
 
 dist/
+build/
+*.tsbuildinfo
 .vite/
 .turbo/
 
@@ -17,6 +19,7 @@ dist/
 
 target/
 src-tauri/target/
+src-tauri/gen/schemas/
 
 # Rust backup files
 **/*.rs.bk
@@ -78,6 +81,7 @@ data/local/
 # ==========================================
 
 .idea/
+.vscode/
 .DS_Store
 Thumbs.db
 Desktop.ini

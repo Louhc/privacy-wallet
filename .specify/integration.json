@@ -3,7 +3,8 @@
   "integration_state_schema": 1,
   "installed_integrations": [
     "kimi",
-    "codex"
+    "codex",
+    "claude"
   ],
   "integration_settings": {
     "kimi": {
@@ -11,6 +12,10 @@
       "invoke_separator": "-"
     },
     "codex": {
+      "script": "ps",
+      "invoke_separator": "-"
+    },
+    "claude": {
       "script": "ps",
       "invoke_separator": "-"
     }
