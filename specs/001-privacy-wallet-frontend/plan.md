@@ -92,21 +92,35 @@ startup stays unavailable. No new backend service is part of this feature.
 ## Phase 0 — Decisions
 
 [Research](research.md) resolves the target platform, dependency families, contract
-tooling, fixture boundaries and recovery choices. The first contract version is
-`0.1.0`. Shape validation is necessary before accepting any message. The service
+tooling, fixture boundaries and recovery choices. The active contract version is
+`0.2.0`. Shape validation is necessary before accepting any message. The service
 retains authority over permissions and state transitions. No in-scope decision
 depends on live key management or a specific deployed network.
 
+### Discovery and authority
+
+IPC 0.2.0 extends `get_network_status` with the optional public Shield spender
+and common proof resource requirements on available chains. Resolve configuration
+through the client before allowance and readiness queries. Revalidate affected
+terms after changes and add quote-specific resources before confirmation. See
+[discovery](contracts/README.md#discovery-before-review). Compare precision
+before scaling. The UI accepts 0–18 decimals inclusive, independently of the
+wire format. Never infer a missing value.
+
+Only the service owns write receipts. Atomically record outcomes for all writes
+and retain them across session invalidation for the demo lifetime. The client
+coordinates in-flight requests and obtains authoritative outcomes through reads.
+
 ## Phase 1 — Design and delivery order
 
-Build the following increments after task generation. Each feature can start with
+The [task phases](tasks.md#dependencies-and-execution-order) implement the following increments. Each feature can start with
 a prepared sample state. Do not wait for a live backend to test the demo.
 
 | Increment | Depends on | Deliverable and exit check | Coverage |
 | --- | --- | --- | --- |
 | 1. Contract and shell | Design | Generate types and validators, verify Rust mappings, implement the two entry points and enforce import boundaries. Demo starts offline. Native absence fails visibly. | FR-001, FR-002, FR-016 · SC-008 |
 | 2. Wallet and holdings | 1 | Exercise both wallet types, switching, lock, precision, readiness and privacy checks with distinct fixture permissions. | FR-003, FR-004, FR-005, FR-006, FR-007 · SC-002, SC-003 |
-| 3. Payment and recovery foundation | 2 | Implement shared review, scoped write receipts, activity and refresh before enabling payments. Exercise lost replies and superseded snapshots on prepared operations. | FR-009, FR-012, FR-013 · SC-005, SC-006 |
+| 3. Payment and recovery foundation | 2 | Implement shared review, scoped receipt lookup, shared submission, activity reads and refresh before enabling payments. Exercise lost replies and superseded snapshots on prepared operations. | FR-009, FR-012, FR-013 · SC-005, SC-006 |
 | 4. Payment journeys | 3 | Verify allowance-gated Shield, private transfers and withdrawals, both methods, expiry, proof progress, cancellation and reversals end to end. | FR-008, FR-009, FR-010, FR-011, FR-012, FR-013 · SC-001, SC-004, SC-005, SC-006 |
 | 5. Contacts and preferences | 2 for records, 4 for payment review | Test wallet isolation, address selection, stale edits, confirmed preferences and keyboard operation. | FR-014, FR-015 · SC-007 |
 | 6. Acceptance and handoff | 1–5 | Repeat the six stories at both sizes, check release isolation and document each service requirement and unverified native dependency. | FR-015, FR-016 · SC-007, SC-008 |
@@ -120,16 +134,19 @@ when the caller has no operation ID. An expired quote cannot authorize a replace
 
 Follow the [validation guide](quickstart.md). Require passing lint, type checks,
 automated tests and a production build before accepting implementation. Track each
-increment in the task list once generated. Append results and limitations to the
-execution record and Rust handoff without overwriting prior evidence.
+phase in the task list. Start the [execution record](../../docs/execution-record.md)
+and [Rust handoff](../../docs/rust-handoff.md) in Phase 1 and append results,
+limitations and interface changes at every checkpoint. Regenerate only the
+command reference section. Preserve the evidence history.
 
 | Evidence | Status at planning |
 | --- | --- |
 | Design and constitution review | Pass before research and after design. No exception required. |
-| Schema structure | Pass for 35 signatures, 74 accepted and 49 rejected message examples in PowerShell. |
+| Schema structure | Historical 0.1.0 check passed for 35 signatures, 74 accepted and 49 rejected examples. See the execution record for 0.2.0. |
 | Generated types, Ajv and Rust serde parity | Not Run. The implementation toolchain and generated outputs are pending. |
 | UI, demo, native transport, shell, lint, type checks and builds | Not Run. No application scaffold exists yet. |
 | Real service, cryptography and chain execution | Out of Scope. No real-funds or security assurance is implied. |
 
-The next Spec Kit step is `$speckit-tasks`. This plan ends at design and does not
-create an implementation backlog or application code.
+The backlog contains 113 tasks across ten phases. Increments 1–6 correspond
+to task phases 1–2, 3–4, 5, 6–8, 9 and 10 respectively. Start implementation
+at T001. The existing design checks do not establish application acceptance.

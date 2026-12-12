@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "WalletMessage",
-  "description": "Privacy Wallet IPC 0.1.0. One application message. Transport handles are separate.",
+  "description": "Privacy Wallet IPC 0.2.0. One application message. Transport handles are separate.",
   "oneOf": [
     {"$ref":"#/definitions/Request"},
     {"$ref":"#/definitions/Success"},
@@ -10,7 +10,7 @@
     {"$ref":"#/definitions/Refresh"}
   ],
   "definitions": {
-    "Version": {"type":"string","const":"0.1.0"},
+    "Version": {"type":"string","const":"0.2.0"},
     "Id": {"type":"string","minLength":1,"pattern":"^\\S+$"},
     "Label": {"type":"string","minLength":1,"pattern":"\\S"},
     "UInt": {"type":"string","pattern":"^(0|[1-9][0-9]*)$"},
@@ -37,6 +37,37 @@
       "properties": {"chainId":{"$ref":"#/definitions/UInt"},"label":{"$ref":"#/definitions/Label"}},
       "required": ["chainId","label"],
       "additionalProperties": false
+    },
+    "ProofRequirement": {
+      "type": "object",
+      "properties": {"resourceId":{"$ref":"#/definitions/Id"},"version":{"$ref":"#/definitions/Id"}},
+      "required": ["resourceId","version"],
+      "additionalProperties": false
+    },
+    "NetworkStatus": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "chainId": {"$ref":"#/definitions/UInt"},
+            "available": {"type":"boolean","const":false}
+          },
+          "required": ["chainId","available"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "chainId": {"$ref":"#/definitions/UInt"},
+            "available": {"type":"boolean","const":true},
+            "height": {"$ref":"#/definitions/UInt"},
+            "shieldSpender": {"$ref":"#/definitions/Public"},
+            "proofResources": {"type":"array","items":{"$ref":"#/definitions/ProofRequirement"},"uniqueItems":true}
+          },
+          "required": ["chainId","available","proofResources"],
+          "additionalProperties": false
+        }
+      ]
     },
     "Asset": {
       "type": "object",
@@ -691,16 +722,7 @@
         "version": {"$ref":"#/definitions/Version"},
         "command": {"type":"string","const":"get_network_status"},
         "requestId": {"$ref":"#/definitions/Id"},
-        "result": {
-          "type": "object",
-          "properties": {
-            "chainId": {"$ref":"#/definitions/UInt"},
-            "available": {"type":"boolean"},
-            "height": {"$ref":"#/definitions/UInt"}
-          },
-          "required": ["chainId","available"],
-          "additionalProperties": false
-        }
+        "result": {"$ref":"#/definitions/NetworkStatus"}
       },
       "required": ["kind","version","command","requestId","result"],
       "additionalProperties": false

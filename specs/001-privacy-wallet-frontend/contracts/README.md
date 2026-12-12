@@ -1,4 +1,4 @@
-# Wallet IPC contract 0.1.0
+# Wallet IPC contract 0.2.0
 
 [Wire schema](ipc-schema.json) · [Service inventory](../backend-functions.md) · [State model](../data-model.md)
 
@@ -29,12 +29,45 @@ secret handling, signing and payments remain unavailable.
 Example request and correlated success
 
 ```json
-{"kind":"request","version":"0.1.0","command":"get_app_health","requestId":"r1","args":{}}
+{"kind":"request","version":"0.2.0","command":"get_app_health","requestId":"r1","args":{}}
 ```
 
 ```json
-{"kind":"success","version":"0.1.0","command":"get_app_health","requestId":"r1","result":{"status":"ready"}}
+{"kind":"success","version":"0.2.0","command":"get_app_health","requestId":"r1","result":{"status":"ready"}}
 ```
+
+## Discovery before review
+
+Version 0.2.0 changes the closed `get_network_status` result. Reject 0.1.0 at
+handshake. Both adapters use the same 35 commands. No application constant or
+fixture import supplies network parameters to business code.
+
+1. After compatibility checks, page through `list_networks` and `list_assets`
+   for supported choices. Match every chain ID to the request. An unsupported
+   chain returns `unsupported`. An unreachable supported chain returns
+   `available: false` with only its chain ID and availability. Disable its writes.
+2. An available chain returns optional height and optional public `shieldSpender`.
+   Omission disables allowance-dependent reads and Shield. Never substitute the
+   account or a previous spender. Verify the address chain, then use the same
+   spender for `get_public_balances`, Shield intent and any approval. The service
+   rechecks its current configuration at estimate, creation, approval and submission.
+3. Required `proofResources` lists common private-spend requirements. Bind each
+   ID/version pair to the selected wallet and chain as a `Resource`. Read
+   `get_artifact_status` before review. Offer `ensure_artifacts` only if supported
+   and requested. An empty list means no common resources. A private quote must
+   include all common requirements plus any specific ones. Verify scope and
+   exact versions again before consent, proving and submission. Missing or
+   unverified resources block the affected action, never unrelated reads.
+4. On network refresh, scope change or resume, invalidate affected cached checks
+   and requery status. A changed spender invalidates the allowance and Shield
+   consent. Changed requirements invalidate affected proof readiness and consent.
+   Follow reconciliation for existing work. No silent replacement or release.
+
+The desktop client supports 0 through 18 fractional digits inclusive as a UI
+limit. Keep `Asset.decimals` a canonical unsigned string on the wire. Compare
+its magnitude before exponentiation. Reject missing or malformed metadata and
+disable amount entry and review for unsupported precision, including fee assets.
+Never round or assume a default. This limit sets no live protocol parameter.
 
 ## Command coverage
 

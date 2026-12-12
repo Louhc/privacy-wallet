@@ -154,6 +154,9 @@ window to create, select, edit and delete a contact and change allowed preferenc
 
 ### Edge Cases
 
+- When network configuration is unavailable or changes, affected actions stay blocked
+  until the wallet refreshes the relevant allowance and proof requirements. Users
+  can check readiness before requesting their first estimate.
 - A late response from another wallet or a previous unlocked session must not restore
   private data. Stale progress cannot undo a newer update, but a confirmed reversal can.
 - If a quote expires during proving, stop before submission, retain the operation for
@@ -239,8 +242,8 @@ window to create, select, edit and delete a contact and change allowed preferenc
 - **SC-003** For two assets of differing precision, every test amount including one
   smallest unit and a large balance survives review exactly. The 10-unit example yields
   exactly 6 spendable units.
-- **SC-004** All four shielding cases (sufficient, insufficient, declined and uncertain
-  approval) follow the expected path with zero premature deposits.
+- **SC-004** All five shielding cases (sufficient, insufficient, declined, failed and
+  uncertain approval) follow the expected path with zero premature deposits.
 - **SC-005** Before confirming either submission method, a reviewer can identify the
   recipient, net proceeds, fees and applicable privacy risk from the review alone.
   No expired or altered quote permits submission.

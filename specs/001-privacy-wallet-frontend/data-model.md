@@ -6,6 +6,48 @@ This document defines relationships and invariants. Field names and serialized
 shapes come from the schema. The simulated service owns its records in memory.
 The UI keeps only the current session's view. Native ownership belongs to Rust Core.
 
+## Field references
+
+The schema defines serialized types, required fields and union branches. The
+paths below link implementation tasks to their invariants. `[]` selects an array
+element. Session, WriteReceipt and Reservation are internal records only.
+Use the [discovery rules](contracts/README.md#discovery-before-review) to obtain
+network parameters. Never source them from a UI default.
+
+| Field paths | Invariant |
+| --- | --- |
+| `Page.cursor`, `Page.limit` | Require limit 1–50. Omit the initial cursor and bind subsequent opaque cursors to caller, scope, filters and order. |
+| `Session.generation`, `Session.selectedWallet`, `Session.chainId` | UI only. Advance generation on invalidation. Accept private replies only for the selected wallet, chain and generation. |
+| `Scope.walletId`, `Scope.chainId` | Require both IDs. Check ownership for every read, write and replay. |
+| `Progress.stage`, `Progress.sequence`, `Progress.percent` | Order sequences within one channel only. Show stage alone when percent is absent. Otherwise require an integer from 0 to 100. |
+| `WriteReceipt.scope`, `WriteReceipt.idempotencyKey`, `WriteReceipt.command`, `WriteReceipt.normalizedRequest`, `WriteReceipt.outcome` | Service only. Scope includes caller and applicable wallet/network. Bind key to command, normalized arguments and logical outcome atomically. Exclude delivery ID and channel. Retain until demo reset or service loss. |
+| `WalletSummary.walletId`, `WalletSummary.locked`, `WalletSummary.revision` | Boolean lock indicator for selection only. |
+| `Wallet.kind`, `Wallet.walletId`, `Wallet.walletType`, `Wallet.allowed`, `Wallet.addresses`, `Wallet.accountId`, `Wallet.revision` | Use the locked/unlocked tag. Locked returns only tag, ID and revision. The optional account link and permissions are available only in the unlocked branch. |
+| `Sample.sampleId`, `Sample.walletType` | Only the schema’s fictitious choices and wallet types. No credential or wallet name. |
+| `Onboarded.walletId`, `Onboarded.next` | Use the indicated next action and reload the wallet before dependent actions. |
+| `Network.chainId`, `Network.label` | Use chain identity, never a display label, to select a network. |
+| `Asset.chainId`, `Asset.assetId`, `Asset.symbol`, `Asset.decimals` | Key by chain and asset. Limit the UI to 0–18 fractional digits inclusive before scaling. Reject unsupported values without rounding. |
+| `NetworkStatus.chainId`, `NetworkStatus.available`, `NetworkStatus.height`, `NetworkStatus.shieldSpender`, `NetworkStatus.proofResources` | Match requested chain. Unavailable returns no configuration. Available requires common proof requirements. Height and public spender are optional. Without a matching spender disable Shield and allowance reads. |
+| `ProofRequirement.resourceId`, `ProofRequirement.version` | Pair each ID with the exact version. Bind to current scope to construct a Resource. An empty list means no common requirements. |
+| `Account.kind`, `Account.accountId`, `Account.address`, `Account.signerAvailable` | Only the linked variant carries the ID, public address and signer availability. Absence disables dependent actions. |
+| `PublicBalances.scope`, `PublicBalances.accountId`, `PublicBalances.spender`, `PublicBalances.gas`, `PublicBalances.tokens`, `PublicBalances.tokens[].balance`, `PublicBalances.tokens[].allowance`, `PublicBalances.revision` | Match scope, linked account, spender and token. Keep gas separate. Allowances belong to individual token rows. |
+| `Value.chainId`, `Value.assetId`, `Value.units` | Use unsigned decimal strings for units and chain. Always preserve asset identity, including for fees and reservations. |
+| `PrivateBalances.scope`, `PrivateBalances.assets`, `PrivateBalances.assets[].assetId`, `PrivateBalances.assets[].spendable`, `PrivateBalances.assets[].incoming`, `PrivateBalances.assets[].pendingDeposit`, `PrivateBalances.assets[].reserved`, `PrivateBalances.revision` | One row per scoped asset. Normalize into four exclusive buckets. Never add the reservation breakdown again. |
+| `Reservation.operationId`, `Reservation.assetId`, `Reservation.units` | Service only. The parent operation supplies its ID and scope. Map each amount to a Value in Operation.reserved using the scoped chain. Reserve atomically. |
+| `Sync.scope`, `Sync.origin`, `Sync.current`, `Sync.target`, `Sync.stage`, `Sync.updatedAt`, `Sync.canRetry`, `Sync.revision` | Only ready satisfies the prerequisite. Use UTC update time, numeric height and revision ordering and service retry permission. |
+| `Resource.scope`, `Resource.resourceId`, `Resource.version` | Require selected scope and exact ID/version. A private quote includes common and operation-specific requirements. |
+| `Artifact.resourceRef`, `Artifact.stage`, `Artifact.canRetry`, `Artifact.revision` | Require verified stage on the exact reference. Respect retry permission and reject stale revisions. |
+| `Intent.kind`, `Intent.scope`, `Intent.assetId`, `Intent.units`, `Intent.destination`, `Intent.accountId`, `Intent.spender`, `Intent.method` | Positive base units. Shield binds account, public spender and private destination. Transfer and Unshield bind method and private or public destination respectively. |
+| `Quote.quoteId`, `Quote.intent`, `Quote.expiresAt`, `Quote.fees`, `Quote.fees[].category`, `Quote.fees[].value`, `Quote.net`, `Quote.approval`, `Quote.resources` | Bind full intent and UTC expiry. Review each fee and net asset. Approval terms are conditional. Recheck resources and stored terms before execution. |
+| `Approval.accountId`, `Approval.spender`, `Approval.assetId`, `Approval.units` | Require the confirmed account, spender, asset and necessary positive units. Bind to the intent chain. |
+| `Public.kind`, `Public.chainId`, `Public.value` | Require the public tag and matching chain. Use invented address forms in the demo. |
+| `Private.kind`, `Private.chainId`, `Private.value` | Require the private tag and matching chain. Never reinterpret a public address. |
+| `Operation.operationId`, `Operation.quote`, `Operation.revision`, `Operation.state`, `Operation.allowedNext`, `Operation.authorization`, `Operation.reserved`, `Operation.progress`, `Operation.updatedAt`, `Operation.transactionIds` | Use only service transitions and allowed actions. Progress is optional. Zero or more transaction IDs. Compare revisions numerically and timestamps in UTC. |
+| `Transaction.transactionId`, `Transaction.operationId`, `Transaction.scope`, `Transaction.role`, `Transaction.state`, `Transaction.hash`, `Transaction.confirmations`, `Transaction.replacementId`, `Transaction.revision` | Belongs to one scoped operation. Hash and confirmations may be absent. Link a replacement to its successor. Preserve independent state and revision. |
+| `Lookup.kind`, `Lookup.operation` | A found result requires an operation. Unresolved and notAccepted carry only the tag. Only definitive rejection permits a new attempt. |
+| `Contact.contactId`, `Contact.label`, `Contact.destinations`, `Contact.revision` | Require nonblank label, at least one typed destination, no duplicates and current revision on edit. Enforce wallet ownership through context. |
+| `Settings.network`, `Settings.autoLockSeconds`, `Settings.preferredMethod`, `Settings.revision` | Full replacement at current revision. Require supported network and positive lock interval. Omitted method clears the preference. |
+
 ## Identity, scope and visibility
 
 | Record | Identity and relationships | Required behavior |

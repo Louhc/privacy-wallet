@@ -6,16 +6,13 @@ target and require the future package manifest and tests.
 
 ## 1. Check the contract now
 
-Use PowerShell 7.5 or later. This checks one valid read and a write lacking its
-idempotency key. It requires no wallet runtime or network.
+Use PowerShell 7.5 or later. Check the function inventory against request and
+result definitions, enforce read/write classification and exercise accepted
+and rejected messages including discovery, lookup, lock and version cases.
+Run from the repository root without network or wallet access.
 
 ```powershell
-$schema = 'specs/001-privacy-wallet-frontend/contracts/ipc-schema.json'
-$read = '{"kind":"request","version":"0.1.0","command":"get_app_health","requestId":"r1","args":{}}'
-$write = '{"kind":"request","version":"0.1.0","command":"lock_wallet","requestId":"r2","args":{"walletId":"sampleA"}}'
-if (!(Test-Json -Json $read -SchemaFile $schema)) { throw 'Read rejected' }
-if (Test-Json -Json $write -SchemaFile $schema -ErrorAction SilentlyContinue) { throw 'Unkeyed write accepted' }
-'Contract smoke check passed'
+./specs/001-privacy-wallet-frontend/contracts/check-contract.ps1
 ```
 
 See [message rules](contracts/README.md) and [record invariants](data-model.md).
@@ -64,8 +61,8 @@ label throughout. Reset explicitly between cases.
 | Check | Actions | Expected result |
 | --- | --- | --- |
 | US1 · SC-002 | Create a sample full wallet, import a view-only sample, switch with a read in flight. Exercise permission changes, manual and timed lock. Force an error with an invented sentinel value. | No secret input. Old state never reappears. No forbidden action. Unlock reloads without old forms. Zero sentinel matches in storage, diagnostics, errors, progress or events. |
-| US2 · SC-003 | Load 6 spendable, 2 incoming, 1 pending deposit and 1 reserved. Try spending 7. Review one base unit for 6- and 18-decimal tokens, then `9007199254740993` base units and an excess fractional digit. | 10 tracked, 6 spendable. Overspend and excess precision blocked. Exact round trips. Public funds, gas and spender allowances stay separate. |
-| US2 · SC-001 | Pause sync, remove a verified resource and exercise a failed preparation. Restore readiness. | Unavailable differs from zero. Only affected actions are blocked. Recovery is offered only when supported. |
+| US2 · SC-003 | Load 6 spendable, 2 incoming, 1 pending deposit and 1 reserved. Try spending 7. Check decimal counts 0, 18, 19 and an oversized string before scaling. Review one base unit for 6- and 18-decimal tokens, then `9007199254740993` base units and an excess fractional digit. | 10 tracked, 6 spendable. Accept 0 and 18, block 19 and larger metadata, overspend and excess precision. Exact round trips. Public funds, gas and spender allowances stay separate. |
+| US2 · SC-001 | Before the first quote, discover the spender and scoped resource versions. Omit the spender, change a version, pause sync, remove a verified resource and exercise a failed preparation. Restore readiness. | Invalidate stale terms. Unavailable differs from zero. Only affected actions are blocked. Recovery is offered only when supported. |
 | US3 · SC-001, SC-004 | Shield with sufficient and insufficient allowance. Repeat with declined, failed and uncertain approval. Change spender before continuing. | Skip unnecessary approval. Otherwise show distinct approval and deposit records. No deposit before confirmation and refreshed sufficient allowance for the correct spender. |
 | US4 · SC-001, SC-005 | Transfer privately and withdraw publicly with each method. Inspect review, try a wrong address kind, change fees, expire a quote before creation and again during proof. | Verify network, recipient, amount, fee assets, net, expiry and metadata or linkage risk. No silent fallback, reused consent or expired submission. |
 | US5 · SC-006 | Double-click, drop the creation reply, delay lookup and lose a submission reply. Dismiss progress. Race cancellation with submission. Deliver an older notice and a newer reversal. | One effect per key. No guess from an empty list. Hold uncertain funds. Release only on confirmed stop without broadcast. Show updated history with zero, one and multiple transactions. |
@@ -89,7 +86,9 @@ For **SC-008**, reconcile all 35 names, 19 reads and 16 writes with the
 conditional capabilities stay hidden when absent. Repeat applicable journeys against
 a future approved service before claiming integration.
 
-Append environment, command, mode, outcome and outstanding work to the execution
-record after each phase. Use Pass, Failed, Not Run or Out of Scope. Record browser
+Initialize the execution record and Rust handoff at T001 or preserve existing
+entries. After every phase update task status and append environment, command,
+mode, outcome and outstanding work to the record. Append interface changes,
+limitations and verification status to the handoff even when no handler changed. Use Pass, Failed, Not Run or Out of Scope. Record browser
 demo, contract, shell, Rust mapping, real service, cryptographic and chain evidence
 separately. Never attach raw wallet data.
