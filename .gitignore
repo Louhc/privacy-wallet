@@ -1,0 +1,83 @@
+# ==========================================
+# Node.js / Frontend
+# ==========================================
+
+node_modules/
+.pnpm-store/
+.npm/
+.yarn/cache/
+
+dist/
+.vite/
+.turbo/
+
+# ==========================================
+# Rust / Tauri
+# ==========================================
+
+target/
+src-tauri/target/
+
+# Rust backup files
+**/*.rs.bk
+
+# ==========================================
+# Test & Coverage
+# ==========================================
+
+coverage/
+playwright-report/
+test-results/
+.nyc_output/
+
+# ==========================================
+# Python (Spec Kit scripts)
+# ==========================================
+
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+
+# ==========================================
+# Logs & Temporary Files
+# ==========================================
+
+*.log
+*.tmp
+*.swp
+*.swo
+*.bak
+
+# ==========================================
+# Environment & Secrets
+# ==========================================
+
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Private keys and certificates
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+
+# ==========================================
+# Local Wallet Data
+# ==========================================
+
+.wallet-data/
+.local-data/
+data/local/
+
+# ==========================================
+# IDE & OS
+# ==========================================
+
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini

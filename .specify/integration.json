@@ -1,0 +1,20 @@
+{
+  "version": "1.5.0",
+  "integration_state_schema": 1,
+  "installed_integrations": [
+    "kimi",
+    "codex"
+  ],
+  "integration_settings": {
+    "kimi": {
+      "script": "ps",
+      "invoke_separator": "-"
+    },
+    "codex": {
+      "script": "ps",
+      "invoke_separator": "-"
+    }
+  },
+  "integration": "codex",
+  "default_integration": "codex"
+}
