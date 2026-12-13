@@ -40,7 +40,8 @@ fn repo_root() -> PathBuf {
 }
 
 fn load_schema_validator() -> jsonschema::Validator {
-    let schema_path = repo_root().join("specs/001-privacy-wallet-frontend/contracts/ipc-schema.json");
+    let schema_path =
+        repo_root().join("specs/001-privacy-wallet-frontend/contracts/ipc-schema.json");
     let raw = fs::read_to_string(&schema_path).expect("read ipc-schema.json");
     let schema: Value = serde_json::from_str(&raw).expect("parse ipc-schema.json");
     jsonschema::draft7::options()
@@ -59,7 +60,7 @@ fn load_corpus() -> Corpus {
 fn accepted_corpus_passes_schema_serde_and_exact_json_roundtrip() {
     let validator = load_schema_validator();
     let corpus = load_corpus();
-    assert_eq!(corpus.version, "0.2.0");
+    assert_eq!(corpus.version, "0.3.0");
 
     let mut request_commands = BTreeSet::new();
     let mut success_commands = BTreeSet::new();
@@ -85,7 +86,10 @@ fn accepted_corpus_passes_schema_serde_and_exact_json_roundtrip() {
             | ("Channel", WalletMessage::Channel(_))
             | ("Refresh", WalletMessage::Refresh(_)) => {}
             (branch, other) => {
-                panic!("fixture {} expected branch {}, parsed {:?}", entry.id, branch, other);
+                panic!(
+                    "fixture {} expected branch {}, parsed {:?}",
+                    entry.id, branch, other
+                );
             }
         }
 
@@ -98,8 +102,16 @@ fn accepted_corpus_passes_schema_serde_and_exact_json_roundtrip() {
         );
     }
 
-    assert_eq!(request_commands.len(), 35, "all 35 Request commands must be tested");
-    assert_eq!(success_commands.len(), 35, "all 35 Success commands must be tested");
+    assert_eq!(
+        request_commands.len(),
+        38,
+        "all 38 Request commands must be tested"
+    );
+    assert_eq!(
+        success_commands.len(),
+        38,
+        "all 38 Success commands must be tested"
+    );
     assert_eq!(
         request_commands,
         Command::ALL.iter().copied().collect::<BTreeSet<_>>()
@@ -117,6 +129,8 @@ fn rejected_corpus_fails_schema_and_structural_cases_fail_serde() {
 
     let mut checked_unknown = 0usize;
     let mut checked_null = 0usize;
+    let mut checked_version_020 = 0usize;
+    let mut checked_secret = 0usize;
 
     for entry in &corpus.rejected {
         assert!(
@@ -135,15 +149,30 @@ fn rejected_corpus_fails_schema_and_structural_cases_fail_serde() {
                 entry.id,
                 entry.category
             );
-            if entry.category == "unknown_field" {
-                checked_unknown += 1;
-            }
-            if entry.category == "null_field" {
-                checked_null += 1;
+            match entry.category.as_str() {
+                "unknown_field" => checked_unknown += 1,
+                "null_field" => checked_null += 1,
+                "version_0_2_0" => checked_version_020 += 1,
+                "secret_field" => checked_secret += 1,
+                _ => {}
             }
         }
     }
 
-    assert!(checked_unknown >= 5, "must exercise deny_unknown_fields across message branches");
-    assert!(checked_null >= 5, "must exercise absent-vs-null rejection across optional fields");
+    assert!(
+        checked_unknown >= 5,
+        "must exercise deny_unknown_fields across message branches"
+    );
+    assert!(
+        checked_null >= 5,
+        "must exercise absent-vs-null rejection across optional fields"
+    );
+    assert!(
+        checked_version_020 >= 5,
+        "must reject superseded 0.2.0 version across all 5 branches"
+    );
+    assert!(
+        checked_secret >= 6,
+        "must reject secret-bearing fields across sensitive commands and results"
+    );
 }

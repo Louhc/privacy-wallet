@@ -1,12 +1,18 @@
 import type {
+  Account,
+  AccountSelectionInteraction,
   BackendClient,
+  CoordinatedWriteResult,
   Id,
+  ImportChoice,
   Onboarded,
   SafeError,
   Sample,
   UInt,
+  UnlockInteraction,
   Unsubscribe,
   Wallet,
+  WalletSetup,
   WalletSummary,
   WriteCoordinator,
 } from '../backend/client'
@@ -40,6 +46,10 @@ export interface WalletScopeState {
   readonly onboardingPending: boolean
   readonly onboardingError: SafeError | null
   readonly lastOnboarded: Onboarded | null
+  readonly account: Account | null
+  readonly accountLoading: boolean
+  readonly accountError: SafeError | null
+  readonly accountSelectionPending: boolean
 }
 
 export interface WalletScopeControllerOptions {
@@ -57,14 +67,21 @@ export interface WalletScopeController {
   selectWallet(walletId: Id | null): Promise<void>
   selectNetwork(chainId: UInt | null): Promise<void>
   reloadSelectedWallet(): Promise<boolean>
+  reloadPublicAccount(): Promise<boolean>
+  createWallet(setup: WalletSetup): Promise<Onboarded | null>
+  importWallet(
+    importChoice: ImportChoice,
+    scanOrigin?: { chainId: UInt; height: UInt },
+  ): Promise<Onboarded | null>
   createSampleWallet(setup: Sample): Promise<Onboarded | null>
   importSampleWallet(
     importChoice: Sample,
     scanOrigin?: { chainId: UInt; height: UInt },
   ): Promise<Onboarded | null>
+  selectPublicAccount(interaction: AccountSelectionInteraction): Promise<boolean>
   lockActiveWallet(): Promise<void>
   reconcileLockState(): Promise<boolean>
-  unlockActiveWallet(): Promise<boolean>
+  unlockActiveWallet(unlockInteraction?: UnlockInteraction): Promise<boolean>
   handleWalletRefreshNotice(): Promise<void>
   handleDisconnect(): void
   handleResume(
@@ -104,6 +121,10 @@ export function createWalletScopeController(
     onboardingPending: false,
     onboardingError: null,
     lastOnboarded: null,
+    account: null,
+    accountLoading: false,
+    accountError: null,
+    accountSelectionPending: false,
   }
 
   function emit(): void {
@@ -140,6 +161,11 @@ export function createWalletScopeController(
       ...state,
       walletError: null,
       onboardingError: null,
+      onboardingPending: false,
+      account: null,
+      accountLoading: false,
+      accountError: null,
+      accountSelectionPending: false,
       ...extraPatch,
     }
     emit()
@@ -170,6 +196,42 @@ export function createWalletScopeController(
       walletsStatus: 'ready',
       walletsError: null,
     })
+    return true
+  }
+
+  async function reloadPublicAccount(): Promise<boolean> {
+    const walletId = state.session.selectedWallet
+    const chainId = state.session.chainId
+    if (
+      walletId === null ||
+      chainId === null ||
+      state.session.masked ||
+      state.session.lockState !== 'unlocked'
+    ) {
+      setState({ account: null, accountLoading: false, accountError: null })
+      return false
+    }
+
+    const capturedGeneration = state.session.generation
+    const token = queries.begin('get_public_account')
+    setState({ accountLoading: true, accountError: null })
+    const res = await client.getPublicAccount({ scope: { walletId, chainId } })
+    if (
+      capturedGeneration !== state.session.generation ||
+      state.session.selectedWallet !== walletId ||
+      state.session.chainId !== chainId ||
+      state.session.masked ||
+      !queries.isCurrent('get_public_account', token)
+    ) {
+      return false
+    }
+
+    if (!res.ok) {
+      setState({ account: null, accountLoading: false, accountError: res.error })
+      return false
+    }
+
+    setState({ account: res.result, accountLoading: false, accountError: null })
     return true
   }
 
@@ -241,7 +303,11 @@ export function createWalletScopeController(
       lockAmbiguous: false,
     })
 
-    return nextSession.lockState === 'unlocked'
+    const unlocked = nextSession.lockState === 'unlocked'
+    if (unlocked && nextSession.chainId !== null) {
+      await reloadPublicAccount()
+    }
+    return unlocked
   }
 
   async function selectWallet(walletId: Id | null): Promise<void> {
@@ -275,9 +341,38 @@ export function createWalletScopeController(
     }
   }
 
-  async function createSampleWallet(setup: Sample): Promise<Onboarded | null> {
-    setState({ onboardingPending: true, onboardingError: null })
+  async function finishOnboarding(
+    outcome: CoordinatedWriteResult<'create_wallet'> | CoordinatedWriteResult<'import_wallet'>,
+    token: number,
+  ): Promise<Onboarded | null> {
+    if (!queries.isCurrent('onboarding', token)) {
+      return null
+    }
+    if (outcome.status === 'suppressed' || outcome.status === 'blocked' || outcome.status === 'masked') {
+      setState({ onboardingPending: false })
+      return null
+    }
+    if (outcome.status !== 'completed') {
+      setState({ onboardingPending: false, onboardingError: outcome.error })
+      return null
+    }
 
+    const onboarded = outcome.result
+    setState({
+      onboardingPending: false,
+      onboardingError: null,
+      lastOnboarded: onboarded,
+    })
+    if (onboarded.status === 'completed') {
+      await refreshWallets()
+      await selectWallet(onboarded.walletId)
+    }
+    return onboarded
+  }
+
+  async function createWallet(setup: WalletSetup): Promise<Onboarded | null> {
+    const token = queries.begin('onboarding')
+    setState({ onboardingPending: true, onboardingError: null })
     const outcome = await writeCoordinator.execute(
       'create_wallet',
       { setup },
@@ -286,67 +381,78 @@ export function createWalletScopeController(
         conflictKeys: ['onboarding'],
       },
     )
+    return finishOnboarding(outcome, token)
+  }
 
-    if (outcome.status === 'suppressed' || outcome.status === 'blocked' || outcome.status === 'masked') {
-      setState({ onboardingPending: false })
-      return null
-    }
-
-    if (outcome.status !== 'completed') {
-      setState({
-        onboardingPending: false,
-        onboardingError: outcome.error,
-      })
-      return null
-    }
-
-    const onboarded = outcome.result
-    setState({
-      onboardingPending: false,
-      onboardingError: null,
-      lastOnboarded: onboarded,
+  async function importWallet(
+    importChoice: ImportChoice,
+    scanOrigin?: { chainId: UInt; height: UInt },
+  ): Promise<Onboarded | null> {
+    const token = queries.begin('onboarding')
+    setState({ onboardingPending: true, onboardingError: null })
+    const args = scanOrigin !== undefined ? { importChoice, scanOrigin } : { importChoice }
+    const outcome = await writeCoordinator.execute('import_wallet', args, {
+      actionKey: 'onboarding:import',
+      conflictKeys: ['onboarding'],
     })
+    return finishOnboarding(outcome, token)
+  }
 
-    await refreshWallets()
-    await selectWallet(onboarded.walletId)
-    return onboarded
+  async function createSampleWallet(setup: Sample): Promise<Onboarded | null> {
+    return createWallet(setup)
   }
 
   async function importSampleWallet(
     importChoice: Sample,
     scanOrigin?: { chainId: UInt; height: UInt },
   ): Promise<Onboarded | null> {
-    setState({ onboardingPending: true, onboardingError: null })
+    return importWallet(importChoice, scanOrigin)
+  }
 
-    const args = scanOrigin !== undefined ? { importChoice, scanOrigin } : { importChoice }
-    const outcome = await writeCoordinator.execute('import_wallet', args, {
-      actionKey: 'onboarding:import',
-      conflictKeys: ['onboarding'],
-    })
+  async function selectPublicAccount(
+    interaction: AccountSelectionInteraction,
+  ): Promise<boolean> {
+    const walletId = state.session.selectedWallet
+    const chainId = state.session.chainId
+    if (
+      walletId === null ||
+      chainId === null ||
+      state.session.masked ||
+      state.session.lockState !== 'unlocked'
+    ) {
+      return false
+    }
 
+    const capturedGeneration = state.session.generation
+    setState({ accountSelectionPending: true, accountError: null })
+    const outcome = await writeCoordinator.execute(
+      'select_public_account',
+      { scope: { walletId, chainId }, interaction },
+      {
+        actionKey: `account:${walletId}:${chainId}`,
+        conflictKeys: [`wallet:${walletId}`, `account:${walletId}:${chainId}`],
+      },
+    )
+    if (
+      capturedGeneration !== state.session.generation ||
+      state.session.selectedWallet !== walletId ||
+      state.session.chainId !== chainId
+    ) {
+      return false
+    }
     if (outcome.status === 'suppressed' || outcome.status === 'blocked' || outcome.status === 'masked') {
-      setState({ onboardingPending: false })
-      return null
+      setState({ accountSelectionPending: false })
+      return false
     }
-
     if (outcome.status !== 'completed') {
-      setState({
-        onboardingPending: false,
-        onboardingError: outcome.error,
-      })
-      return null
+      setState({ accountSelectionPending: false, accountError: outcome.error })
+      return false
     }
 
-    const onboarded = outcome.result
-    setState({
-      onboardingPending: false,
-      onboardingError: null,
-      lastOnboarded: onboarded,
-    })
-
+    setState({ accountSelectionPending: false, accountError: null })
     await refreshWallets()
-    await selectWallet(onboarded.walletId)
-    return onboarded
+    await reloadSelectedWallet()
+    return true
   }
 
   async function lockActiveWallet(): Promise<void> {
@@ -433,7 +539,9 @@ export function createWalletScopeController(
     return reloadSelectedWallet()
   }
 
-  async function unlockActiveWallet(): Promise<boolean> {
+  async function unlockActiveWallet(
+    unlockInteraction: UnlockInteraction = { kind: 'sample' },
+  ): Promise<boolean> {
     const walletId = state.session.selectedWallet
     if (walletId === null) return false
 
@@ -444,7 +552,7 @@ export function createWalletScopeController(
 
     const outcome = await writeCoordinator.execute(
       'unlock_wallet',
-      { walletId, unlockInteraction: 'sample' },
+      { walletId, unlockInteraction },
       {
         actionKey: `unlock:${walletId}`,
         conflictKeys: [`wallet:${walletId}`],
@@ -455,7 +563,6 @@ export function createWalletScopeController(
       state.session.selectedWallet !== walletId ||
       state.session.generation !== capturedGeneration
     ) {
-      setState({ unlockPending: false })
       return false
     }
 
@@ -479,6 +586,9 @@ export function createWalletScopeController(
         walletError: null,
       })
       await refreshWallets()
+      if (nextSession.lockState === 'unlocked' && nextSession.chainId !== null) {
+        await reloadPublicAccount()
+      }
       return nextSession.lockState === 'unlocked'
     }
 
@@ -575,8 +685,12 @@ export function createWalletScopeController(
     selectWallet,
     selectNetwork,
     reloadSelectedWallet,
+    reloadPublicAccount,
+    createWallet,
+    importWallet,
     createSampleWallet,
     importSampleWallet,
+    selectPublicAccount,
     lockActiveWallet,
     reconcileLockState,
     unlockActiveWallet,

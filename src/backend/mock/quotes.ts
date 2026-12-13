@@ -1,5 +1,10 @@
 import type {
+  AmountMode,
   Approval,
+  BroadcasterTerms,
+  Destination,
+  FundingSource,
+  GasTerms,
   Id,
   Intent,
   Method,
@@ -12,6 +17,8 @@ import type {
   Resource,
   SafeError,
   Scope,
+  SenderVisibility,
+  SourceDebit,
   UInt,
   Utc,
   Value,
@@ -25,9 +32,20 @@ const UTC_PATTERN = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0
 
 export const DEFAULT_QUOTE_TTL_SECONDS = 300
 export const DEFAULT_SHIELD_GAS_FEE_UNITS: UInt = '210000000000000'
+export const DEFAULT_SHIELD_GAS_CEILING_UNITS: UInt = '300000000000000'
 export const DEFAULT_APPROVAL_GAS_FEE_UNITS: UInt = '100000000000000'
+export const DEFAULT_APPROVAL_GAS_CEILING_UNITS: UInt = '150000000000000'
 export const DEFAULT_SELF_RELAY_GAS_FEE_UNITS: UInt = '300000000000000'
+export const DEFAULT_SELF_RELAY_GAS_CEILING_UNITS: UInt = '450000000000000'
 export const DEFAULT_BROADCASTER_FEE_CAP_UNITS: UInt = '1000'
+export const DEFAULT_BROADCASTER_MIXED_FEE_UNITS: UInt = '500000000000000'
+
+export const DEFAULT_SAMPLE_BROADCASTER_ID: Id = 'sample-broadcaster-1'
+export const DEFAULT_SAMPLE_BROADCASTER_FEE_RECIPIENT: Destination = Object.freeze({
+  kind: 'private',
+  applicability: 'universal',
+  value: 'sample-priv-addr-broadcaster',
+})
 
 export const SAMPLE_TRANSFER_PROOF_RESOURCE: ProofRequirement = Object.freeze({
   resourceId: 'sample-transfer-circuit',
@@ -41,8 +59,23 @@ export const SAMPLE_UNSHIELD_PROOF_RESOURCE: ProofRequirement = Object.freeze({
 
 export type QuoteFeeItem = Quote['fees'][number]
 
+export interface MockBroadcasterConfig {
+  broadcasterId: Id
+  feeRecipient: Destination
+  feeUnitsByAsset?: Record<Id, UInt>
+}
+
+export function defaultBroadcasterConfig(): MockBroadcasterConfig {
+  return {
+    broadcasterId: DEFAULT_SAMPLE_BROADCASTER_ID,
+    feeRecipient: structuredClone(DEFAULT_SAMPLE_BROADCASTER_FEE_RECIPIENT),
+  }
+}
+
 export interface MockQuoteRecord {
   assetDecimals?: UInt
+  assetContract?: Public
+  feeAssetDecimals?: UInt
   quoteId: Id
   quote: Quote
   createdAtUtc: Utc
@@ -57,12 +90,30 @@ export interface CreateQuoteRecordParams {
   ttlSeconds?: number
   /** Current spender allowance in base units (used for Shield approval terms when approval override is absent) */
   currentAllowance?: UInt
+  /** Current network deployment bound into the quote */
+  deploymentId?: Id
+  /** Public account responsible for gas, when the selected method uses one */
+  gasAccountId?: Id
+  /** Whether the active wallet owns the private beneficiary destination (Shield) */
+  beneficiary?: 'self' | 'external'
+  /** Explicit sender visibility for Transfer quotes */
+  senderVisibility?: SenderVisibility
+  /** Explicit broadcaster terms override for Broadcaster quotes */
+  broadcaster?: BroadcasterTerms
+  /** Active network broadcaster configuration used when building Broadcaster quotes */
+  broadcasterConfig?: MockBroadcasterConfig
+  /** Optional explicit gas estimate vs ceiling override */
+  gasTerms?: GasTerms
   /** Common network proof requirements from NetworkStatus.proofResources */
   commonProofResources?: readonly ProofRequirement[]
   /** Additional operation-specific proof requirements (defaults to per-kind private-spend resource) */
   additionalProofResources?: readonly ProofRequirement[]
   /** Optional explicit itemized fees override */
   fees?: readonly QuoteFeeItem[]
+  /** Optional explicit whole-input hold preview */
+  estimatedHolds?: readonly Value[]
+  /** Optional explicit expected change preview */
+  expectedChange?: readonly Value[]
   /** Optional explicit approval terms override */
   approval?: Approval
   /** Optional explicit gas asset ID override (defaults to SAMPLE_GAS_ASSET_ID) */
@@ -73,6 +124,15 @@ export interface CreateQuoteRecordParams {
 
 export interface QuoteStoreContext {
   readonly quotes: Map<Id, MockQuoteRecord>
+}
+
+export interface AggregatedSourceDebit {
+  source: FundingSource
+  chainId: UInt
+  assetId: Id
+  units: bigint
+  maxUnits: bigint
+  hasCeiling: boolean
 }
 
 export function isCanonicalId(value: unknown): value is Id {
@@ -95,6 +155,14 @@ function isSupportedMethod(value: unknown): value is Method {
   return value === 'broadcaster' || value === 'selfRelay'
 }
 
+function isValidAmountMode(value: unknown): value is AmountMode {
+  return value === 'fundingTotal' || value === 'recipientNet'
+}
+
+function isValidSenderVisibility(value: unknown): value is SenderVisibility {
+  return value === 'hidden' || value === 'disclosed'
+}
+
 export function validatePublicAddress(address: Public, expectedChainId: UInt): SafeError | null {
   if (
     address.kind !== 'public' ||
@@ -110,25 +178,50 @@ export function validatePublicAddress(address: Public, expectedChainId: UInt): S
 export function validatePrivateAddress(address: Private, expectedChainId: UInt): SafeError | null {
   if (
     address.kind !== 'private' ||
-    !isCanonicalUInt(address.chainId) ||
     !isCanonicalId(address.value) ||
-    address.chainId !== expectedChainId
+    (address.applicability !== 'universal' && address.applicability !== 'restricted') ||
+    (address.applicability === 'restricted' &&
+      (!isCanonicalUInt(address.chainId) || address.chainId !== expectedChainId))
   ) {
     return { code: 'invalid', message: 'checkInput', retry: 'never' }
   }
   return null
 }
 
+export function validateDestination(destination: Destination, expectedChainId: UInt): SafeError | null {
+  return destination.kind === 'public'
+    ? validatePublicAddress(destination, expectedChainId)
+    : validatePrivateAddress(destination, expectedChainId)
+}
+
+/**
+ * Determines whether a wallet owns a private destination on `chainId`.
+ * Ownership compares the canonical private address value across compatible addresses.
+ */
+export function doesWalletOwnPrivateAddress(
+  addresses: readonly Private[],
+  destination: Private,
+  chainId: UInt,
+): boolean {
+  if (validatePrivateAddress(destination, chainId) !== null) return false
+  return addresses.some(
+    addr =>
+      addr.value === destination.value &&
+      (addr.applicability === 'universal' || addr.chainId === chainId),
+  )
+}
+
 /**
  * Validates intent structure, canonical positive units, tagged destinations,
- * chain binding, and flow-specific fields (account/spender for Shield, method for Transfer/Unshield).
+ * chain binding, and flow-specific fields (account/spender for Shield, method/fee/visibility for Transfer/Unshield).
  */
 export function validateIntent(intent: Intent): SafeError | null {
   if (
     !isCanonicalId(intent.scope.walletId) ||
     !isCanonicalUInt(intent.scope.chainId) ||
     !isCanonicalId(intent.assetId) ||
-    !isPositiveUInt(intent.units)
+    !isPositiveUInt(intent.units) ||
+    (intent.amountMode !== undefined && !isValidAmountMode(intent.amountMode))
   ) {
     return { code: 'invalid', message: 'checkInput', retry: 'never' }
   }
@@ -146,14 +239,23 @@ export function validateIntent(intent: Intent): SafeError | null {
     }
 
     case 'transfer': {
-      if (!isSupportedMethod(intent.method)) {
+      if (
+        !isSupportedMethod(intent.method) ||
+        (intent.feeAssetId !== undefined && !isCanonicalId(intent.feeAssetId)) ||
+        (intent.accountId !== undefined && !isCanonicalId(intent.accountId)) ||
+        (intent.senderVisibility !== undefined && !isValidSenderVisibility(intent.senderVisibility))
+      ) {
         return { code: 'invalid', message: 'checkInput', retry: 'never' }
       }
       return validatePrivateAddress(intent.destination, intent.scope.chainId)
     }
 
     case 'unshield': {
-      if (!isSupportedMethod(intent.method)) {
+      if (
+        !isSupportedMethod(intent.method) ||
+        (intent.feeAssetId !== undefined && !isCanonicalId(intent.feeAssetId)) ||
+        (intent.accountId !== undefined && !isCanonicalId(intent.accountId))
+      ) {
         return { code: 'invalid', message: 'checkInput', retry: 'never' }
       }
       return validatePublicAddress(intent.destination, intent.scope.chainId)
@@ -224,41 +326,94 @@ export function buildShieldApprovalTerms(
   }
 }
 
+function defaultCeilingForGas(estimatedUnits: UInt, fallbackCeiling: UInt): UInt {
+  const est = BigInt(estimatedUnits)
+  const fallback = BigInt(fallbackCeiling)
+  if (fallback > est) return fallback.toString()
+  if (est === 0n) return '0'
+  return (est + (est / 2n > 0n ? est / 2n : 1n)).toString()
+}
+
 export function defaultFeesForIntent(
   intent: Intent,
-  options: { needsApproval: boolean; gasAssetId?: Id },
+  options: {
+    needsApproval: boolean
+    gasAssetId?: Id
+    gasAccountId?: Id
+    broadcaster?: BroadcasterTerms
+    broadcasterConfig?: MockBroadcasterConfig
+  },
 ): QuoteFeeItem[] {
   const chainId = intent.scope.chainId
   const gasAssetId = options.gasAssetId ?? SAMPLE_GAS_ASSET_ID
+  const gasAccountId = options.gasAccountId ?? (intent.kind === 'shield' ? intent.accountId : intent.accountId)
+  const gasPayer: QuoteFeeItem['payer'] = gasAccountId !== undefined
+    ? { kind: 'publicAccount', accountId: gasAccountId }
+    : { kind: 'privateBalance' }
 
   if (intent.kind === 'shield') {
     const fees: QuoteFeeItem[] = [
       {
         category: 'gas',
         value: { chainId, assetId: gasAssetId, units: DEFAULT_SHIELD_GAS_FEE_UNITS },
+        payer: gasPayer,
+        treatment: 'additional',
       },
     ]
     if (options.needsApproval) {
       fees.push({
         category: 'approval',
         value: { chainId, assetId: gasAssetId, units: DEFAULT_APPROVAL_GAS_FEE_UNITS },
+        payer: gasPayer,
+        treatment: 'additional',
       })
     }
     return fees
   }
 
   if (intent.method === 'broadcaster') {
-    const amount = BigInt(intent.units)
-    const cap = BigInt(DEFAULT_BROADCASTER_FEE_CAP_UNITS)
-    const submissionUnits = amount > 1n ? (amount > cap ? cap : amount - 1n) : 0n
+    const feeAssetId = options.broadcaster?.feeAssetId ?? intent.feeAssetId ?? intent.assetId
+    const recipient = structuredClone(
+      options.broadcaster?.feeRecipient ??
+        options.broadcasterConfig?.feeRecipient ??
+        DEFAULT_SAMPLE_BROADCASTER_FEE_RECIPIENT,
+    )
+    const amountMode: AmountMode = intent.amountMode ?? 'fundingTotal'
+    const configuredUnits = options.broadcasterConfig?.feeUnitsByAsset?.[feeAssetId]
+
+    if (feeAssetId === intent.assetId && amountMode === 'fundingTotal') {
+      const amount = BigInt(intent.units)
+      const cap = BigInt(configuredUnits ?? DEFAULT_BROADCASTER_FEE_CAP_UNITS)
+      const submissionUnits = amount > 1n ? (amount > cap ? cap : amount - 1n) : 0n
+      return [
+        {
+          category: 'submission',
+          value: {
+            chainId,
+            assetId: feeAssetId,
+            units: submissionUnits.toString(),
+          },
+          payer: { kind: 'privateBalance' },
+          treatment: 'included',
+          recipient,
+        },
+      ]
+    }
+
+    const additionalUnits =
+      configuredUnits ??
+      (feeAssetId === intent.assetId ? DEFAULT_BROADCASTER_FEE_CAP_UNITS : DEFAULT_BROADCASTER_MIXED_FEE_UNITS)
     return [
       {
         category: 'submission',
         value: {
           chainId,
-          assetId: intent.assetId,
-          units: submissionUnits.toString(),
+          assetId: feeAssetId,
+          units: additionalUnits,
         },
+        payer: { kind: 'privateBalance' },
+        treatment: 'additional',
+        recipient,
       },
     ]
   }
@@ -267,43 +422,297 @@ export function defaultFeesForIntent(
     {
       category: 'gas',
       value: { chainId, assetId: gasAssetId, units: DEFAULT_SELF_RELAY_GAS_FEE_UNITS },
+      payer: gasPayer,
+      treatment: 'additional',
     },
   ]
 }
 
+function validateFeeItem(fee: QuoteFeeItem, expectedChainId: UInt): SafeError | null {
+  if (
+    fee.value.chainId !== expectedChainId ||
+    !isCanonicalId(fee.value.assetId) ||
+    !isCanonicalUInt(fee.value.units)
+  ) {
+    return { code: 'invalid', message: 'checkInput', retry: 'never' }
+  }
+  if (fee.maxValue !== undefined) {
+    if (
+      fee.maxValue.chainId !== expectedChainId ||
+      fee.maxValue.assetId !== fee.value.assetId ||
+      !isCanonicalUInt(fee.maxValue.units) ||
+      BigInt(fee.maxValue.units) < BigInt(fee.value.units)
+    ) {
+      return { code: 'invalid', message: 'checkInput', retry: 'never' }
+    }
+  }
+  if (fee.payer.kind === 'publicAccount' && !isCanonicalId(fee.payer.accountId)) {
+    return { code: 'invalid', message: 'checkInput', retry: 'never' }
+  }
+  if (fee.recipient !== undefined) {
+    const recipientErr = validateDestination(fee.recipient, expectedChainId)
+    if (recipientErr) return recipientErr
+  }
+  return null
+}
+
 /**
  * Computes exact net proceeds in canonical unsigned base units using BigInt arithmetic.
- * Same-asset fees reduce net proceeds; distinct fee assets (e.g., gas) are reviewed separately.
+ * Honors `amountMode` (`fundingTotal` vs `recipientNet`) and `fee.treatment` (`included` vs `additional`),
+ * never assuming that token equality implies subtraction from net proceeds.
  */
 export function computeNetProceeds(intent: Intent, fees: readonly QuoteFeeItem[]): Value | SafeError {
   if (!isPositiveUInt(intent.units)) {
     return { code: 'invalid', message: 'checkInput', retry: 'never' }
   }
 
-  let sameAssetFees = 0n
+  const amountMode: AmountMode = intent.amountMode ?? 'fundingTotal'
+  let includedFees = 0n
+
   for (const fee of fees) {
-    if (
-      fee.value.chainId !== intent.scope.chainId ||
-      !isCanonicalId(fee.value.assetId) ||
-      !isCanonicalUInt(fee.value.units)
-    ) {
-      return { code: 'invalid', message: 'checkInput', retry: 'never' }
-    }
-    if (fee.value.assetId === intent.assetId) {
-      sameAssetFees += BigInt(fee.value.units)
+    const feeErr = validateFeeItem(fee, intent.scope.chainId)
+    if (feeErr) return feeErr
+    if (fee.treatment === 'included') {
+      if (fee.value.assetId !== intent.assetId) {
+        return { code: 'invalid', message: 'checkInput', retry: 'never' }
+      }
+      includedFees += BigInt(fee.value.units)
     }
   }
 
-  const gross = BigInt(intent.units)
-  if (sameAssetFees > gross) {
+  const requested = BigInt(intent.units)
+  if (amountMode === 'recipientNet') {
+    return {
+      chainId: intent.scope.chainId,
+      assetId: intent.assetId,
+      units: requested.toString(),
+    }
+  }
+
+  if (includedFees > requested) {
     return { code: 'insufficient', message: 'checkInput', retry: 'never' }
   }
 
   return {
     chainId: intent.scope.chainId,
     assetId: intent.assetId,
-    units: (gross - sameAssetFees).toString(),
+    units: (requested - includedFees).toString(),
   }
+}
+
+function fundingSourceKey(source: FundingSource): string {
+  return source.kind === 'privateBalance' ? 'privateBalance' : `publicAccount:${source.accountId}`
+}
+
+function defaultGasTermsForQuote(
+  intent: Intent,
+  fees: readonly QuoteFeeItem[],
+  options: { gasAccountId?: Id; hasApproval: boolean },
+): GasTerms | undefined {
+  const gasFee = fees.find(fee => fee.category === 'gas' && fee.payer.kind === 'publicAccount')
+  if (!gasFee || gasFee.payer.kind !== 'publicAccount') return undefined
+  const accountId = options.gasAccountId ?? gasFee.payer.accountId
+  const approvalFee = options.hasApproval
+    ? fees.find(fee => fee.category === 'approval' && fee.payer.kind === 'publicAccount')
+    : undefined
+  const fallbackMainCeiling =
+    intent.kind === 'shield' ? DEFAULT_SHIELD_GAS_CEILING_UNITS : DEFAULT_SELF_RELAY_GAS_CEILING_UNITS
+  const maxGasUnits =
+    gasFee.maxValue?.units ?? defaultCeilingForGas(gasFee.value.units, fallbackMainCeiling)
+  const gasTerms: GasTerms = {
+    accountId,
+    estimatedGas: structuredClone(gasFee.value),
+    maxGasCeiling: {
+      chainId: gasFee.value.chainId,
+      assetId: gasFee.value.assetId,
+      units: maxGasUnits,
+    },
+  }
+  if (approvalFee) {
+    const approvalMaxUnits =
+      approvalFee.maxValue?.units ??
+      defaultCeilingForGas(approvalFee.value.units, DEFAULT_APPROVAL_GAS_CEILING_UNITS)
+    gasTerms.approvalEstimatedGas = structuredClone(approvalFee.value)
+    gasTerms.approvalMaxGasCeiling = {
+      chainId: approvalFee.value.chainId,
+      assetId: approvalFee.value.assetId,
+      units: approvalMaxUnits,
+    }
+  }
+  return gasTerms
+}
+
+function validateGasTerms(gasTerms: GasTerms, expectedChainId: UInt): SafeError | null {
+  if (
+    !isCanonicalId(gasTerms.accountId) ||
+    gasTerms.estimatedGas.chainId !== expectedChainId ||
+    gasTerms.maxGasCeiling.chainId !== expectedChainId ||
+    gasTerms.estimatedGas.assetId !== gasTerms.maxGasCeiling.assetId ||
+    !isCanonicalUInt(gasTerms.estimatedGas.units) ||
+    !isCanonicalUInt(gasTerms.maxGasCeiling.units) ||
+    BigInt(gasTerms.maxGasCeiling.units) < BigInt(gasTerms.estimatedGas.units)
+  ) {
+    return { code: 'invalid', message: 'checkInput', retry: 'never' }
+  }
+  if (gasTerms.approvalEstimatedGas || gasTerms.approvalMaxGasCeiling) {
+    if (
+      !gasTerms.approvalEstimatedGas ||
+      !gasTerms.approvalMaxGasCeiling ||
+      gasTerms.approvalEstimatedGas.chainId !== expectedChainId ||
+      gasTerms.approvalMaxGasCeiling.chainId !== expectedChainId ||
+      gasTerms.approvalEstimatedGas.assetId !== gasTerms.estimatedGas.assetId ||
+      gasTerms.approvalMaxGasCeiling.assetId !== gasTerms.estimatedGas.assetId ||
+      !isCanonicalUInt(gasTerms.approvalEstimatedGas.units) ||
+      !isCanonicalUInt(gasTerms.approvalMaxGasCeiling.units) ||
+      BigInt(gasTerms.approvalMaxGasCeiling.units) < BigInt(gasTerms.approvalEstimatedGas.units)
+    ) {
+      return { code: 'invalid', message: 'checkInput', retry: 'never' }
+    }
+  }
+  return null
+}
+
+/**
+ * Computes exact per-source, per-asset debits without double-charging `included` fees
+ * and carrying explicit `maxValue` ceilings whenever gas or fee ceilings exceed estimates.
+ */
+export function computeSourceDebits(
+  intent: Intent,
+  fees: readonly QuoteFeeItem[],
+  gasTerms?: GasTerms,
+): SourceDebit[] {
+  const amountMode: AmountMode = intent.amountMode ?? 'fundingTotal'
+  const chainId = intent.scope.chainId
+  const buckets = new Map<string, AggregatedSourceDebit>()
+
+  function addDebit(source: FundingSource, assetId: Id, units: bigint, maxUnits: bigint, hasCeiling: boolean) {
+    const key = `${fundingSourceKey(source)}::${chainId}::${assetId}`
+    const existing = buckets.get(key)
+    if (existing) {
+      existing.units += units
+      existing.maxUnits += maxUnits
+      existing.hasCeiling = existing.hasCeiling || hasCeiling || maxUnits > units
+    } else {
+      buckets.set(key, {
+        source: structuredClone(source),
+        chainId,
+        assetId,
+        units,
+        maxUnits,
+        hasCeiling: hasCeiling || maxUnits > units,
+      })
+    }
+  }
+
+  let includedFees = 0n
+  for (const fee of fees) {
+    if (fee.treatment === 'included') {
+      includedFees += BigInt(fee.value.units)
+    }
+  }
+
+  const primarySource: FundingSource =
+    intent.kind === 'shield'
+      ? { kind: 'publicAccount', accountId: intent.accountId }
+      : { kind: 'privateBalance' }
+  const principalUnits =
+    amountMode === 'recipientNet' ? BigInt(intent.units) + includedFees : BigInt(intent.units)
+  addDebit(primarySource, intent.assetId, principalUnits, principalUnits, false)
+
+  for (const fee of fees) {
+    if (fee.treatment !== 'additional') continue
+    const baseUnits = BigInt(fee.value.units)
+    let ceilingUnits = fee.maxValue !== undefined ? BigInt(fee.maxValue.units) : baseUnits
+    let hasCeiling = fee.maxValue !== undefined
+
+    if (gasTerms && fee.payer.kind === 'publicAccount' && fee.payer.accountId === gasTerms.accountId) {
+      if (fee.category === 'gas' && fee.value.assetId === gasTerms.maxGasCeiling.assetId) {
+        const gasMax = BigInt(gasTerms.maxGasCeiling.units)
+        if (gasMax > ceilingUnits) ceilingUnits = gasMax
+        hasCeiling = true
+      } else if (
+        fee.category === 'approval' &&
+        gasTerms.approvalMaxGasCeiling &&
+        fee.value.assetId === gasTerms.approvalMaxGasCeiling.assetId
+      ) {
+        const approvalMax = BigInt(gasTerms.approvalMaxGasCeiling.units)
+        if (approvalMax > ceilingUnits) ceilingUnits = approvalMax
+        hasCeiling = true
+      }
+    }
+
+    addDebit(fee.payer, fee.value.assetId, baseUnits, ceilingUnits, hasCeiling)
+  }
+
+  return [...buckets.values()].map(bucket => ({
+    source: bucket.source,
+    value: {
+      chainId: bucket.chainId,
+      assetId: bucket.assetId,
+      units: bucket.units.toString(),
+    },
+    ...(bucket.hasCeiling
+      ? {
+          maxValue: {
+            chainId: bucket.chainId,
+            assetId: bucket.assetId,
+            units: bucket.maxUnits.toString(),
+          },
+        }
+      : {}),
+  }))
+}
+
+/**
+ * Aggregates a quote's `debits` by `(source, chainId, assetId)`.
+ * When `excludeApprovalGas` is true (e.g., at Shield deposit submission after approval),
+ * subtracts separate approval gas estimates and ceilings so approval gas is never charged twice.
+ */
+export function aggregateDebitsBySource(
+  quote: Quote,
+  options?: { excludeApprovalGas?: boolean },
+): AggregatedSourceDebit[] {
+  const buckets = new Map<string, AggregatedSourceDebit>()
+  for (const debit of quote.debits) {
+    const key = `${fundingSourceKey(debit.source)}::${debit.value.chainId}::${debit.value.assetId}`
+    const units = BigInt(debit.value.units)
+    const maxUnits = debit.maxValue !== undefined ? BigInt(debit.maxValue.units) : units
+    const existing = buckets.get(key)
+    if (existing) {
+      existing.units += units
+      existing.maxUnits += maxUnits
+      existing.hasCeiling = existing.hasCeiling || debit.maxValue !== undefined || maxUnits > units
+    } else {
+      buckets.set(key, {
+        source: structuredClone(debit.source),
+        chainId: debit.value.chainId,
+        assetId: debit.value.assetId,
+        units,
+        maxUnits,
+        hasCeiling: debit.maxValue !== undefined || maxUnits > units,
+      })
+    }
+  }
+
+  if (options?.excludeApprovalGas) {
+    for (const fee of quote.fees) {
+      if (fee.category !== 'approval' || fee.treatment !== 'additional') continue
+      const key = `${fundingSourceKey(fee.payer)}::${fee.value.chainId}::${fee.value.assetId}`
+      const bucket = buckets.get(key)
+      if (!bucket) continue
+      const est = BigInt(fee.value.units)
+      const ceiling =
+        fee.maxValue !== undefined
+          ? BigInt(fee.maxValue.units)
+          : quote.gasTerms?.approvalMaxGasCeiling?.assetId === fee.value.assetId
+            ? BigInt(quote.gasTerms.approvalMaxGasCeiling.units)
+            : est
+      bucket.units = bucket.units > est ? bucket.units - est : 0n
+      bucket.maxUnits = bucket.maxUnits > ceiling ? bucket.maxUnits - ceiling : 0n
+    }
+  }
+
+  return [...buckets.values()].filter(bucket => bucket.units > 0n || bucket.maxUnits > 0n)
 }
 
 export function buildNetworkConfigFingerprint(status: NetworkStatus): string {
@@ -316,10 +725,17 @@ export function buildNetworkConfigFingerprint(status: NetworkStatus): string {
   return JSON.stringify({
     chainId: status.chainId,
     available: true,
+    deploymentId: status.deploymentId,
+    protocolVersion: status.protocolVersion,
+    gasAsset: `${status.gasAsset.chainId}:${status.gasAsset.assetId}:${status.gasAsset.decimals}`,
     shieldSpender: status.shieldSpender
       ? `${status.shieldSpender.chainId}:${status.shieldSpender.value}`
       : null,
     proofResources: sortedProofs,
+    methods: [...status.methods].sort(),
+    feeAssets: [...status.feeAssets].sort(),
+    senderVisibility: status.senderVisibility ? [...status.senderVisibility].sort() : null,
+    limits: status.limits ?? null,
   })
 }
 
@@ -359,24 +775,57 @@ export function createQuoteRecord(params: CreateQuoteRecordParams): MockQuoteRec
     }
   }
 
+  let broadcaster: BroadcasterTerms | undefined = params.broadcaster
+  if (
+    broadcaster === undefined &&
+    params.intent.kind !== 'shield' &&
+    params.intent.method === 'broadcaster'
+  ) {
+    const config = params.broadcasterConfig ?? defaultBroadcasterConfig()
+    broadcaster = {
+      broadcasterId: config.broadcasterId,
+      feeRecipient: structuredClone(config.feeRecipient),
+      feeAssetId: params.intent.feeAssetId ?? params.intent.assetId,
+    }
+  }
+  if (broadcaster !== undefined) {
+    if (
+      params.intent.kind === 'shield' ||
+      params.intent.method !== 'broadcaster' ||
+      !isCanonicalId(broadcaster.broadcasterId) ||
+      !isCanonicalId(broadcaster.feeAssetId) ||
+      validateDestination(broadcaster.feeRecipient, params.intent.scope.chainId) !== null
+    ) {
+      return { code: 'invalid', message: 'checkInput', retry: 'never' }
+    }
+  }
+
   const fees: QuoteFeeItem[] =
     params.fees !== undefined
-      ? params.fees.map(fee => ({
-          category: fee.category,
-          value: {
-            chainId: fee.value.chainId,
-            assetId: fee.value.assetId,
-            units: fee.value.units,
-          },
-        }))
+      ? params.fees.map(fee => structuredClone(fee))
       : defaultFeesForIntent(params.intent, {
           needsApproval: approval !== undefined,
           ...(params.gasAssetId !== undefined ? { gasAssetId: params.gasAssetId } : {}),
+          ...(params.gasAccountId !== undefined ? { gasAccountId: params.gasAccountId } : {}),
+          ...(broadcaster !== undefined ? { broadcaster } : {}),
+          ...(params.broadcasterConfig !== undefined ? { broadcasterConfig: params.broadcasterConfig } : {}),
         })
 
   const net = computeNetProceeds(params.intent, fees)
   if ('code' in net) {
     return net
+  }
+
+  const gasTerms =
+    params.gasTerms !== undefined
+      ? structuredClone(params.gasTerms)
+      : defaultGasTermsForQuote(params.intent, fees, {
+          ...(params.gasAccountId !== undefined ? { gasAccountId: params.gasAccountId } : {}),
+          hasApproval: approval !== undefined,
+        })
+  if (gasTerms !== undefined) {
+    const gasErr = validateGasTerms(gasTerms, params.intent.scope.chainId)
+    if (gasErr) return gasErr
   }
 
   const resources =
@@ -388,11 +837,29 @@ export function createQuoteRecord(params: CreateQuoteRecordParams): MockQuoteRec
           params.additionalProofResources ?? additionalProofResourcesForIntent(params.intent),
         )
 
+  const debits = computeSourceDebits(params.intent, fees, gasTerms)
+  const senderVisibility =
+    params.senderVisibility ??
+    (params.intent.kind === 'transfer' ? params.intent.senderVisibility : undefined)
+
   const quote: Quote = {
     quoteId: params.quoteId,
+    deploymentId: params.deploymentId ?? 'sample-railgun-deployment-1001',
     intent: structuredClone(params.intent),
+    amountMode: params.intent.amountMode ?? 'fundingTotal',
+    ...(params.beneficiary !== undefined ? { beneficiary: params.beneficiary } : {}),
+    ...(senderVisibility !== undefined ? { senderVisibility } : {}),
+    ...(broadcaster !== undefined ? { broadcaster: structuredClone(broadcaster) } : {}),
+    ...(gasTerms !== undefined ? { gasTerms } : {}),
     expiresAt,
     fees,
+    debits,
+    ...(params.expectedChange !== undefined
+      ? { expectedChange: params.expectedChange.map(value => structuredClone(value)) }
+      : {}),
+    ...(params.estimatedHolds !== undefined
+      ? { estimatedHolds: params.estimatedHolds.map(value => structuredClone(value)) }
+      : {}),
     net,
     ...(approval !== undefined ? { approval: structuredClone(approval) } : {}),
     resources,

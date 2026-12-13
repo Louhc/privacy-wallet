@@ -11,7 +11,7 @@ const scope = { walletId: SAMPLE_FULL_WALLET_ID, chainId: SAMPLE_CHAIN_ID }
 const intent: Intent = {
   kind: 'shield', scope, units: '1000000', accountId: 'sample-acct-a',
   spender: SAMPLE_SHIELD_SPENDER, assetId: SAMPLE_ASSET_SUSD.assetId,
-  destination: { kind: 'private', chainId: scope.chainId, value: 'sample-priv-addr-a' },
+  destination: { kind: 'private', applicability: 'restricted', chainId: scope.chainId, value: 'sample-priv-addr-a' },
 }
 
 function setup() {
@@ -49,8 +49,10 @@ describe('Session-bound quote consent and recovery', () => {
       service.runtime.emitRefresh('operations')
     })
     expect(result.current.snapshot?.operation.state).toBe('reviewRequired')
-    expect(result.current.snapshot?.publicBalances?.tokens.find(t => t.balance.assetId === intent.assetId)
-      ?.allowance).toBe('0')
+    const token = result.current.snapshot?.publicBalances?.tokens.find(
+      t => t.balance.assetId === intent.assetId,
+    )
+    expect(token && 'allowance' in token ? token.allowance : undefined).toBe('0')
     expect(result.current.quote).toBeNull()
     expect(write).not.toHaveBeenCalled()
   })

@@ -7,6 +7,7 @@ export const DEFAULT_SAMPLE_CHAIN_ID: UInt = '1001'
 
 export const FULL_WALLET_ACTIONS: readonly Action[] = Object.freeze([
   'view',
+  'receive',
   'shield',
   'transfer',
   'unshield',
@@ -17,12 +18,15 @@ export const FULL_WALLET_ACTIONS: readonly Action[] = Object.freeze([
   'cancel',
   'sync',
   'prepare',
+  'selectAccount',
+  'prepareShield',
   'contacts',
   'settings',
 ])
 
 export const VIEW_ONLY_WALLET_ACTIONS: readonly Action[] = Object.freeze([
   'view',
+  'receive',
   'sync',
   'contacts',
   'settings',
@@ -79,8 +83,14 @@ export function createSampleWalletFromChoice(
   const addresses: Private[] = [
     {
       kind: 'private',
-      chainId,
+      applicability: 'universal',
       value: `sample-priv-addr-${baseTag}${suffix}`,
+    },
+    {
+      kind: 'private',
+      applicability: 'restricted',
+      chainId,
+      value: `sample-priv-addr-${baseTag}${suffix}-net${chainId}`,
     },
   ]
 
@@ -111,7 +121,7 @@ export function createSampleWalletFromChoice(
  */
 export function createDefaultSampleWallets(callerId: string, nowMs = 0): MockWalletRecord[] {
   const fullWallet = createSampleWalletFromChoice(
-    { sampleId: 'sampleA', walletType: 'full' },
+    { kind: 'sample', sampleId: 'sampleA', walletType: 'full' },
     {
       walletId: SAMPLE_FULL_WALLET_ID,
       ownerCallerId: callerId,
@@ -122,7 +132,7 @@ export function createDefaultSampleWallets(callerId: string, nowMs = 0): MockWal
   )
 
   const viewOnlyWallet = createSampleWalletFromChoice(
-    { sampleId: 'sampleB', walletType: 'viewOnly' },
+    { kind: 'sample', sampleId: 'sampleB', walletType: 'viewOnly' },
     {
       walletId: SAMPLE_VIEW_ONLY_WALLET_ID,
       ownerCallerId: callerId,

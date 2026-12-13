@@ -372,3 +372,129 @@ Windows x64, Node 24.21.0, npm 11.19.0, PowerShell 7.6.9, Vitest 4.1.11 and Play
 | On-chain | Out of Scope | No RPC, broadcast, settlement or real funds were used. |
 
 T075–T080 are complete. Phase 6A (T125–T134) is the next required phase before T081. The unchanged-production acceptance and live-service gates remain later work.
+
+
+## 2026-12-13 — Phase 6A contract migration and transport alignment (T125–T127)
+
+Windows x64, Node 24.21.0, npm 11.19.0, PowerShell 7.7.1 and Rust 1.100.1
+(`x86_64-pc-windows-msvc` via rustup). T125 and T126 artifacts were already
+present from other agents when this session resumed T127. Their final migrated
+state was verified here; their pre-migration failing runs were not reproduced.
+The schema was not edited in this checkpoint, and T128–T134 were not started.
+
+| Scope | Outcome | Evidence |
+| --- | --- | --- |
+| T125 shared contract corpus and conformance coverage | Pass (final state) | `tests/contract/fixtures/messages.json` contains 120 accepted and 76 rejected IPC 0.3.0 messages. `npm test -- tests/contract` and the Rust fixture test exercised protected versus sample interactions, separate signer scopes, universal/restricted addresses, account selection, Shield preparation, eligibility, full-input holds, fee terms, scanned receipts and pre-ID recovery. Rejected cases cover cross-mode calls, old versions, malformed fields and secret-bearing fields. |
+| T125 pre-migration red state | Not Run | The tests had already been migrated by other agents at resume. No claim is made about an independently observed initial failure. |
+| T126 single-schema IPC 0.3.0 migration | Pass | The authoritative schema, service inventory, message guide, data model and contract checker describe 38 commands (20 reads, 18 keyed writes), including `select_public_account`, `prepare_shield` and `list_pending_requests`. Generated TypeScript types, standalone Ajv validators and the Rust handoff reference match that schema; no second schema was introduced. |
+| T126 inventory, wire checks and generated drift | Pass | `npm run contracts:check`, `npm run test:contract` and `npm run test:setup` passed. Inventory checked 38 signatures and eight drift mutations; PowerShell wire checks covered discovery, optional spender, universal/restricted addresses, scanned receipts, pre-ID recovery and secret rejection. Generated outputs have zero drift and handoff history is preserved. |
+| T127 typed client and both adapters | Pass | `npm test` passed all 23 Vitest files with zero unhandled errors. Verified exact request/result correlation, optional-spender balances, tagged sample/protected interactions, safe errors, progress, refresh, old-version rejection and identical mock/native responses. Migrated existing fixtures and assertions to IPC 0.3.0. |
+| T127 Rust mappings and unavailable probes | Pass | `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check`, `cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings`, and `cargo test --locked --manifest-path src-tauri/Cargo.toml` passed with the MSVC toolchain. All 120 accepted fixtures passed schema validation, closed serde deserialization and exact JSON round trips; structural rejected fixtures failed as required. Probe and navigation unit tests passed. Only `get_app_health` and `get_capabilities` remain registered, with unavailable responses and existing grants. |
+| Static checks and frontend builds | Pass | `npm run lint`, `npm run typecheck`, `npm run build:demo` and `npm run build` passed. Both builds emitted Vite's advisory for chunks over 500 kB. |
+| Browser E2E | Not Run | T127 required contract and Rust verification before later UI feature work. Unit/component adapter and flow regressions passed; no new browser journey was added. |
+| Interactive desktop shell | Not Run | No WebView2 launch or packaged desktop smoke was performed. |
+| Real service | Out of Scope | No live Rust wallet service or native wallet handler was verified. |
+| Cryptography | Out of Scope | No real custody, signing or proving occurred. |
+| On-chain | Out of Scope | No RPC, broadcast, settlement or real funds were used. |
+
+T127 is complete. This checkpoint records the verified final state of the
+pre-existing T125/T126 artifacts without recreating their earlier red runs.
+T128–T134 and the remainder of Phase 6A stay open.
+
+
+## 2026-12-13 — Phase 6A protected lifecycle TDD red state (T128)
+
+The requested T128 tests were added before implementation. Type checking and ESLint
+passed, confirming that the failures exercise behavior rather than test syntax.
+
+| Scope | Outcome | Evidence |
+| --- | --- | --- |
+| Protected lifecycle components | Failed (expected TDD red) | `npm test -- tests/component/wallet-lifecycle.test.tsx -t T128` failed with zero unhandled errors because protected onboarding, account, receive/copy, unlock and stale-callback behavior was not implemented. |
+| Independent native transport journey | Failed (expected TDD red) | After `npm run build`, `npm run test:e2e -- tests/e2e/native-lifecycle.spec.ts --grep "creates and restores"` failed at both viewports while waiting for `Create wallet with service`. Replies came from the test-only IPC responder in `tests/e2e/fixtures.ts`; no production hook or mock adapter was used. |
+| Static checks | Pass | `npm run typecheck` and `npm run lint -- --no-cache` passed. |
+| Contract and Rust mappings | Not Run | T128 changed no wire schema, generated type, adapter, Rust mapping, command grant or shell handler. |
+| Real service, cryptography and on-chain | Out of Scope | Only independent fictitious native replies and the in-memory mock are under test. |
+
+
+## 2026-12-13 — Phase 6A protected lifecycle and receiving (T128–T129)
+
+Windows x64, Node 24.21.0, npm 11.19.0, Vitest 4.1.11 and Playwright Chromium.
+Executed only T128–T129. The pre-implementation red runs are preserved in the
+previous checkpoint. Existing startup fixtures were aligned to IPC 0.3.0 and
+existing wallet/Shield address locators now match exact complete addresses.
+
+| Scope | Outcome | Evidence |
+| --- | --- | --- |
+| Protected lifecycle components and mock counterparts | Pass | `npm test` passed all 23 Vitest files with zero unhandled errors. Coverage includes protected create, full/view-only restore, public account selection/removal with fresh wallet/account reads, declined/interrupted unlock, stale create replies, receive/copy, signer/private-spending separation, permission revocation, lock and existing demo behavior. |
+| Independent native transport journeys (T128) | Pass | `npm run test:e2e -- tests/e2e/native-lifecycle.spec.ts` passed 8/8 at 1280×800 and 800×600. `tests/e2e/fixtures.ts` installs an external fictitious responder at the named Tauri invocation boundary; it checks outgoing protected requests and resumed interaction references without production hooks or mock imports. |
+| Complete browser regression | Pass | After final `npm run build:demo` and `npm run build`, `npm run test:e2e` passed 26/26 across both viewports, including startup missing/incompatible/malformed service cases, demo wallet/holdings/Shield journeys and the new native lifecycle journeys. |
+| Static, setup and generated drift checks | Pass | `npm run lint`, `npm run typecheck`, `npm run test:setup` and `npm run contracts:check` passed. Import boundaries and generated outputs remain valid. |
+| Frontend builds and native isolation | Pass | Both production frontend builds passed; Vite emitted its existing chunk-size advisory. The final `dist/native` scan found no sample-onboarding, demo-runtime, mock-service or sample wallet/account markers. `DemoApp` alone injects sample onboarding; native composition receives only protected controls. |
+| Contract and Rust mappings | Not Run | No schema, generated wire type, adapter, Rust mapping, shell command or permission changed in T128–T129. TypeScript contract suites ran as part of `npm test`; generated drift was checked separately. |
+| Interactive desktop shell | Not Run | No WebView2 launch or packaged desktop smoke was performed. Browser transport replay is frontend compatibility evidence only. |
+| Real service | Out of Scope | Only the fictitious mock and independent native IPC responder were verified. All real wallet handlers remain unverified. |
+| Cryptography | Out of Scope | No real custody, secret handling, signing or proving occurred. Protected interactions are service-managed messages only. |
+| On-chain | Out of Scope | No RPC, broadcast, settlement or real funds were used. |
+
+T128 and T129 are complete and marked in `tasks.md`. Phase 6A remains open for
+T130–T134 and later acceptance work.
+
+
+## 2026-12-13 — Phase 6A eligibility and holdings convergence (T130–T131)
+
+Windows x64, Node 24.21.0, npm 11.19.0, Vitest 4.1.11 and Playwright Chromium.
+Executed only T130–T131. The new unit discovery, unit holdings and component
+holdings suites all failed before implementation with zero unhandled errors.
+The original 10 tracked versus 6 spendable assertions remained unchanged.
+
+| Scope | Outcome | Evidence |
+| --- | --- | --- |
+| Eligibility and recovery behavior | Pass | Per-reason entries cover `shieldPending`, `shieldBlocked`, `proofSubmitted`, `missingInternalProof`, `missingExternalProof` and `unknown`. Five private buckets stay exclusive, ineligible value is included once in tracked totals, and unavailable/degraded eligibility blocks reservations and private-spend readiness even after a ready scan and artifact verification. `start_sync` accepts only declared `scan`, `refreshEligibility` and `retryProofs` actions; eligibility recovery enters `checking` without altering scan height. |
+| Scoped discovery and consent | Pass | Equal symbols on distinct token contracts remain independently addressable. A deployment-only change on the same chain now invalidates Shield and private-spend consent and emits the corresponding invalidation event. Existing chain/asset scoping and optional-spender service behavior were reused. |
+| Holdings and readiness UI | Pass | The dashboard displays ineligible totals, per-reason amounts/buckets/remedies and separate scan/eligibility states. Only supported recovery actions are offered. A ready scan with no eligible funds remains blocked. Public gas and token balances load without a spender and show allowance as not requested. |
+| Focused tests | Pass | `npm test -- tests/unit/holdings.test.ts tests/unit/discovery.test.ts tests/component/holdings.test.tsx` passed all three files with zero unhandled errors after implementation. |
+| Full Vitest and static checks | Pass | `npm test` passed all 23 files with zero unhandled errors. `npm run lint`, `npm run typecheck` and `npm run test:setup` passed; all four setup/import-boundary and generator checks passed. |
+| Frontend builds and browser journeys | Pass | `npm run build:demo` and `npm run build` passed with Vite's existing chunk-size advisory. `npm run test:e2e` then passed 26/26 at 1280×800 and 800×600, including holdings, Shield, startup and protected native transport journeys. |
+| IPC contract and Rust mappings | Not Run | No schema, generated wire type, adapter, fixture, Rust mapping, shell command or grant changed. TypeScript contract suites ran within `npm test`; generated drift was checked by `npm run test:setup`. |
+| Interactive desktop shell | Not Run | No WebView2 launch or packaged desktop smoke was performed. Browser transport replay is frontend compatibility evidence only. |
+| Real service | Out of Scope | Only the fictitious in-memory service and independent native IPC responder were verified. |
+| Cryptography | Out of Scope | No real custody, signing, PPOI proof generation or verification occurred. |
+| On-chain | Out of Scope | No RPC, broadcast, settlement or real funds were used. |
+
+T130 and T131 are complete and marked in `tasks.md`. Phase 6A remains open for
+T132–T134 and later acceptance work.
+
+
+## 2026-12-13 — Phase 6A shared execution, quote terms, and Shield convergence (T132–T134)
+
+Windows x64, Node v24.21.0, npm 11.19.0, PowerShell 7.7.1, Vitest 4.1.11 and Playwright Chromium.
+Executed only the requested T132–T134 subset. T125 and T126 checkboxes in `tasks.md` were left
+untouched per requested-range discipline. Before implementing T133 and T134, all new T132 tests in
+`tests/unit/shield.test.ts`, `tests/unit/execution.test.ts`, `tests/component/payment-shared.test.tsx`
+and `tests/e2e/us3-shield.spec.ts` passed `npm run typecheck` and `npm run lint` and failed red for
+their intended behavioral gaps (3/3 Vitest T132 suites failed with zero unhandled errors; 4/4
+Playwright T132 checks failed across both viewports). No wire schema, generated file or Rust file
+was modified.
+
+| Scope | Outcome | Evidence |
+| --- | --- | --- |
+| T132 pre-implementation TDD red state | Failed (expected TDD red) | `npm test -- tests/unit/shield.test.ts tests/unit/execution.test.ts tests/component/payment-shared.test.tsx -t T132` failed 3/3 files with zero unhandled errors; `npm run test:e2e -- tests/e2e/us3-shield.spec.ts --grep T132` failed 4/4 across desktop and compact viewports while `npm run typecheck` and `npm run lint` passed. |
+| T133 shared quotes, execution, guards, operations and review/execution UI | Pass | `tests/unit/execution.test.ts`, `tests/unit/execution-records.test.ts`, `tests/unit/payment-guards.test.ts` and `tests/component/payment-shared.test.tsx` passed. Verified `deploymentId`, `broadcaster` (`broadcasterId`, `feeRecipient`, `feeAssetId`), `gasTerms` estimate vs ceiling, per-source/per-asset debit validation, mixed fee assets, non-gas protocol fees on Shield, `amountMode`/`treatment` net math without token-equality subtraction or double-charging, whole-input holds larger than debits, and purpose-specific `privateSpend` vs `publicSign` authorization (including two-step `selfRelay` and protected desktop UI without sample controls). |
+| T134 Shield preparation, third-party attribution and receipt deduplication | Pass | `tests/unit/shield.test.ts` and `tests/component/shield.test.tsx` passed. Verified explicit `prepare_shield` (`purpose: shieldPreparation`) gating, refusal/declined/interrupted/resume flows, cross-mode denial, self vs external Shield attribution (zero private credit and zero recipient balance/eligibility leak to payer), scanned receipt delivery in recipient's own wallet without `operationId`, and exact-once `attributionId` deduplication across duplicate and reordered receipts. |
+| Full Vitest regression | Pass | `npm test` passed all 23 files (including holdings, wallet-lifecycle, recovery, quote-recovery, and contract adapter/schema suites) with zero unhandled errors. |
+| Static, boundary and setup checks | Pass | `npm run lint`, `npm run typecheck`, `npm run test:setup` (4/4) and `git diff --check` passed. |
+| IPC contract and generated drift | Pass | `npm run contracts:check` and `npm run test:contract` passed (38 signatures, 20 reads, 18 writes, 8 drift mutations, 2 generator checks). Zero schema or generated drift. |
+| Frontend builds and native isolation | Pass | `npm run build:demo` and `npm run build` passed (existing Vite >500 kB chunk advisory). A case-sensitive scan of `dist/native/assets/*.js` found 0 matches for `__PW_DEMO_RUNTIME__`, `MockWalletService`, `SampleOnboarding`, or sample wallet/address/spender/broadcaster fixtures. |
+| Browser E2E journeys (demo + independent native transport) | Pass | `npm run test:e2e` passed 30/30 at 1280×800 and 800×600: all five original Shield approval paths + changed-spender rejection, third-party Shield attribution & no-leak, native protected Shield preparation (refusal, interruption, resume with `interactionRef`) + protected `publicSign` with zero sample controls, plus protected lifecycle (`native-lifecycle.spec.ts`), holdings (`us2-holdings.spec.ts`), wallet (`us1-wallet.spec.ts`), startup and harness suites. |
+| Rust mappings | Not Run | No Rust source, wire schema, generated type or serde mapping changed in T132–T134. |
+| Desktop shell and interactive WebView2 | Not Run | No shell, capability grant or packaging changed. Browser transport replay against `dist/native/` is frontend compatibility evidence only. |
+| Real service | Out of Scope | Only the fictitious in-memory mock service and independent native IPC test responder were verified. |
+| Cryptography | Out of Scope | No real custody, signing, PPOI checks or zero-knowledge proving occurred. |
+| On-chain | Out of Scope | No RPC, broadcast, settlement or real funds were used. |
+
+**Remaining gaps**: Private spend transitions (`start_proving` / `src/backend/mock/spend.ts`),
+private transfer and unshield forms/flows, activity details, contacts/preferences, cross-story
+accessibility/pagination/privacy suites, Windows WebView2 smoke tests and the unchanged-bundle
+frozen acceptance gate remain Phase 7–12 work (`T081–T124`, `T135–T137`). T125 and T126
+checkboxes in `tasks.md` remain unchecked from prior sessions outside this requested range.
+T132, T133 and T134 are complete and marked in `tasks.md`.

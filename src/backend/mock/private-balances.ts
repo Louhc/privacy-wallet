@@ -1,16 +1,19 @@
 import type {
   Action,
+  EligibilityEntry,
   NetworkStatus,
   PrivateBalances,
   RequestByCommand,
   SafeError,
   Scope,
+  Transaction,
   UInt,
 } from '../client'
 import type {
   MockPrivateBalancesRecord,
   MockRawPrivateAssetBuckets,
   MockReservationRecord,
+  ShieldReceiptBucket,
 } from './fixtures/holdings'
 import type { MockWalletRecord } from './fixtures/wallets'
 
@@ -55,11 +58,13 @@ export interface NormalizedPrivateAssetRow {
   incoming: UInt
   pendingDeposit: UInt
   reserved: UInt
+  ineligible: UInt
+  eligibility: EligibilityEntry[]
 }
 
 /**
- * Normalizes raw asset balance buckets into four strictly mutually exclusive categories:
- * `spendable`, `incoming`, `pendingDeposit`, and `reserved`.
+ * Normalizes raw asset balance buckets into five strictly mutually exclusive categories:
+ * `spendable`, `incoming`, `pendingDeposit`, `reserved`, and `ineligible`.
  * Operation reservation records explain `reserved` and are NEVER added on top of it again.
  */
 export function normalizePrivateAssetRow(
@@ -95,6 +100,8 @@ export function normalizePrivateAssetRow(
     incoming: incoming.toString(),
     pendingDeposit: pendingDeposit.toString(),
     reserved: reserved.toString(),
+    ineligible: parseUInt(raw.ineligible).toString(),
+    eligibility: structuredClone(raw.eligibility ?? []),
   }
 }
 
@@ -140,6 +147,7 @@ export function handleGetPrivateBalances(
 
   return {
     scope: structuredClone(scope),
+    eligibilityStatus: record.eligibilityStatus ?? 'ready',
     assets: normalizedAssets,
     revision: record.revision.toString(),
   }
@@ -162,8 +170,11 @@ export function reservePrivateFundsInStore(
   }
 
   const record = store.privateBalances.get(privateBalancesKey(scope.walletId, scope.chainId))
-  if (!record || record.unavailable === true) {
+  if (!record || record.unavailable === true || record.eligibilityStatus === 'unavailable') {
     return { code: 'unavailable', message: 'unavailable', retry: 'readAgain' }
+  }
+  if (record.eligibilityStatus === 'checking' || record.eligibilityStatus === 'degraded') {
+    return { code: 'notReady', message: 'refresh', retry: 'readAgain' }
   }
 
   const duplicate = record.reservations.some(
@@ -298,4 +309,165 @@ export function getPrivateReservationsInStore(
         (assetId === undefined || res.assetId === assetId),
     )
     .map(res => structuredClone(res))
+}
+
+export function shieldAttributionId(operationId: string): string {
+  return `attr-shield-${operationId}`
+}
+
+const RECEIPT_BUCKET_STAGE_RANK: Record<ShieldReceiptBucket, number> = {
+  pendingDeposit: 1,
+  incoming: 2,
+  ineligible: 2,
+  spendable: 3,
+}
+
+export function receiptBucketForTransactionState(
+  state: Transaction['state'],
+): ShieldReceiptBucket | 'reversed' | null {
+  switch (state) {
+    case 'pending':
+      return 'pendingDeposit'
+    case 'included':
+      return 'incoming'
+    case 'confirmed':
+      return 'spendable'
+    case 'reversed':
+      return 'reversed'
+    default:
+      return null
+  }
+}
+
+export interface ApplyReceiptAttributionParams {
+  attributionId: string
+  assetId: string
+  units: UInt
+  bucket: ShieldReceiptBucket
+  revision?: bigint
+  reversed?: boolean
+  emitRefresh?: boolean
+}
+
+export interface ApplyReceiptAttributionOutcome {
+  applied: boolean
+  deduplicated: boolean
+}
+
+/**
+ * Applies or updates a wallet-scoped Shield/receive attribution keyed by `attributionId`.
+ * Guarantees exact-once accounting across duplicate and reordered local vs scanned receipts:
+ * - Same `attributionId` at the same or older stage never adds funds a second time or regresses buckets.
+ * - Advancing to a newer stage moves those exact units atomically between disjoint buckets.
+ * - An authoritative reversal removes previously attributed units from their current bucket.
+ */
+export function applyReceiptAttributionInStore(
+  store: PrivateBalancesStoreContext,
+  scope: Scope,
+  params: ApplyReceiptAttributionParams,
+): ApplyReceiptAttributionOutcome {
+  if (!CANONICAL_UINT_PATTERN.test(params.units) || BigInt(params.units) === 0n) {
+    return { applied: false, deduplicated: false }
+  }
+  const record = store.privateBalances.get(privateBalancesKey(scope.walletId, scope.chainId))
+  if (!record || record.unavailable === true) {
+    return { applied: false, deduplicated: false }
+  }
+
+  record.attributions ??= {}
+  const existing = record.attributions[params.attributionId]
+  let rawRow = record.assets.find(entry => entry.assetId === params.assetId)
+  if (!rawRow) {
+    rawRow = {
+      assetId: params.assetId,
+      spendable: '0',
+      incoming: '0',
+      pendingDeposit: '0',
+      reserved: '0',
+      ineligible: '0',
+      eligibility: [],
+    }
+    record.assets.push(rawRow)
+  }
+
+  const nextRank = RECEIPT_BUCKET_STAGE_RANK[params.bucket]
+  const incomingRev = params.revision ?? 1n
+
+  const readBucket = (row: MockRawPrivateAssetBuckets, bucket: ShieldReceiptBucket): bigint => {
+    if (bucket === 'ineligible') return parseUInt(row.ineligible)
+    return parseUInt(row[bucket])
+  }
+  const writeBucket = (row: MockRawPrivateAssetBuckets, bucket: ShieldReceiptBucket, value: bigint): void => {
+    const serialized = (value > 0n ? value : 0n).toString()
+    if (bucket === 'ineligible') row.ineligible = serialized
+    else row[bucket] = serialized
+  }
+
+  if (!existing) {
+    if (params.reversed) {
+      record.attributions[params.attributionId] = {
+        attributionId: params.attributionId,
+        assetId: params.assetId,
+        units: params.units,
+        bucket: params.bucket,
+        stageRank: nextRank,
+        revision: incomingRev,
+        reversed: true,
+      }
+      return { applied: false, deduplicated: true }
+    }
+    writeBucket(rawRow, params.bucket, readBucket(rawRow, params.bucket) + BigInt(params.units))
+    record.attributions[params.attributionId] = {
+      attributionId: params.attributionId,
+      assetId: params.assetId,
+      units: params.units,
+      bucket: params.bucket,
+      stageRank: nextRank,
+      revision: incomingRev,
+    }
+    record.revision += 1n
+    if (params.emitRefresh) store.emitRefresh('balances')
+    return { applied: true, deduplicated: false }
+  }
+
+  if (existing.assetId !== params.assetId) {
+    return { applied: false, deduplicated: true }
+  }
+
+  if (params.reversed) {
+    if (existing.reversed || (params.revision !== undefined && incomingRev <= existing.revision)) {
+      return { applied: false, deduplicated: true }
+    }
+    const attributed = BigInt(existing.units)
+    writeBucket(rawRow, existing.bucket, readBucket(rawRow, existing.bucket) - attributed)
+    existing.reversed = true
+    existing.revision = incomingRev > existing.revision ? incomingRev : existing.revision + 1n
+    record.revision += 1n
+    if (params.emitRefresh) store.emitRefresh('balances')
+    return { applied: true, deduplicated: true }
+  }
+
+  if (existing.reversed) {
+    return { applied: false, deduplicated: true }
+  }
+
+  // Ignore duplicate same-bucket deliveries and older/out-of-order stage regressions.
+  if (
+    nextRank < existing.stageRank ||
+    (nextRank === existing.stageRank &&
+      (params.bucket === existing.bucket || incomingRev <= existing.revision))
+  ) {
+    return { applied: false, deduplicated: true }
+  }
+
+  // Atomically transfer the attributed units to the newer authoritative bucket.
+  const attributed = BigInt(existing.units)
+  writeBucket(rawRow, existing.bucket, readBucket(rawRow, existing.bucket) - attributed)
+  writeBucket(rawRow, params.bucket, readBucket(rawRow, params.bucket) + attributed)
+  existing.bucket = params.bucket
+  existing.stageRank = nextRank
+  existing.revision = incomingRev > existing.revision ? incomingRev : existing.revision + 1n
+  record.revision += 1n
+  if (params.emitRefresh) store.emitRefresh('balances')
+  return { applied: true, deduplicated: true }
 }

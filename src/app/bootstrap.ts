@@ -4,6 +4,7 @@ import {
   type BackendClient,
   type Capabilities,
   type Method,
+  type OperationAuthPurpose,
   type SafeError,
   type UInt,
   type Version,
@@ -25,16 +26,25 @@ export interface CapabilityGates {
   readonly networks: readonly UInt[]
   readonly actions: readonly Action[]
   readonly methods: readonly Method[]
-  readonly signing: Capabilities['signing']
+  readonly signing: Capabilities['publicSigning']
+  readonly interactions: Capabilities['interactions']
+  readonly privateSpending: Capabilities['privateSpending']
   readonly userPreparation: boolean
+  readonly shieldPreparation: boolean
   readonly sampleInteractionsAllowed: boolean
+  readonly protectedInteractionsAllowed: boolean
   readonly createSample: boolean
   readonly importSample: boolean
+  readonly createProtected: boolean
+  readonly restoreProtected: boolean
   canUseNetwork(chainId: UInt): boolean
   canPerformAction(action: Action): boolean
   canUseMethod(method: Method): boolean
   canSign(): boolean
+  canSpendPrivately(): boolean
+  canAuthorizePurpose(purpose: OperationAuthPurpose): boolean
   canPrepareArtifacts(): boolean
+  canPrepareShield(): boolean
 }
 
 export interface BootstrapState {
@@ -51,15 +61,24 @@ export const DISABLED_GATES: CapabilityGates = Object.freeze({
   actions: Object.freeze([]),
   methods: Object.freeze([]),
   signing: 'unavailable',
+  interactions: 'unavailable',
+  privateSpending: 'unavailable',
   userPreparation: false,
+  shieldPreparation: false,
   sampleInteractionsAllowed: false,
+  protectedInteractionsAllowed: false,
   createSample: false,
   importSample: false,
+  createProtected: false,
+  restoreProtected: false,
   canUseNetwork: () => false,
   canPerformAction: () => false,
   canUseMethod: () => false,
   canSign: () => false,
+  canSpendPrivately: () => false,
+  canAuthorizePurpose: () => false,
   canPrepareArtifacts: () => false,
+  canPrepareShield: () => false,
 })
 
 export function evaluateCapabilityGates(
@@ -78,13 +97,31 @@ export function evaluateCapabilityGates(
   const methodSet = new Set<Method>(methods)
 
   const allowSample = options.allowSampleInteractions === true
-  const signing: Capabilities['signing'] =
-    allowSample && capabilities.signing === 'simulated' ? 'simulated' : 'unavailable'
-  const createSample = allowSample && capabilities.createSample === true
-  const importSample = allowSample && capabilities.importSample === true
+  const sampleMode = allowSample && capabilities.interactions === 'simulated'
+  const protectedMode = !allowSample && capabilities.interactions === 'protected'
+  const signing: Capabilities['publicSigning'] =
+    sampleMode && capabilities.publicSigning === 'simulated'
+      ? 'simulated'
+      : protectedMode && capabilities.publicSigning === 'protected'
+        ? 'protected'
+        : 'unavailable'
+  const createSample = sampleMode && capabilities.createSample === true
+  const importSample = sampleMode && capabilities.importSample === true
+  const createProtected = protectedMode && capabilities.createProtected === true
+  const restoreProtected = protectedMode && capabilities.restoreProtected === true
   const userPreparation = capabilities.userPreparation === true && actionSet.has('prepare')
+  const shieldPreparation =
+    capabilities.shieldPreparation === true &&
+    actionSet.has('prepareShield') &&
+    signing !== 'unavailable'
   const sampleInteractionsAllowed =
-    allowSample && (createSample || importSample || signing === 'simulated')
+    sampleMode && (createSample || importSample || signing === 'simulated')
+  const privateSpending =
+    sampleMode && capabilities.privateSpending === 'simulated'
+      ? 'simulated'
+      : protectedMode && capabilities.privateSpending === 'protected'
+        ? 'protected'
+        : 'unavailable'
 
   return Object.freeze<CapabilityGates>({
     contractVersion: capabilities.contractVersion,
@@ -92,15 +129,25 @@ export function evaluateCapabilityGates(
     actions,
     methods,
     signing,
+    interactions: capabilities.interactions,
+    privateSpending,
     userPreparation,
+    shieldPreparation,
     sampleInteractionsAllowed,
+    protectedInteractionsAllowed: protectedMode,
     createSample,
     importSample,
+    createProtected,
+    restoreProtected,
     canUseNetwork: (chainId: UInt) => networkSet.has(chainId),
     canPerformAction: (action: Action) => actionSet.has(action),
     canUseMethod: (method: Method) => methodSet.has(method),
-    canSign: () => signing === 'simulated',
+    canSign: () => signing !== 'unavailable',
+    canSpendPrivately: () => privateSpending !== 'unavailable',
+    canAuthorizePurpose: (purpose: OperationAuthPurpose) =>
+      purpose === 'publicSign' ? signing !== 'unavailable' : privateSpending !== 'unavailable',
     canPrepareArtifacts: () => userPreparation,
+    canPrepareShield: () => shieldPreparation,
   })
 }
 
@@ -125,7 +172,7 @@ function classifyFailurePhase(error: SafeError): Exclude<BootstrapPhase, 'loadin
 }
 
 /**
- * Validates service health, exact contract version (0.2.0), and declared capabilities.
+ * Validates service health, exact contract version (0.3.0), and declared capabilities.
  * Fails visibly with closed safe errors and disabled gates without simulated fallback.
  */
 export async function runBootstrapCheck(

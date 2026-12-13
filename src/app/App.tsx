@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
 import {
   CONTRACT_VERSION,
   createWriteCoordinator,
   type BackendClient,
   type Id,
+  type ImportChoice,
   type Sample,
   type UInt,
+  type WalletSetup,
 } from '../backend/client'
 import {
   createBootstrapController,
@@ -15,7 +17,9 @@ import {
 import { NativeUnavailable } from './NativeUnavailable'
 import { HoldingsDashboard } from '../features/holdings/HoldingsDashboard'
 import { LockControls } from '../features/onboarding/LockControls'
-import { SampleOnboarding } from '../features/onboarding/SampleOnboarding'
+import { ProtectedOnboarding } from '../features/onboarding/ProtectedOnboarding'
+import { PublicAccountControl } from '../features/onboarding/PublicAccountControl'
+import type { SampleOnboardingProps } from '../features/onboarding/SampleOnboarding'
 import { ShieldFlow } from '../features/payments/ShieldFlow'
 import {
   WalletSwitcher,
@@ -50,11 +54,12 @@ export interface AppProps {
   readonly client: BackendClient
   readonly environment: AppEnvironment
   readonly nowMs?: () => number
+  readonly sampleOnboarding?: ComponentType<SampleOnboardingProps>
 }
 
 type SectionId = 'overview' | 'payments' | 'activity' | 'contacts' | 'preferences'
 
-export function App({ client, environment, nowMs }: AppProps) {
+export function App({ client, environment, nowMs, sampleOnboarding: SampleOnboardingComponent }: AppProps) {
   const [bootstrap, setBootstrap] = useState<BootstrapState>(createInitialBootstrapState)
   const [activeSection, setActiveSection] = useState<SectionId>('overview')
   const [announcement, setAnnouncement] = useState('')
@@ -285,6 +290,48 @@ export function App({ client, environment, nowMs }: AppProps) {
     [walletScope],
   )
 
+  const handleCreateProtected = useCallback(
+    async (setup: WalletSetup) => {
+      const created = await walletScope.createWallet(setup)
+      if (created?.status === 'completed') {
+        setAnnouncement('Created and loaded a wallet through the protected service interaction.')
+      } else if (created?.status === 'pending' || created?.status === 'interrupted') {
+        setAnnouncement(`Protected wallet creation ${created.status}.`)
+      }
+    },
+    [walletScope],
+  )
+
+  const handleRestoreProtected = useCallback(
+    async (importChoice: ImportChoice) => {
+      const restored = await walletScope.importWallet(importChoice)
+      if (restored?.status === 'completed') {
+        setAnnouncement('Restored and loaded a wallet through the protected service interaction.')
+      } else if (restored?.status === 'pending' || restored?.status === 'interrupted') {
+        setAnnouncement(`Protected wallet restore ${restored.status}.`)
+      }
+    },
+    [walletScope],
+  )
+
+  const handleSelectPublicAccount = useCallback(() => {
+    if (bootstrap.gates.protectedInteractionsAllowed) {
+      void walletScope.selectPublicAccount({ kind: 'protected', purpose: 'selectAccount' })
+      setAnnouncement('Protected public account selection requested.')
+      return
+    }
+    const account = scopeState.account
+    if (bootstrap.gates.sampleInteractionsAllowed && account?.kind === 'linked') {
+      void walletScope.selectPublicAccount({ kind: 'sample', accountId: account.accountId })
+      setAnnouncement('Sample public account selection requested.')
+    }
+  }, [bootstrap.gates, scopeState.account, walletScope])
+
+  const handleDisconnectPublicAccount = useCallback(() => {
+    void walletScope.selectPublicAccount({ kind: 'disconnect' })
+    setAnnouncement('Public account disconnection requested. Refreshing wallet and account state.')
+  }, [walletScope])
+
   const handleSelectWallet = useCallback(
     (walletId: Id) => {
       void walletScope.selectWallet(walletId)
@@ -309,6 +356,11 @@ export function App({ client, environment, nowMs }: AppProps) {
   const handleUnlockSample = useCallback(() => {
     void walletScope.unlockActiveWallet()
     setAnnouncement('Sample unlock requested.')
+  }, [walletScope])
+
+  const handleUnlockProtected = useCallback(() => {
+    void walletScope.unlockActiveWallet({ kind: 'protected', purpose: 'unlockWallet' })
+    setAnnouncement('Protected unlock requested. Private views remain hidden until confirmation.')
   }, [walletScope])
 
   const handleReconcileLock = useCallback(() => {
@@ -378,6 +430,8 @@ export function App({ client, environment, nowMs }: AppProps) {
           generation={selectedGeneration}
           network={network}
           assets={discoveryState.assets}
+          gasAsset={discoveryState.status?.available ? discoveryState.status.gasAsset : null}
+          deploymentId={discoveryState.status?.available ? discoveryState.status.deploymentId : null}
           spender={discoveryState.shieldSpender}
           walletAddresses={scopeState.session.wallet.addresses}
           permissions={effectivePermissions}
@@ -450,13 +504,24 @@ export function App({ client, environment, nowMs }: AppProps) {
           </dl>
         </section>
 
-        <SampleOnboarding
+        {SampleOnboardingComponent ? (
+          <SampleOnboardingComponent
+            gates={gates}
+            pending={scopeState.onboardingPending}
+            error={scopeState.onboardingError}
+            lastOnboarded={scopeState.lastOnboarded}
+            onCreateSample={handleCreateSample}
+            onImportSample={handleImportSample}
+          />
+        ) : null}
+
+        <ProtectedOnboarding
           gates={gates}
           pending={scopeState.onboardingPending}
           error={scopeState.onboardingError}
           lastOnboarded={scopeState.lastOnboarded}
-          onCreateSample={handleCreateSample}
-          onImportSample={handleImportSample}
+          onCreate={handleCreateProtected}
+          onRestore={handleRestoreProtected}
         />
 
         <LockControls
@@ -468,6 +533,7 @@ export function App({ client, environment, nowMs }: AppProps) {
           walletError={scopeState.walletError}
           onLock={handleLock}
           onUnlockSample={handleUnlockSample}
+          onUnlockProtected={handleUnlockProtected}
           onReconcileLock={handleReconcileLock}
         />
 
@@ -484,6 +550,26 @@ export function App({ client, environment, nowMs }: AppProps) {
           onRefreshWallets={handleRefreshWallets}
           onRefreshPermissions={handleRefreshPermissions}
         />
+
+        {activeWalletUnlocked && selectedChainId !== null && effectivePermissions.has('view') ? (
+          <PublicAccountControl
+            account={scopeState.account}
+            loading={scopeState.accountLoading}
+            pending={scopeState.accountSelectionPending}
+            error={scopeState.accountError}
+            canSelect={
+              effectivePermissions.has('selectAccount') &&
+              (gates.protectedInteractionsAllowed ||
+                (gates.sampleInteractionsAllowed && scopeState.account?.kind === 'linked'))
+            }
+            canDisconnect={
+              effectivePermissions.has('selectAccount') && scopeState.account?.kind === 'linked'
+            }
+            signing={gates.signing}
+            onSelect={handleSelectPublicAccount}
+            onDisconnect={handleDisconnectPublicAccount}
+          />
+        ) : null}
 
         {activeWalletUnlocked &&
         selectedWalletId !== null &&

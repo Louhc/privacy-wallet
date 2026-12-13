@@ -2,6 +2,8 @@ import type {
   Account,
   Artifact,
   Asset,
+  EligibilityEntry,
+  EligibilityStatus,
   Network,
   NetworkStatus,
   ProofRequirement,
@@ -33,6 +35,11 @@ export const SAMPLE_COMMON_PROOF_RESOURCES: readonly ProofRequirement[] = Object
 export const SAMPLE_ASSET_SUSD: Asset = Object.freeze({
   chainId: SAMPLE_CHAIN_ID,
   assetId: 'asset-susd',
+  contract: {
+    kind: 'public' as const,
+    chainId: SAMPLE_CHAIN_ID,
+    value: 'sample-token-contract-susd',
+  },
   symbol: 'SUSD',
   decimals: '6',
 })
@@ -40,6 +47,11 @@ export const SAMPLE_ASSET_SUSD: Asset = Object.freeze({
 export const SAMPLE_ASSET_SETH: Asset = Object.freeze({
   chainId: SAMPLE_CHAIN_ID,
   assetId: 'asset-seth',
+  contract: {
+    kind: 'public' as const,
+    chainId: SAMPLE_CHAIN_ID,
+    value: 'sample-token-contract-seth',
+  },
   symbol: 'SETH',
   decimals: '18',
 })
@@ -48,6 +60,13 @@ export const SAMPLE_ASSET_SETH: Asset = Object.freeze({
  * Distinct gas asset ID kept strictly separate from fungible token holdings.
  */
 export const SAMPLE_GAS_ASSET_ID = 'asset-sgas'
+
+export const SAMPLE_GAS_ASSET = Object.freeze({
+  chainId: SAMPLE_CHAIN_ID,
+  assetId: SAMPLE_GAS_ASSET_ID,
+  symbol: 'SGAS',
+  decimals: '18',
+})
 
 export interface MockNetworkRecord {
   network: Network
@@ -87,12 +106,26 @@ export interface MockReservationRecord {
   units: UInt
 }
 
+export type ShieldReceiptBucket = 'pendingDeposit' | 'incoming' | 'ineligible' | 'spendable'
+
+export interface MockReceiptAttributionRecord {
+  attributionId: string
+  assetId: string
+  units: UInt
+  bucket: ShieldReceiptBucket
+  stageRank: number
+  revision: bigint
+  reversed?: boolean
+}
+
 export interface MockRawPrivateAssetBuckets {
   assetId: string
   spendable: UInt
   incoming: UInt
   pendingDeposit: UInt
   reserved: UInt
+  ineligible?: UInt
+  eligibility?: EligibilityEntry[]
   /** Optional overlap fields normalized by private-balances.ts before reporting */
   overlappingReservedInSpendable?: UInt
   overlappingPendingInIncoming?: UInt
@@ -101,8 +134,11 @@ export interface MockRawPrivateAssetBuckets {
 export interface MockPrivateBalancesRecord {
   walletId: string
   chainId: UInt
+  eligibilityStatus?: EligibilityStatus
   assets: MockRawPrivateAssetBuckets[]
   reservations: MockReservationRecord[]
+  /** Deduplicated attribution ledger keyed by attributionId for self/scanned deposits */
+  attributions?: Record<string, MockReceiptAttributionRecord>
   revision: bigint
   unavailable?: boolean
 }
@@ -119,17 +155,25 @@ export function spenderAllowanceKey(spender: Public): string {
   return `${spender.chainId}:${spender.value}`
 }
 
+export const SAMPLE_AVAILABLE_NETWORK_STATUS: Extract<NetworkStatus, { available: true }> = {
+  chainId: SAMPLE_CHAIN_ID,
+  available: true,
+  deploymentId: 'sample-railgun-deployment-1001',
+  protocolVersion: 'sample-railgun-v1',
+  gasAsset: { ...SAMPLE_GAS_ASSET },
+  height: '1000',
+  shieldSpender: { ...SAMPLE_SHIELD_SPENDER },
+  proofResources: SAMPLE_COMMON_PROOF_RESOURCES.map(req => ({ ...req })),
+  methods: ['broadcaster', 'selfRelay'],
+  feeAssets: [SAMPLE_ASSET_SUSD.assetId, SAMPLE_ASSET_SETH.assetId],
+  senderVisibility: ['hidden', 'disclosed'],
+}
+
 export function createDefaultSampleNetworks(): MockNetworkRecord[] {
   return [
     {
       network: { ...SAMPLE_NETWORK },
-      status: {
-        chainId: SAMPLE_CHAIN_ID,
-        available: true,
-        height: '1000',
-        shieldSpender: { ...SAMPLE_SHIELD_SPENDER },
-        proofResources: SAMPLE_COMMON_PROOF_RESOURCES.map(req => ({ ...req })),
-      },
+      status: structuredClone(SAMPLE_AVAILABLE_NETWORK_STATUS),
       assets: [{ ...SAMPLE_ASSET_SUSD }, { ...SAMPLE_ASSET_SETH }],
     },
   ]
@@ -173,6 +217,7 @@ export function createPreparedWalletHoldings(
                 value: `sample-pub-addr-${accountId.replace(/^sample-acct-/, '')}`,
               },
               signerAvailable: true,
+              shieldPreparation: 'notRequired',
             }
           : { kind: 'absent' },
     },
@@ -283,6 +328,8 @@ export function createPreparedWalletHoldings(
       current: '600',
       target: '1000',
       stage: 'stale',
+      eligibilityStage: 'ready',
+      supportedActions: ['scan'],
       updatedAt: nowUtc,
       canRetry: true,
       revision: '1',

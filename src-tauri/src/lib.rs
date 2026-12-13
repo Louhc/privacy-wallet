@@ -18,10 +18,15 @@ pub fn is_allowed_navigation(url: &Url) -> bool {
     }
 }
 
-fn safe_failure(command: Command, request_id: String, code: ErrorCode, message: ErrorMessage) -> CommandReply {
+fn safe_failure(
+    command: Command,
+    request_id: String,
+    code: ErrorCode,
+    message: ErrorMessage,
+) -> CommandReply {
     CommandReply::Failure(Failure {
         kind: FailureKind::Failure,
-        version: Version::V0_2_0,
+        version: Version::V0_3_0,
         command,
         request_id,
         error: SafeError {
@@ -36,14 +41,16 @@ fn safe_failure(command: Command, request_id: String, code: ErrorCode, message: 
 #[tauri::command]
 fn get_app_health(request: Request) -> CommandReply {
     match request {
-        Request::GetAppHealth(env) => CommandReply::Success(Success::GetAppHealth(SuccessEnvelope {
-            kind: SuccessKind::Success,
-            version: Version::V0_2_0,
-            request_id: env.request_id,
-            result: AppHealthResult {
-                status: HealthStatus::Unavailable,
-            },
-        })),
+        Request::GetAppHealth(env) => {
+            CommandReply::Success(Box::new(Success::GetAppHealth(SuccessEnvelope {
+                kind: SuccessKind::Success,
+                version: Version::V0_3_0,
+                request_id: env.request_id,
+                result: AppHealthResult {
+                    status: HealthStatus::Unavailable,
+                },
+            })))
+        }
         other => safe_failure(
             Command::GetAppHealth,
             other.request_id().to_string(),
@@ -85,7 +92,7 @@ pub fn run() {
                 .ok_or("missing main window configuration")?;
 
             WebviewWindowBuilder::from_config(app, &main_config)?
-                .on_navigation(|url| is_allowed_navigation(url))
+                .on_navigation(is_allowed_navigation)
                 .on_new_window(|_url, _features| NewWindowResponse::Deny)
                 .build()?;
 
@@ -103,9 +110,15 @@ mod tests {
 
     #[test]
     fn navigation_allows_only_packaged_origins_and_blocks_external_or_unsafe_urls() {
-        assert!(is_allowed_navigation(&Url::parse("tauri://localhost/index.native.html").unwrap()));
-        assert!(is_allowed_navigation(&Url::parse("http://tauri.localhost/index.native.html").unwrap()));
-        assert!(is_allowed_navigation(&Url::parse("https://tauri.localhost/index.native.html").unwrap()));
+        assert!(is_allowed_navigation(
+            &Url::parse("tauri://localhost/index.native.html").unwrap()
+        ));
+        assert!(is_allowed_navigation(
+            &Url::parse("http://tauri.localhost/index.native.html").unwrap()
+        ));
+        assert!(is_allowed_navigation(
+            &Url::parse("https://tauri.localhost/index.native.html").unwrap()
+        ));
 
         for blocked in [
             "https://example.com/",
@@ -128,19 +141,20 @@ mod tests {
     fn native_probe_commands_enforce_command_match_and_report_unavailable() {
         let health_req = Request::GetAppHealth(ReadRequestEnvelope {
             kind: RequestKind::Request,
-            version: Version::V0_2_0,
+            version: Version::V0_3_0,
             request_id: "r-health".into(),
             args: EmptyArgs {},
         });
         assert!(matches!(
             get_app_health(health_req),
-            CommandReply::Success(Success::GetAppHealth(env))
-                if env.request_id == "r-health" && env.result.status == HealthStatus::Unavailable
+            CommandReply::Success(reply)
+                if matches!(reply.as_ref(), Success::GetAppHealth(env)
+                    if env.request_id == "r-health" && env.result.status == HealthStatus::Unavailable)
         ));
 
         let cap_req = Request::GetCapabilities(ReadRequestEnvelope {
             kind: RequestKind::Request,
-            version: Version::V0_2_0,
+            version: Version::V0_3_0,
             request_id: "r-cap".into(),
             args: EmptyArgs {},
         });

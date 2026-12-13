@@ -10,11 +10,11 @@ import {
 import type { SafeError, Sync } from '../../src/backend/client'
 
 describe('Service write receipts and client write coordination (T014)', () => {
-  it('derives scoped receipts and canonical normalized payloads across all 16 write commands', () => {
-    expect(ALL_WRITE_COMMANDS).toHaveLength(16)
+  it('derives scoped receipts and canonical normalized payloads across all 18 write commands', () => {
+    expect(ALL_WRITE_COMMANDS).toHaveLength(18)
 
     const onboardingScope = deriveWriteReceiptScope('caller-a', 'create_wallet', {
-      setup: { sampleId: 'sampleA', walletType: 'full' },
+      setup: { kind: 'sample', sampleId: 'sampleA', walletType: 'full' },
     })
     expect(onboardingScope.scopeKey).toContain('onboarding')
     expect(onboardingScope.callerId).toBe('caller-a')
@@ -49,6 +49,8 @@ describe('Service write receipts and client write coordination (T014)', () => {
         current: '0',
         target: '1000',
         stage: 'syncing',
+        eligibilityStage: 'checking',
+        supportedActions: ['scan'],
         updatedAt: runtime.nowUtc(),
         canRetry: false,
         revision: String(handlerExecutions),
@@ -101,15 +103,17 @@ describe('Service write receipts and client write coordination (T014)', () => {
     let createCount = 0
     service.registerHandler('create_wallet', request => {
       createCount += 1
+      const sampleId = request.args.setup.kind === 'sample' ? request.args.setup.sampleId : 'protected'
       return {
-        walletId: `created-${request.args.setup.sampleId}-${createCount}`,
+        status: 'completed',
+        walletId: `created-${sampleId}-${createCount}`,
         next: 'refresh',
       }
     })
 
     const client = createMockClient(service)
     const first = await client.createWallet(
-      { setup: { sampleId: 'sampleA', walletType: 'full' } },
+      { setup: { kind: 'sample', sampleId: 'sampleA', walletType: 'full' } },
       { requestId: 'req-onboard-1', idempotencyKey: 'idem-onboard-1' },
     )
     expect(first.ok).toBe(true)
@@ -117,7 +121,7 @@ describe('Service write receipts and client write coordination (T014)', () => {
 
     // Identical onboarding replay returns the same logical result with current requestId.
     const replay = await client.createWallet(
-      { setup: { sampleId: 'sampleA', walletType: 'full' } },
+      { setup: { kind: 'sample', sampleId: 'sampleA', walletType: 'full' } },
       { requestId: 'req-onboard-2', idempotencyKey: 'idem-onboard-1' },
     )
     expect(createCount).toBe(1)
@@ -129,7 +133,7 @@ describe('Service write receipts and client write coordination (T014)', () => {
 
     // Changed arguments with same idempotencyKey yield conflict without executing handler.
     const changed = await client.createWallet(
-      { setup: { sampleId: 'sampleB', walletType: 'viewOnly' } },
+      { setup: { kind: 'sample', sampleId: 'sampleB', walletType: 'viewOnly' } },
       { requestId: 'req-onboard-3', idempotencyKey: 'idem-onboard-1' },
     )
     expect(createCount).toBe(1)
@@ -153,6 +157,8 @@ describe('Service write receipts and client write coordination (T014)', () => {
         current: '10',
         target: '1000',
         stage: 'syncing',
+        eligibilityStage: 'checking',
+        supportedActions: ['scan'],
         updatedAt: runtime.nowUtc(),
         canRetry: false,
         revision: String(syncRuns),
@@ -242,6 +248,8 @@ describe('Service write receipts and client write coordination (T014)', () => {
         current: '0',
         target: '1000',
         stage: 'syncing',
+        eligibilityStage: 'checking',
+        supportedActions: ['scan'],
         updatedAt: runtime.nowUtc(),
         canRetry: false,
         revision: String(syncExecutions),
@@ -347,6 +355,8 @@ describe('Service write receipts and client write coordination (T014)', () => {
         current: '0',
         target: '1000',
         stage: 'syncing',
+        eligibilityStage: 'checking',
+        supportedActions: ['scan'],
         updatedAt: runtime.nowUtc(),
         canRetry: false,
         revision: String(dispatchCount),

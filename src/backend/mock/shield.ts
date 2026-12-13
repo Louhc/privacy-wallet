@@ -3,6 +3,7 @@ import type {
   Operation,
   RequestByCommand,
   SafeError,
+  ShieldPreparation,
   Transaction,
 } from '../client'
 import { checkExecution, type ExecutionStore } from './execution'
@@ -12,7 +13,11 @@ import {
   type MockOperationRecord,
 } from './operations'
 import { readOperationRecord } from './operation-access'
-import { currentAllowance, publicBalancesKey } from './public-balances'
+import {
+  assertLinkedPublicAccount,
+  currentAllowance,
+  publicBalancesKey,
+} from './public-balances'
 import { changed, conflict, guardOperation, requireReview } from './quote-guards'
 import { isCanonicalUInt } from './quotes'
 import { recordTransactionInStore } from './transactions'
@@ -20,6 +25,98 @@ import { recordTransactionInStore } from './transactions'
 export type ApprovalOutcome = 'pending' | 'declined' | 'uncertain'
 
 const declined: SafeError = { code: 'declined', message: 'review', retry: 'newReview' }
+
+/**
+ * `prepare_shield` — explicit account preparation required before quoting Shield
+ * when `Account.shieldPreparation === "required"`.
+ *
+ * - Enforces `capabilities.shieldPreparation`, `prepareShield` action/permission,
+ *   and strict mode matching (`protected` vs `sample`).
+ * - Never exposes a Shield secret, approves a token spend, or creates an operation.
+ * - Refusal (`declined`) or interruption (`pending`/`interrupted`) keeps `shieldPreparation`
+ *   in `"required"` so Shield quoting stays blocked until preparation succeeds.
+ */
+export function handlePrepareShield(
+  store: ExecutionStore,
+  request: RequestByCommand<'prepare_shield'>,
+  callerId: string,
+): ShieldPreparation | SafeError {
+  store.enforceAutoLocks()
+  const caps = store.readiness.getCapabilities()
+  if (!caps.shieldPreparation) {
+    return { code: 'unsupported', message: 'unavailable', retry: 'never' }
+  }
+
+  const { scope, accountId, interaction } = request.args
+  if (interaction.purpose !== 'shieldPreparation') {
+    return { code: 'invalid', message: 'checkInput', retry: 'never' }
+  }
+  const mode = caps.interactions
+  if (
+    (interaction.kind === 'protected' && (mode !== 'protected' || caps.publicSigning !== 'protected')) ||
+    (interaction.kind === 'sample' && (mode !== 'simulated' || caps.publicSigning !== 'simulated'))
+  ) {
+    return { code: 'unsupported', message: 'unavailable', retry: 'never' }
+  }
+
+  const network = store.networks.get(scope.chainId)
+  if (!network) {
+    return { code: 'unsupported', message: 'checkInput', retry: 'never' }
+  }
+  if (!network.status.available) {
+    return { code: 'unavailable', message: 'unavailable', retry: 'readAgain' }
+  }
+
+  const linked = assertLinkedPublicAccount(store.publicStore, callerId, scope, accountId, {
+    requireAction: 'prepareShield',
+    requireSigner: true,
+  })
+  if ('code' in linked) return linked
+
+  const wallet = store.wallets.get(scope.walletId)
+  if (!wallet) {
+    return { code: 'notFound', message: 'refresh', retry: 'readAgain' }
+  }
+
+  const outcome = store.takeShieldPreparationOutcome()
+  const interactionRef =
+    outcome.interactionRef ??
+    (interaction.kind === 'protected' ? interaction.interactionRef : undefined)
+
+  if (outcome.status === 'declined') {
+    return {
+      scope: structuredClone(scope),
+      accountId,
+      purpose: 'shieldPreparation',
+      status: 'declined',
+      ...(interactionRef !== undefined ? { interactionRef } : {}),
+      revision: wallet.revision.toString(),
+    }
+  }
+
+  if (outcome.status === 'pending' || outcome.status === 'interrupted') {
+    return {
+      scope: structuredClone(scope),
+      accountId,
+      purpose: 'shieldPreparation',
+      status: outcome.status,
+      interactionRef: interactionRef ?? `iref-shield-prep-${wallet.revision.toString()}`,
+      revision: wallet.revision.toString(),
+    }
+  }
+
+  linked.shieldPreparation = 'ready'
+  wallet.revision += 1n
+  store.emitRefresh('wallet')
+  return {
+    scope: structuredClone(scope),
+    accountId,
+    purpose: 'shieldPreparation',
+    status: 'ready',
+    ...(interactionRef !== undefined ? { interactionRef } : {}),
+    revision: wallet.revision.toString(),
+  }
+}
 
 /** Consent must repeat the reviewed account, spender, asset and exact amount. */
 function matchesReviewedApproval(reviewed: Approval, consent: Approval): boolean {
@@ -110,7 +207,7 @@ export function refreshApprovalStage(
   if (tx.state === 'failed' || tx.state === 'dropped' || tx.state === 'reversed') {
     return updateOperationRecord(op, {
       state: 'failed',
-      authorization: 'invalidated',
+      authorization: { privateSpend: 'notRequired', publicSign: 'invalidated' },
       clearProgress: true,
     }, store.nowUtc())
   }
@@ -136,7 +233,11 @@ export function refreshApprovalStage(
   return updateOperationRecord(op, {
     state: 'awaitingAuthorization',
     allowedNext: ['authorize', 'cancel', 'refresh'],
-    authorization: 'pending',
+    authorization: {
+      privateSpend: 'notRequired',
+      publicSign: 'pending',
+      nextPurpose: 'publicSign',
+    },
     clearProgress: true,
   }, store.nowUtc())
 }
@@ -252,7 +353,7 @@ export function handleApproveOperationToken(
     const refused = updateOperationRecord(op, {
       state: 'approvalRequired',
       allowedNext: ['cancel', 'refresh'],
-      authorization: 'declined',
+      authorization: { privateSpend: 'notRequired', publicSign: 'declined' },
       clearProgress: true,
     }, store.nowUtc())
     store.operations.set(op.operationId, refused)
@@ -265,6 +366,12 @@ export function handleApproveOperationToken(
     operationId: op.operationId,
     scope: { walletId: intent.scope.walletId, chainId: intent.scope.chainId },
     role: 'approval',
+    source: 'local',
+    value: {
+      chainId: intent.scope.chainId,
+      assetId: approval.assetId,
+      units: approval.units,
+    },
     state: outcome === 'pending' ? 'pending' : 'unknown',
     revision: '1',
   }
@@ -272,7 +379,7 @@ export function handleApproveOperationToken(
   const accepting = updateOperationRecord(op, {
     state: 'approving',
     allowedNext: outcome === 'uncertain' ? ['refresh'] : ['cancel', 'refresh'],
-    authorization: 'none',
+    authorization: { privateSpend: 'notRequired', publicSign: 'none' },
     clearProgress: true,
   }, store.nowUtc())
   recordTransactionInStore(store, tx, { attachToOperation: false })

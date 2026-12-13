@@ -3,21 +3,32 @@ import { createMockClient, createMockService } from '../../src/backend/mock/serv
 import { createMockRuntime } from '../../src/backend/mock/runtime'
 import { createDiscoveryController } from '../../src/session/discovery'
 import type { Capabilities, Refresh } from '../../src/backend/client'
+import {
+  SAMPLE_ASSET_SUSD,
+  SAMPLE_AVAILABLE_NETWORK_STATUS,
+} from '../../src/backend/mock/fixtures/holdings'
 
 describe('Network and asset discovery (T041)', () => {
   it('pages networks and assets within 1-50 limits, preserves chain scoping, and never merges equal symbols across chains', async () => {
     const capabilities: Capabilities = {
-      contractVersion: '0.2.0',
+      contractVersion: '0.3.0',
+      profile: 'railgun',
       networks: ['1001', '2002'],
       actions: ['view', 'shield', 'transfer', 'unshield', 'sync', 'prepare'],
       methods: ['broadcaster', 'selfRelay'],
-      signing: 'simulated',
+      interactions: 'simulated',
+      publicSigning: 'simulated',
+      privateSpending: 'simulated',
       userPreparation: true,
       createSample: true,
       importSample: true,
+      shieldPreparation: false,
+      createProtected: false,
+      restoreProtected: false,
     }
 
     const extraAssets = Array.from({ length: 55 }, (_, i) => ({
+      ...SAMPLE_ASSET_SUSD,
       chainId: '1001',
       assetId: `asset-extra-${String(i + 1).padStart(2, '0')}`,
       symbol: `EX${i + 1}`,
@@ -31,31 +42,34 @@ describe('Network and asset discovery (T041)', () => {
           {
             network: { chainId: '1001', label: 'Sample Network One' },
             status: {
-              chainId: '1001',
+              ...SAMPLE_AVAILABLE_NETWORK_STATUS,
               available: true,
               height: '1200',
               shieldSpender: { kind: 'public', chainId: '1001', value: 'sample-spender-1001' },
               proofResources: [{ resourceId: 'common-spend', version: 'v1' }],
             },
             assets: [
-              { chainId: '1001', assetId: 'asset-susd', symbol: 'SUSD', decimals: '6' },
+              { ...SAMPLE_ASSET_SUSD, chainId: '1001', assetId: 'asset-susd', symbol: 'SUSD', decimals: '6' },
               ...extraAssets,
             ],
           },
           {
             network: { chainId: '2002', label: 'Sample Network Two' },
             status: {
+              ...SAMPLE_AVAILABLE_NETWORK_STATUS,
               chainId: '2002',
               available: true,
+              gasAsset: { ...SAMPLE_AVAILABLE_NETWORK_STATUS.gasAsset, chainId: '2002' },
+              deploymentId: 'sample-railgun-deployment-2002',
               height: '500',
               shieldSpender: { kind: 'public', chainId: '2002', value: 'sample-spender-2002' },
               proofResources: [],
             },
             assets: [
               // Identical symbol SUSD on another chain with different decimals and assetId
-              { chainId: '2002', assetId: 'asset-susd-alt', symbol: 'SUSD', decimals: '18' },
+              { ...SAMPLE_ASSET_SUSD, chainId: '2002', contract: { kind: 'public', chainId: '2002', value: 'sample-contract-2002' }, assetId: 'asset-susd-alt', symbol: 'SUSD', decimals: '18' },
               // Unsupported precision > 18 must be flagged without scaling
-              { chainId: '2002', assetId: 'asset-bad-prec', symbol: 'BADP', decimals: '19' },
+              { ...SAMPLE_ASSET_SUSD, chainId: '2002', contract: { kind: 'public', chainId: '2002', value: 'sample-contract-2002' }, assetId: 'asset-bad-prec', symbol: 'BADP', decimals: '19' },
             ],
           },
         ],
@@ -117,14 +131,20 @@ describe('Network and asset discovery (T041)', () => {
 
   it('distinguishes unsupported networks from unreachable chains and disables writes on unavailable chains', async () => {
     const capabilities: Capabilities = {
-      contractVersion: '0.2.0',
+      contractVersion: '0.3.0',
+      profile: 'railgun',
       networks: ['1001', '1002'],
       actions: ['view', 'shield', 'transfer', 'sync'],
       methods: ['broadcaster'],
-      signing: 'simulated',
+      interactions: 'simulated',
+      publicSigning: 'simulated',
+      privateSpending: 'simulated',
       userPreparation: false,
       createSample: true,
       importSample: true,
+      shieldPreparation: false,
+      createProtected: false,
+      restoreProtected: false,
     }
 
     const service = createMockService({
@@ -134,11 +154,11 @@ describe('Network and asset discovery (T041)', () => {
           {
             network: { chainId: '1001', label: 'Available Chain' },
             status: {
-              chainId: '1001',
+              ...SAMPLE_AVAILABLE_NETWORK_STATUS,
               available: true,
               proofResources: [],
             },
-            assets: [{ chainId: '1001', assetId: 'asset-susd', symbol: 'SUSD', decimals: '6' }],
+            assets: [{ ...SAMPLE_ASSET_SUSD, chainId: '1001', assetId: 'asset-susd', symbol: 'SUSD', decimals: '6' }],
           },
           {
             network: { chainId: '1002', label: 'Temporarily Unreachable Chain' },
@@ -146,7 +166,7 @@ describe('Network and asset discovery (T041)', () => {
               chainId: '1002',
               available: false,
             },
-            assets: [{ chainId: '1002', assetId: 'asset-susd', symbol: 'SUSD', decimals: '6' }],
+            assets: [{ ...SAMPLE_ASSET_SUSD, chainId: '1002', contract: { kind: 'public', chainId: '1002', value: 'sample-contract-1002' }, assetId: 'asset-susd', symbol: 'SUSD', decimals: '6' }],
           },
         ],
       },
@@ -189,19 +209,21 @@ describe('Network and asset discovery (T041)', () => {
   })
 
   it('disables allowance reads and Shield when shieldSpender is omitted or has a mismatched chain', async () => {
+    const statusWithoutSpender = structuredClone(SAMPLE_AVAILABLE_NETWORK_STATUS)
+    delete statusWithoutSpender.shieldSpender
     const service = createMockService({
       seed: {
         networks: [
           {
             network: { chainId: '1001', label: 'Sample Network' },
             status: {
-              chainId: '1001',
+              ...statusWithoutSpender,
               available: true,
               height: '1000',
               // Omitted shieldSpender
               proofResources: [{ resourceId: 'common-spend', version: 'v1' }],
             },
-            assets: [{ chainId: '1001', assetId: 'asset-susd', symbol: 'SUSD', decimals: '6' }],
+            assets: [{ ...SAMPLE_ASSET_SUSD, chainId: '1001', assetId: 'asset-susd', symbol: 'SUSD', decimals: '6' }],
           },
         ],
       },
@@ -226,8 +248,8 @@ describe('Network and asset discovery (T041)', () => {
 
     // Now configure a wrong-chain shieldSpender -> must be rejected and never used
     service.setNetworkStatus('1001', {
-      chainId: '1001',
-      available: true,
+      ...SAMPLE_AVAILABLE_NETWORK_STATUS,
+              available: true,
       height: '1001',
       shieldSpender: { kind: 'public', chainId: '2002', value: 'wrong-chain-spender' },
       proofResources: [{ resourceId: 'common-spend', version: 'v1' }],
@@ -284,8 +306,8 @@ describe('Network and asset discovery (T041)', () => {
     service.setNetworkStatus(
       '1001',
       {
-        chainId: '1001',
-        available: true,
+        ...SAMPLE_AVAILABLE_NETWORK_STATUS,
+              available: true,
         height: '1050',
         shieldSpender: { kind: 'public', chainId: '1001', value: 'sample-spender-1001-v2' },
         proofResources: [{ resourceId: 'sample-common-circuit', version: 'v2' }],
@@ -316,5 +338,58 @@ describe('Network and asset discovery (T041)', () => {
     runtime.releaseNextDelayed()
     const staleAccepted = await staleRefreshPromise
     expect(staleAccepted).toBe(false)
+  })
+})
+
+
+describe('RAILGUN scoped discovery (T130)', () => {
+  it('keeps equal token symbols on distinct contracts within one deployment separate', async () => {
+    const service = createMockService()
+    const equivalentSymbol = {
+      ...SAMPLE_ASSET_SUSD,
+      assetId: 'asset-susd-second-contract',
+      contract: { kind: 'public' as const, chainId: '1001', value: 'sample-token-contract-susd-2' },
+      decimals: '18',
+    }
+    service.setNetworkAssets('1001', [SAMPLE_ASSET_SUSD, equivalentSymbol])
+    const discovery = createDiscoveryController({ client: createMockClient(service) })
+
+    await discovery.loadNetworks()
+    await discovery.selectNetwork('1001', 'sample-wallet-a')
+
+    expect(discovery.getState().assets).toHaveLength(2)
+    expect(discovery.getAsset('1001', SAMPLE_ASSET_SUSD.assetId)?.asset.contract.value).toBe('sample-token-contract-susd')
+    expect(discovery.getAsset('1001', equivalentSymbol.assetId)?.asset.contract.value).toBe('sample-token-contract-susd-2')
+    expect(discovery.getAsset('1001', equivalentSymbol.assetId)?.asset.decimals).toBe('18')
+  })
+
+  it('invalidates Shield and private-spend consent when only the deployment identity changes', async () => {
+    const service = createMockService()
+    const invalidations: Array<{
+      shieldConsentInvalidated: boolean
+      privateSpendConsentInvalidated: boolean
+    }> = []
+    const discovery = createDiscoveryController({
+      client: createMockClient(service),
+      onInvalidate: event => invalidations.push(event),
+    })
+    await discovery.loadNetworks()
+    await discovery.selectNetwork('1001', 'sample-wallet-a')
+    discovery.markShieldConsentRecorded()
+    discovery.markPrivateSpendConsentRecorded()
+
+    service.setNetworkStatus('1001', {
+      ...SAMPLE_AVAILABLE_NETWORK_STATUS,
+      deploymentId: 'sample-railgun-deployment-1001-v2',
+    })
+    await discovery.refreshSelectedNetwork('sample-wallet-a')
+
+    expect(discovery.getState().status?.available).toBe(true)
+    expect(discovery.getState().shieldConsentValid).toBe(false)
+    expect(discovery.getState().privateSpendConsentValid).toBe(false)
+    expect(invalidations).toContainEqual(expect.objectContaining({
+      shieldConsentInvalidated: true,
+      privateSpendConsentInvalidated: true,
+    }))
   })
 })

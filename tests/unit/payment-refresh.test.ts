@@ -30,7 +30,9 @@ describe('Scoped operation refresh', () => {
     const snapshot = await refresh.read(ids.multiTransaction)
     expect(snapshot?.transactions.map(t => t.role)).toEqual(['approval', 'deposit'])
     expect(snapshot?.privateBalances?.assets.some(row => BigInt(row.pendingDeposit) > 0n)).toBe(true)
-    expect(snapshot?.publicBalances?.tokens.some(t => BigInt(t.allowance) > 0n)).toBe(true)
+    expect(snapshot?.publicBalances?.tokens.some(
+      t => 'allowance' in t && typeof t.allowance === 'string' && BigInt(t.allowance) > 0n,
+    )).toBe(true)
     const before = await refresh.read(ids.proving)
     await client.cancelOperation({ operationId: ids.proving }, { idempotencyKey: 'stop' })
     const after = await refresh.read(ids.proving)

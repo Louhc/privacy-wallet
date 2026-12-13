@@ -10,7 +10,7 @@ test.describe('Startup compatibility and entry isolation (T013)', () => {
     await expect(page.locator('[data-demo-banner="true"]')).toContainText(/fictitious/i)
 
     await expect(page.locator('[data-bootstrap-phase="ready"]')).toBeVisible()
-    await expect(page.getByRole('main')).toContainText('0.2.0')
+    await expect(page.getByRole('main')).toContainText('0.3.0')
 
     // No password / recovery phrase / raw key inputs should exist in demo startup.
     await expect(page.locator('input[type="password"]')).toHaveCount(0)
@@ -103,7 +103,7 @@ test.describe('Startup compatibility and entry isolation (T013)', () => {
           if (cmd === 'plugin:event|unlisten') return undefined
           return {
             kind: 'success',
-            version: '0.2.0',
+            version: '0.3.0',
             command: payload?.request?.command ?? cmd,
             requestId: payload?.request?.requestId ?? 'r1',
             result: { status: 'ready', unexpected: injectedSentinel },

@@ -47,7 +47,7 @@ test.describe('User Story 1 - Open and protect a wallet (T032)', () => {
     await createRegion.getByRole('button', { name: /create sample wallet/i }).focus()
     await page.keyboard.press('Enter')
 
-    await expect(page.getByText('sample-priv-addr-a')).toBeVisible()
+    await expect(page.getByText('sample-priv-addr-a', { exact: true })).toBeVisible()
 
     // 2. Import view-only sample wallet
     const importRegion = page.getByRole('region', { name: /import sample wallet/i })
@@ -56,8 +56,8 @@ test.describe('User Story 1 - Open and protect a wallet (T032)', () => {
     await importRegion.getByRole('button', { name: /import sample wallet/i }).focus()
     await page.keyboard.press('Enter')
 
-    await expect(page.getByText('sample-priv-addr-b')).toBeVisible()
-    await expect(page.getByText('sample-priv-addr-a')).toHaveCount(0)
+    await expect(page.getByText('sample-priv-addr-b', { exact: true })).toBeVisible()
+    await expect(page.getByText('sample-priv-addr-a', { exact: true })).toHaveCount(0)
 
     // 3. Switch during an in-flight read: delay get_wallet for wallet A, then switch back to wallet B
     await page.evaluate(() => {
@@ -69,11 +69,11 @@ test.describe('User Story 1 - Open and protect a wallet (T032)', () => {
 
     await page.getByRole('button', { name: /sample-wallet-a/i }).click()
     // Wallet B private address disappears immediately on switch
-    await expect(page.getByText('sample-priv-addr-b')).toHaveCount(0)
+    await expect(page.getByText('sample-priv-addr-b', { exact: true })).toHaveCount(0)
 
     // Before wallet A resolves, switch back to wallet B
     await page.getByRole('button', { name: /sample-wallet-b/i }).click()
-    await expect(page.getByText('sample-priv-addr-b')).toBeVisible()
+    await expect(page.getByText('sample-priv-addr-b', { exact: true })).toBeVisible()
 
     // Release delayed stale wallet A reply -> must NOT overwrite wallet B
     await page.evaluate(() => {
@@ -81,8 +81,8 @@ test.describe('User Story 1 - Open and protect a wallet (T032)', () => {
         .__PW_DEMO_RUNTIME__
       hook?.releaseNextDelayed()
     })
-    await expect(page.getByText('sample-priv-addr-b')).toBeVisible()
-    await expect(page.getByText('sample-priv-addr-a')).toHaveCount(0)
+    await expect(page.getByText('sample-priv-addr-b', { exact: true })).toBeVisible()
+    await expect(page.getByText('sample-priv-addr-a', { exact: true })).toHaveCount(0)
 
     // 4. Exercise backend permission change on view-only wallet (grant shield)
     await page.evaluate(() => {

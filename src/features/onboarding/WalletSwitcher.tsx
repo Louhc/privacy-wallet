@@ -6,6 +6,7 @@ import { scrubFormDraft } from '../../session/privacy'
 import type { SessionState } from '../../session/reducer'
 import type { WalletListStatus } from '../../session/wallet-scope'
 import { StatusView } from '../../ui/StatusView'
+import { ReceiveAddresses } from './ReceiveAddresses'
 
 const DISPLAYED_ACTIONS: readonly { readonly action: Action; readonly label: string }[] = [
   { action: 'view', label: 'View private state' },
@@ -116,8 +117,8 @@ export function WalletSwitcher({
         ) : wallets.length === 0 ? (
           <StatusView
             kind="empty"
-            title="No sample wallets yet"
-            description="Create or import a fictitious sample wallet above to begin."
+            title="No wallets yet"
+            description="Use the available service-managed or demo onboarding controls to begin."
           />
         ) : (
           <ul className="pw-wallet-list">
@@ -193,21 +194,10 @@ export function WalletSwitcher({
             </div>
           </dl>
 
-          <div className="pw-subsection">
-            <h3 className="pw-subsection-title">Private addresses</h3>
-            {unlockedWallet.addresses.length === 0 ? (
-              <p className="pw-hint">No private addresses reported for this wallet.</p>
-            ) : (
-              <ul className="pw-address-list">
-                {unlockedWallet.addresses.map(addr => (
-                  <li key={`${addr.chainId}:${addr.value}`} className="pw-address-item">
-                    <span className="pw-address-chain">Chain {addr.chainId}</span>
-                    <code>{addr.value}</code>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+          <ReceiveAddresses
+            addresses={unlockedWallet.addresses}
+            canReceive={effectivePermissions.has('receive')}
+          />
 
           <section
             className="pw-subsection"

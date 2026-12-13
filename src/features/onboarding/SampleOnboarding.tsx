@@ -51,6 +51,7 @@ export function SampleOnboarding({
     event.preventDefault()
     if (pending || !gates.createSample) return
     void onCreateSample({
+      kind: 'sample',
       sampleId: createSampleId,
       walletType: createWalletType,
     })
@@ -67,13 +68,13 @@ export function SampleOnboarding({
       }
       setScanHeightInvalid(false)
       void onImportSample(
-        { sampleId: importSampleId, walletType: importWalletType },
+        { kind: 'sample', sampleId: importSampleId, walletType: importWalletType },
         { chainId: scanChainId, height: trimmed },
       )
       return
     }
     setScanHeightInvalid(false)
-    void onImportSample({ sampleId: importSampleId, walletType: importWalletType })
+    void onImportSample({ kind: 'sample', sampleId: importSampleId, walletType: importWalletType })
   }
 
   return (
@@ -92,7 +93,7 @@ export function SampleOnboarding({
         />
       ) : null}
 
-      {lastOnboarded ? (
+      {lastOnboarded?.status === 'completed' ? (
         <p className="pw-hint" role="status">
           Last sample wallet added: <code>{lastOnboarded.walletId}</code> (next step:{' '}
           <code>{lastOnboarded.next}</code>).

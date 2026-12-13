@@ -1,15 +1,17 @@
 import type {
   Asset,
+  GasAsset,
   Operation,
   PrivateBalances,
   Transaction,
 } from '../../backend/client'
-import { formatPaymentValue } from './payment-values'
+import { combineDisplayAssets, formatPaymentValue } from './payment-values'
 
 export interface OperationStatusProps {
   readonly operation: Operation
   readonly privateBalances?: PrivateBalances | null
   readonly assets?: readonly Asset[]
+  readonly gasAsset?: GasAsset | null
   readonly transactions?: readonly Transaction[]
 }
 
@@ -19,12 +21,15 @@ export function OperationStatus({
   operation,
   privateBalances,
   assets = [],
+  gasAsset = null,
   transactions,
 }: OperationStatusProps) {
   const progress = operation.progress
   const transactionCount = transactions?.length ?? operation.transactionIds.length
   const intent = operation.quote.intent
-  const balance = intent.kind === 'shield'
+  const displayAssets = combineDisplayAssets(assets, gasAsset)
+  const externalShield = intent.kind === 'shield' && operation.quote.beneficiary === 'external'
+  const balance = intent.kind === 'shield' && !externalShield
     ? privateBalances?.assets.find(item => item.assetId === intent.assetId) ?? null
     : null
 
@@ -63,25 +68,66 @@ export function OperationStatus({
         ) : <p>No service progress was reported for this snapshot.</p>}
       </div>
 
-      {intent.kind === 'shield' ? (
-        <div className="pw-deposit-availability" data-testid="pending-deposit-availability">
-          <strong>Pending deposit availability</strong>
-          {balance ? (
-            <>
-              <p>Pending deposit: {formatPaymentValue({
-                chainId: intent.scope.chainId,
-                assetId: intent.assetId,
-                units: balance.pendingDeposit,
-              }, assets)}</p>
-              <p>Currently spendable across this asset: {formatPaymentValue({
-                chainId: intent.scope.chainId,
-                assetId: intent.assetId,
-                units: balance.spendable,
-              }, assets)}</p>
-              <p className="pw-hint">Pending deposits are not spendable. These scoped balances do not assign availability to a particular operation.</p>
-            </>
-          ) : <p>Current scoped deposit and spendable balances are unavailable.</p>}
+      {operation.reserved.length > 0 || (operation.expectedChange && operation.expectedChange.length > 0) ? (
+        <div className="pw-operation-holds">
+          <strong>Reserved inputs and expected change</strong>
+          {operation.reserved.length > 0 ? (
+            <div data-testid="operation-reserved">
+              <span>Whole-input holds:</span>
+              <ul>
+                {operation.reserved.map((hold, index) => (
+                  <li key={`op-hold-${hold.assetId}-${index}`}>
+                    {formatPaymentValue(hold, displayAssets)}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {operation.expectedChange && operation.expectedChange.length > 0 ? (
+            <div data-testid="operation-expected-change">
+              <span>Expected change (unavailable until eligible):</span>
+              <ul>
+                {operation.expectedChange.map((change, index) => (
+                  <li key={`op-change-${change.assetId}-${index}`}>
+                    {formatPaymentValue(change, displayAssets)}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </div>
+      ) : null}
+
+      {intent.kind === 'shield' ? (
+        externalShield ? (
+          <div className="pw-deposit-availability" data-testid="external-shield-status">
+            <strong>Outgoing third-party Shield</strong>
+            <p>
+              This deposit targets an external private recipient and does not increase this wallet&apos;s
+              private holdings. The recipient learns of the receipt through their own wallet; no
+              recipient balance or eligibility information is exposed here.
+            </p>
+          </div>
+        ) : (
+          <div className="pw-deposit-availability" data-testid="pending-deposit-availability">
+            <strong>Pending deposit availability</strong>
+            {balance ? (
+              <>
+                <p>Pending deposit: {formatPaymentValue({
+                  chainId: intent.scope.chainId,
+                  assetId: intent.assetId,
+                  units: balance.pendingDeposit,
+                }, displayAssets)}</p>
+                <p>Currently spendable across this asset: {formatPaymentValue({
+                  chainId: intent.scope.chainId,
+                  assetId: intent.assetId,
+                  units: balance.spendable,
+                }, displayAssets)}</p>
+                <p className="pw-hint">Pending deposits are not spendable. These scoped balances do not assign availability to a particular operation.</p>
+              </>
+            ) : <p>Current scoped deposit and spendable balances are unavailable.</p>}
+          </div>
+        )
       ) : null}
 
       <div className="pw-operation-transactions">

@@ -49,31 +49,35 @@ describe('Mock wallet lifecycle and session isolation (T030)', () => {
 
     // Create full sample wallet
     const created = await client.createWallet(
-      { setup: { sampleId: 'sampleA', walletType: 'full' } },
+      { setup: { kind: 'sample', sampleId: 'sampleA', walletType: 'full' } },
       { requestId: 'req-create-1', idempotencyKey: 'idem-create-a' },
     )
     expect(created.ok).toBe(true)
-    if (!created.ok) throw new Error('expected create_wallet ok')
+    if (!created.ok || created.result.status !== 'completed') {
+      throw new Error('expected completed create_wallet')
+    }
     expect(created.result.walletId).toBe(SAMPLE_FULL_WALLET_ID)
     expect(['refresh', 'unlock', 'sync']).toContain(created.result.next)
 
     // Import view-only sample wallet with valid network-bound scanOrigin
     const imported = await client.importWallet(
       {
-        importChoice: { sampleId: 'sampleB', walletType: 'viewOnly' },
+        importChoice: { kind: 'sample', sampleId: 'sampleB', walletType: 'viewOnly' },
         scanOrigin: { chainId: '1001', height: '100' },
       },
       { requestId: 'req-import-1', idempotencyKey: 'idem-import-b' },
     )
     expect(imported.ok).toBe(true)
-    if (!imported.ok) throw new Error('expected import_wallet ok')
+    if (!imported.ok || imported.result.status !== 'completed') {
+      throw new Error('expected completed import_wallet')
+    }
     expect(imported.result.walletId).toBe(SAMPLE_VIEW_ONLY_WALLET_ID)
     expect(imported.result.next).toBe('sync')
 
     // Reject import_wallet with unsupported network in scanOrigin
     const badNetwork = await client.importWallet(
       {
-        importChoice: { sampleId: 'sampleB', walletType: 'viewOnly' },
+        importChoice: { kind: 'sample', sampleId: 'sampleB', walletType: 'viewOnly' },
         scanOrigin: { chainId: '9999', height: '10' },
       },
       { requestId: 'req-import-bad-net', idempotencyKey: 'idem-import-bad-net' },
@@ -86,7 +90,7 @@ describe('Mock wallet lifecycle and session isolation (T030)', () => {
     // Reject import_wallet with scanOrigin height exceeding current available network height
     const badHeight = await client.importWallet(
       {
-        importChoice: { sampleId: 'sampleB', walletType: 'viewOnly' },
+        importChoice: { kind: 'sample', sampleId: 'sampleB', walletType: 'viewOnly' },
         scanOrigin: { chainId: '1001', height: '999999' },
       },
       { requestId: 'req-import-bad-height', idempotencyKey: 'idem-import-bad-height' },
@@ -98,7 +102,7 @@ describe('Mock wallet lifecycle and session isolation (T030)', () => {
 
     // Reject invalid sampleId (schema validation in both directions)
     const badSample = await client.createWallet(
-      { setup: { sampleId: 'realMnemonic' as 'sampleA', walletType: 'full' } },
+      { setup: { kind: 'sample', sampleId: 'realMnemonic' as 'sampleA', walletType: 'full' } },
       { requestId: 'req-bad-sample', idempotencyKey: 'idem-bad-sample' },
     )
     expect(badSample.ok).toBe(false)
@@ -153,7 +157,7 @@ describe('Mock wallet lifecycle and session isolation (T030)', () => {
     // Rejected unlock leaves wallet locked without advancing revision
     service.setUnlockPolicy(SAMPLE_FULL_WALLET_ID, 'decline')
     const declinedUnlock = await client.unlockWallet(
-      { walletId: SAMPLE_FULL_WALLET_ID, unlockInteraction: 'sample' },
+      { walletId: SAMPLE_FULL_WALLET_ID, unlockInteraction: { kind: 'sample' } },
       { idempotencyKey: 'idem-unlock-declined' },
     )
     expect(declinedUnlock.ok).toBe(false)
@@ -179,7 +183,7 @@ describe('Mock wallet lifecycle and session isolation (T030)', () => {
     service.setUnlockPolicy(SAMPLE_FULL_WALLET_ID, 'allow')
     service.setWalletPermissions(SAMPLE_FULL_WALLET_ID, ['view', 'sync'])
     const unlocked = await client.unlockWallet(
-      { walletId: SAMPLE_FULL_WALLET_ID, unlockInteraction: 'sample' },
+      { walletId: SAMPLE_FULL_WALLET_ID, unlockInteraction: { kind: 'sample' } },
       { idempotencyKey: 'idem-unlock-ok' },
     )
     expect(unlocked.ok).toBe(true)
@@ -225,7 +229,7 @@ describe('Mock wallet lifecycle and session isolation (T030)', () => {
 
     // Subsequent unlock resets the service-clock activity timestamp
     const reUnlocked = await client.unlockWallet(
-      { walletId: SAMPLE_FULL_WALLET_ID, unlockInteraction: 'sample' },
+      { walletId: SAMPLE_FULL_WALLET_ID, unlockInteraction: { kind: 'sample' } },
       { idempotencyKey: 'idem-reunlock' },
     )
     expect(reUnlocked.ok).toBe(true)
@@ -248,11 +252,11 @@ describe('Mock wallet lifecycle and session isolation (T030)', () => {
     const client = createMockClient(service)
 
     const create1 = await client.createWallet(
-      { setup: { sampleId: 'sampleA', walletType: 'full' } },
+      { setup: { kind: 'sample', sampleId: 'sampleA', walletType: 'full' } },
       { requestId: 'req-c1', idempotencyKey: 'idem-create-replay' },
     )
     const create2 = await client.createWallet(
-      { setup: { sampleId: 'sampleA', walletType: 'full' } },
+      { setup: { kind: 'sample', sampleId: 'sampleA', walletType: 'full' } },
       { requestId: 'req-c2', idempotencyKey: 'idem-create-replay' },
     )
     expect(create1.ok).toBe(true)
@@ -272,7 +276,7 @@ describe('Mock wallet lifecycle and session isolation (T030)', () => {
 
     // Changed setup on same idempotencyKey yields conflict
     const createConflict = await client.createWallet(
-      { setup: { sampleId: 'sampleB', walletType: 'viewOnly' } },
+      { setup: { kind: 'sample', sampleId: 'sampleB', walletType: 'viewOnly' } },
       { requestId: 'req-c3', idempotencyKey: 'idem-create-replay' },
     )
     expect(createConflict.ok).toBe(false)

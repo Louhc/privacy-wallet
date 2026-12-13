@@ -89,6 +89,8 @@ export function ReadinessGate({
     reasons.push('Synchronization status is unavailable.')
   } else if (sync?.stage !== 'ready') {
     reasons.push('Synchronization must be ready before private spending can be reviewed.')
+  } else if (sync.eligibilityStage !== 'ready') {
+    reasons.push(`Eligibility must be ready before private spending can be reviewed; current stage is ${sync.eligibilityStage}.`)
   }
   if (artifactsError) {
     reasons.push('At least one required proof resource status is unavailable.')
@@ -107,6 +109,8 @@ export function ReadinessGate({
   }
   if (privateBalancesError || privateBalances === null) {
     reasons.push('Private balances are unavailable; unavailable funds are not treated as zero.')
+  } else if (privateBalances.eligibilityStatus !== 'ready') {
+    reasons.push(`Private eligibility checks are unavailable or incomplete; current stage is ${privateBalances.eligibilityStatus}.`)
   }
   if (!selected) {
     reasons.push('Select a discovered asset.')
@@ -119,7 +123,7 @@ export function ReadinessGate({
     reasons.push('No private balance was reported for the selected asset.')
   }
   if (parsed.ok && balance && compareExactUnits(parsed.units, balance.spendable) > 0) {
-    reasons.push('The amount exceeds spendable private funds. Incoming, pending, and reserved funds cannot be spent.')
+    reasons.push('The amount exceeds spendable private funds. Incoming, pending, reserved, and ineligible funds cannot be spent.')
   }
 
   const blocked = reasons.length > 0

@@ -1,5 +1,13 @@
 import type {
-  Approval, BackendClient, Operation, Quote, SafeError, Scope, WriteCoordinator,
+  Approval,
+  AuthorizationInteraction,
+  BackendClient,
+  Operation,
+  OperationAuthPurpose,
+  Quote,
+  SafeError,
+  Scope,
+  WriteCoordinator,
 } from '../backend/client'
 import { canonicalValueEqual } from './records'
 import { createOperationRefresh, type OperationSnapshot } from './refresh'
@@ -10,7 +18,27 @@ interface PendingPayment {
   key: string
   action: PaymentAction
   quote: Quote
+  purpose?: OperationAuthPurpose
   known?: Operation
+}
+
+export interface PaymentExecutePayload {
+  approvalConsent?: Approval
+  authorizationInteraction?: AuthorizationInteraction
+}
+
+function isApprovalPayload(value: Approval | PaymentExecutePayload | undefined): value is Approval {
+  return value !== undefined && 'spender' in value && 'accountId' in value
+}
+
+function defaultPurposeForOperation(operation: Operation): OperationAuthPurpose {
+  if (operation.authorization.nextPurpose !== undefined) {
+    return operation.authorization.nextPurpose
+  }
+  const { intent } = operation.quote
+  if (intent.kind === 'shield') return 'publicSign'
+  if (operation.authorization.privateSpend !== 'granted') return 'privateSpend'
+  return intent.method === 'selfRelay' ? 'publicSign' : 'privateSpend'
 }
 
 export type PaymentRecovery = ReturnType<typeof createPaymentRecovery>
@@ -75,7 +103,12 @@ export function createPaymentRecovery(
         !fresh.transactions.some(tx => tx.role === 'approval')) return
     if (work.action === 'cancel' && (op.state !== 'cancelled' || op.reserved.length ||
         fresh.transactions.some(tx => tx.role !== 'approval'))) return
-    if (work.action === 'authorize' && ['none', 'pending'].includes(op.authorization)) return
+    if (work.action === 'authorize') {
+      const targetPurpose =
+        work.purpose ??
+        (work.quote.intent.kind === 'shield' ? 'publicSign' : 'privateSpend')
+      if (['none', 'pending'].includes(op.authorization[targetPurpose])) return
+    }
     finish(work)
   }
 
@@ -98,10 +131,16 @@ export function createPaymentRecovery(
   }
 
   async function execute(
-    action: PaymentAction, quote: Quote, approvalConsent?: Approval,
+    action: PaymentAction,
+    quote: Quote,
+    payload?: Approval | PaymentExecutePayload,
   ): Promise<SafeError | null> {
     if (blocked() || !canonicalValueEqual(quote.intent.scope, scope)) return null
     const operation = snapshot?.operation
+    const approvalConsent = isApprovalPayload(payload) ? payload : payload?.approvalConsent
+    const authorizationInteraction =
+      !isApprovalPayload(payload) ? payload?.authorizationInteraction : undefined
+
     if (action === 'create') {
       if (!canEstimate() || quote.quoteId === rejectedId || quote.quoteId === operation?.quote.quoteId) {
         return null
@@ -111,9 +150,22 @@ export function createPaymentRecovery(
     if (action === 'approve' && (!approvalConsent ||
         !canonicalValueEqual(approvalConsent, operation?.quote.approval))) return null
 
+    const resolvedAuth: AuthorizationInteraction | undefined =
+      action === 'authorize' && operation
+        ? authorizationInteraction ?? {
+            kind: 'sample',
+            purpose: defaultPurposeForOperation(operation),
+          }
+        : undefined
+
     busy = true
     const key = coordinator.generateIdempotencyKey()
-    const work: PendingPayment = { key, action, quote: structuredClone(quote) }
+    const work: PendingPayment = {
+      key,
+      action,
+      quote: structuredClone(quote),
+      ...(resolvedAuth !== undefined ? { purpose: resolvedAuth.purpose } : {}),
+    }
     if (action !== 'create' && operation) work.known = structuredClone(operation)
     const options = {
       idempotencyKey: key, actionKey: conflictKeys[0] + ':' + action, conflictKeys,
@@ -131,9 +183,12 @@ export function createPaymentRecovery(
             ? coordinator.execute('approve_operation_token', { operationId, approvalConsent }, options)
             : undefined
           case 'cancel': return coordinator.execute('cancel_operation', { operationId }, options)
-          case 'authorize': return coordinator.execute('authorize_operation', {
-            operationId, authorizationInteraction: 'sample',
-          }, options)
+          case 'authorize': return resolvedAuth
+            ? coordinator.execute('authorize_operation', {
+                operationId,
+                authorizationInteraction: resolvedAuth,
+              }, options)
+            : undefined
           case 'submit': return coordinator.execute('submit_operation', { operationId }, options)
         }
       }

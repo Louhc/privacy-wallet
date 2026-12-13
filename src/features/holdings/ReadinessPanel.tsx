@@ -5,6 +5,7 @@ import type {
   Resource,
   SafeError,
   Sync,
+  SyncAction,
 } from '../../backend/client'
 import type { CapabilityGates } from '../../app/bootstrap'
 import type { NetworkAvailability } from '../../session/discovery'
@@ -21,7 +22,7 @@ export interface ReadinessPanelProps {
   readonly gates: CapabilityGates
   readonly pendingRecovery: string | null
   readonly recoveryError: SafeError | null
-  readonly onStartSync: () => void
+  readonly onStartSync: (action: SyncAction) => void
   readonly onPrepareArtifact: (resourceRef: Resource) => void
 }
 
@@ -87,15 +88,21 @@ export function ReadinessPanel({
               <p className="pw-hint" data-testid="sync-readiness-status">
                 Stage: <strong>{sync.stage}</strong> · Height {sync.current} of {sync.target}
               </p>
+              <p className="pw-hint" data-testid="eligibility-readiness-status">
+                Eligibility: <strong>{sync.eligibilityStage}</strong>
+              </p>
+              {sync.unavailableReason ? (
+                <p className="pw-disclosure">Eligibility recovery reason: {sync.unavailableReason}</p>
+              ) : null}
             </div>
-            {!syncReady && sync.canRetry && permissions.has('sync') ? (
+            {!syncReady && sync.canRetry && sync.supportedActions.includes('scan') && permissions.has('sync') ? (
               <button
                 type="button"
                 className="pw-button"
                 disabled={pendingRecovery !== null}
-                onClick={onStartSync}
+                onClick={() => onStartSync('scan')}
               >
-                {pendingRecovery === 'sync'
+                {pendingRecovery === 'scan'
                   ? 'Starting synchronization…'
                   : sync.stage === 'failed'
                     ? 'Retry sync'
@@ -103,10 +110,34 @@ export function ReadinessPanel({
               </button>
             ) : null}
           </div>
+          {sync.eligibilityStage !== 'ready' && sync.canRetry && permissions.has('sync') ? (
+            <div className="pw-inline-fields">
+              {sync.supportedActions.includes('refreshEligibility') ? (
+                <button
+                  type="button"
+                  className="pw-button"
+                  disabled={pendingRecovery !== null}
+                  onClick={() => onStartSync('refreshEligibility')}
+                >
+                  {pendingRecovery === 'refreshEligibility' ? 'Refreshing eligibility…' : 'Refresh eligibility'}
+                </button>
+              ) : null}
+              {sync.supportedActions.includes('retryProofs') ? (
+                <button
+                  type="button"
+                  className="pw-button"
+                  disabled={pendingRecovery !== null}
+                  onClick={() => onStartSync('retryProofs')}
+                >
+                  {pendingRecovery === 'retryProofs' ? 'Retrying proofs…' : 'Retry proofs'}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
           <p className="pw-disclosure">
-            {syncReady
-              ? 'The service reports ready synchronization.'
-              : 'Affected actions: private transfer and public withdrawal. The service has not reported ready synchronization.'}
+            {syncReady && sync.eligibilityStage === 'ready'
+              ? 'The service reports ready synchronization and eligibility.'
+              : 'Affected actions: private transfer and public withdrawal. Ready scan height alone does not establish eligibility.'}
           </p>
         </section>
       ) : null}

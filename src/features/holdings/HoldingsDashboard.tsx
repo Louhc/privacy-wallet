@@ -10,6 +10,7 @@ import type {
   SafeError,
   Scope,
   Sync,
+  SyncAction,
 } from '../../backend/client'
 import type { CapabilityGates } from '../../app/bootstrap'
 import type { DiscoveryState } from '../../session/discovery'
@@ -140,11 +141,11 @@ export function HoldingsDashboard({
       let publicBalances: PublicBalances | null = null
       let publicBalancesError: SafeError | null = null
       const account = accountResult.ok ? accountResult.result : null
-      if (account?.kind === 'linked' && spender) {
+      if (account?.kind === 'linked') {
         const publicResult = await client.getPublicBalances({
           scope: capturedScope,
           accountId: account.accountId,
-          spender,
+          ...(spender ? { spender } : {}),
         })
         if (!active || requestVersionRef.current !== requestVersion) return
         if (publicResult.ok) publicBalances = publicResult.result
@@ -192,15 +193,15 @@ export function HoldingsDashboard({
     loadVersion,
   ])
 
-  async function startSync(): Promise<void> {
+  async function startSync(action: SyncAction): Promise<void> {
     if (pendingRecoveryRef.current !== null) return
     const capturedScopeIdentity = scopeIdentity
-    pendingRecoveryRef.current = 'sync'
-    setPendingRecovery('sync')
+    pendingRecoveryRef.current = action
+    setPendingRecovery(action)
     setRecoveryError(null)
 
     const result = await client.startSync(
-      { scope: { walletId: scope.walletId, chainId: scope.chainId } },
+      { scope: { walletId: scope.walletId, chainId: scope.chainId }, action },
       { idempotencyKey: recoveryKey('sync') },
     )
     if (!mountedRef.current || scopeIdentityRef.current !== capturedScopeIdentity) return
@@ -297,7 +298,7 @@ export function HoldingsDashboard({
             <>
               <p className="pw-hint">
                 Account {data.publicBalances.accountId} · Shield spender{' '}
-                <code>{data.publicBalances.spender.value}</code>
+                <code>{'spender' in data.publicBalances ? data.publicBalances.spender.value : 'Not requested'}</code>
               </p>
               <div className="pw-meta-item" data-testid="gas-balance">
                 <strong>Network gas:</strong>{' '}
@@ -317,7 +318,9 @@ export function HoldingsDashboard({
                           {exactValue(token.balance.assetId, token.balance.units)}
                         </td>
                         <td data-testid={`public-allowance-${token.balance.assetId}`}>
-                          {exactValue(token.balance.assetId, token.allowance)}
+                          {'allowance' in token
+                            ? exactValue(token.balance.assetId, token.allowance)
+                            : 'Not requested'}
                         </td>
                       </tr>
                     ))}
@@ -341,12 +344,16 @@ export function HoldingsDashboard({
           <h3 className="pw-subsection-title">Private availability</h3>
           {data.privateBalances ? (
             <>
+              <p className="pw-hint" data-testid="private-eligibility-status">
+                Eligibility status: <strong>{data.privateBalances.eligibilityStatus}</strong>
+              </p>
               <div className="pw-table-scroll" tabIndex={0} aria-label="Private asset balances">
                 <table className="pw-holdings-table">
                   <thead>
                     <tr>
                       <th scope="col">Asset</th><th scope="col">Tracked</th><th scope="col">Spendable</th>
                       <th scope="col">Incoming</th><th scope="col">Pending deposit</th><th scope="col">Reserved</th>
+                      <th scope="col">Ineligible</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -356,15 +363,31 @@ export function HoldingsDashboard({
                         row.incoming,
                         row.pendingDeposit,
                         row.reserved,
+                        row.ineligible,
                       ])
+                      const symbol = metadata(row.assetId)?.asset.symbol ?? row.assetId
                       return (
                         <tr key={row.assetId} data-testid={`private-asset-${row.assetId}`}>
-                          <th scope="row">{metadata(row.assetId)?.asset.symbol ?? row.assetId}</th>
+                          <th scope="row">
+                            {symbol}
+                            {row.eligibility.length > 0 ? (
+                              <ul className="pw-readiness-list" aria-label={`${symbol} eligibility reasons`}>
+                                {row.eligibility.map(entry => (
+                                  <li key={`${entry.reason}:${entry.bucket}`} data-testid={`eligibility-${entry.reason}`}>
+                                    <strong>{entry.reason}</strong>: {exactValue(row.assetId, entry.units)} in {entry.bucket}.
+                                    {entry.recoveryAction ? ` Recovery: ${entry.recoveryAction}.` : ''}
+                                    {entry.unavailableReason ? ` Reason: ${entry.unavailableReason}.` : ''}
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : null}
+                          </th>
                           <td data-testid="tracked-balance">{exactValue(row.assetId, tracked)}</td>
                           <td data-testid="spendable-balance">{exactValue(row.assetId, row.spendable)}</td>
                           <td data-testid="incoming-balance">{exactValue(row.assetId, row.incoming)}</td>
                           <td data-testid="pending-deposit-balance">{exactValue(row.assetId, row.pendingDeposit)}</td>
                           <td data-testid="reserved-balance">{exactValue(row.assetId, row.reserved)}</td>
+                          <td data-testid="ineligible-balance">{exactValue(row.assetId, row.ineligible)}</td>
                         </tr>
                       )
                     })}
@@ -402,7 +425,7 @@ export function HoldingsDashboard({
           gates={gates}
           pendingRecovery={pendingRecovery}
           recoveryError={recoveryError}
-          onStartSync={() => void startSync()}
+          onStartSync={action => void startSync(action)}
           onPrepareArtifact={resourceRef => void prepareArtifact(resourceRef)}
         />
         <ReadinessGate

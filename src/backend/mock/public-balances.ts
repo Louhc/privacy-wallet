@@ -133,8 +133,7 @@ export function handleGetPublicBalances(
   })
   if (isSafeError(wallet)) return wallet
 
-  // Validate spender address kind and chain before checking network configuration.
-  if (spender.kind !== 'public' || spender.chainId !== scope.chainId) {
+  if (spender !== undefined && (spender.kind !== 'public' || spender.chainId !== scope.chainId)) {
     return { code: 'invalid', message: 'checkInput', retry: 'never' }
   }
 
@@ -145,15 +144,17 @@ export function handleGetPublicBalances(
   if (!networkStatus.available) {
     return { code: 'unavailable', message: 'unavailable', retry: 'readAgain' }
   }
-  if (networkStatus.shieldSpender === undefined) {
-    return { code: 'unavailable', message: 'refresh', retry: 'readAgain' }
-  }
-  if (
-    networkStatus.shieldSpender.kind !== 'public' ||
-    networkStatus.shieldSpender.chainId !== scope.chainId ||
-    networkStatus.shieldSpender.value !== spender.value
-  ) {
-    return { code: 'changed', message: 'refresh', retry: 'readAgain' }
+  if (spender !== undefined) {
+    if (networkStatus.shieldSpender === undefined) {
+      return { code: 'unavailable', message: 'refresh', retry: 'readAgain' }
+    }
+    if (
+      networkStatus.shieldSpender.kind !== 'public' ||
+      networkStatus.shieldSpender.chainId !== scope.chainId ||
+      networkStatus.shieldSpender.value !== spender.value
+    ) {
+      return { code: 'changed', message: 'refresh', retry: 'readAgain' }
+    }
   }
 
   const linked = assertLinkedPublicAccount(store, callerId, scope, accountId, {
@@ -168,19 +169,26 @@ export function handleGetPublicBalances(
     return { code: 'unavailable', message: 'unavailable', retry: 'readAgain' }
   }
 
-  const tokens = record.tokens
-    .filter(entry => entry.balance.chainId === scope.chainId)
-    .map(entry => ({
-      balance: structuredClone(entry.balance),
-      allowance: currentAllowance(entry, spender),
-    }))
+  const balances = record.tokens.filter(entry => entry.balance.chainId === scope.chainId)
+  if (spender === undefined) {
+    return {
+      scope: structuredClone(scope),
+      accountId: linked.accountId,
+      gas: structuredClone(record.gas),
+      tokens: balances.map(entry => ({ balance: structuredClone(entry.balance) })),
+      revision: record.revision.toString(),
+    }
+  }
 
   return {
     scope: structuredClone(scope),
     accountId: linked.accountId,
     spender: structuredClone(spender),
     gas: structuredClone(record.gas),
-    tokens,
+    tokens: balances.map(entry => ({
+      balance: structuredClone(entry.balance),
+      allowance: currentAllowance(entry, spender),
+    })),
     revision: record.revision.toString(),
   }
 }

@@ -72,15 +72,7 @@ export function handleGetNetworkStatus(
       available: false,
     }
   }
-  return {
-    chainId: entry.status.chainId,
-    available: true,
-    ...(entry.status.height !== undefined ? { height: entry.status.height } : {}),
-    ...(entry.status.shieldSpender !== undefined
-      ? { shieldSpender: structuredClone(entry.status.shieldSpender) }
-      : {}),
-    proofResources: structuredClone(entry.status.proofResources),
-  }
+  return structuredClone(entry.status)
 }
 
 export function handleListAssets(

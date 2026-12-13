@@ -101,6 +101,18 @@ export function deriveWriteReceiptScope<C extends WriteCommand>(
       }
     }
 
+    case 'select_public_account':
+    case 'prepare_shield': {
+      const { scope } = args as CommandArgs<'select_public_account' | 'prepare_shield'>
+      return {
+        callerId,
+        scopeKey: `scope:${callerId}:${scope.walletId}:${scope.chainId}`,
+        walletId: scope.walletId,
+        chainId: scope.chainId,
+        conflictKeys: [`${command}:${callerId}:${scope.walletId}:${scope.chainId}`],
+      }
+    }
+
     case 'start_sync': {
       const { scope } = args as CommandArgs<'start_sync'>
       return {

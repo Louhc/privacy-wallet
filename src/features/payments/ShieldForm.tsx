@@ -4,6 +4,7 @@ import type {
   Account,
   Action,
   Asset,
+  GasAsset,
   Network,
   Private,
   Public,
@@ -12,7 +13,7 @@ import type {
 } from '../../backend/client'
 import type { DiscoveredAsset } from '../../session/discovery'
 import { compareExactUnits, parseExactPaymentAmount } from '../holdings/amounts'
-import { formatPaymentValue } from './payment-values'
+import { combineDisplayAssets, formatPaymentValue } from './payment-values'
 
 export interface ShieldDraft {
   readonly assetId: string
@@ -24,6 +25,7 @@ export interface ShieldDraft {
 
 export interface ShieldFormProps {
   readonly assets: readonly DiscoveredAsset[]
+  readonly gasAsset?: GasAsset | null
   readonly network: Network
   readonly account: Account | null
   readonly publicBalances: PublicBalances | null
@@ -73,6 +75,7 @@ function defaultAssetId(assets: readonly DiscoveredAsset[]): string {
  */
 export function ShieldForm({
   assets,
+  gasAsset = null,
   network,
   account,
   publicBalances,
@@ -96,6 +99,10 @@ export function ShieldForm({
     () => assets.filter(item => item.asset.chainId === network.chainId).map(item => item.asset),
     [assets, network.chainId],
   )
+  const displayAssets = useMemo(
+    () => combineDisplayAssets(assetList, gasAsset),
+    [assetList, gasAsset],
+  )
   const selected = assets.find(
     item => item.asset.assetId === selectedAssetId && item.asset.chainId === network.chainId,
   ) ?? null
@@ -108,7 +115,9 @@ export function ShieldForm({
 
   // Only private destinations for the selected chain may be offered.
   const compatibleAddresses = useMemo(
-    () => walletAddresses.filter(address => address.kind === 'private' && address.chainId === network.chainId),
+    () => walletAddresses.filter(address =>
+      address.applicability === 'universal' || address.chainId === network.chainId,
+    ),
     [network.chainId, walletAddresses],
   )
   // An explicit choice is honoured whenever it is still offered. Only an unset or no
@@ -136,7 +145,7 @@ export function ShieldForm({
     reasons.push('Current service capabilities do not support this network.')
   }
   if (!gates.canSign()) {
-    reasons.push('Explicit sample authorization is unavailable for this build.')
+    reasons.push('Public signing authority is unavailable for this build.')
   }
   if (!spender || spender.kind !== 'public' || spender.chainId !== network.chainId) {
     reasons.push('No current service-provided Shield spender is available for this network.')
@@ -145,12 +154,16 @@ export function ShieldForm({
     reasons.push('A linked public account is required before shielding.')
   } else if (!account.signerAvailable) {
     reasons.push('The linked public account has no available signer.')
+  } else if (account.shieldPreparation === 'required') {
+    reasons.push('Shield account preparation is required before requesting a Shield estimate.')
   }
   const linkedAccountId = account?.kind === 'linked' ? account.accountId : null
   if (publicBalancesError) {
     reasons.push('Public balances are unavailable; unavailable values are not treated as zero.')
   } else if (!publicBalances) {
     reasons.push('Public balances are unavailable; unavailable values are not treated as zero.')
+  } else if (!('spender' in publicBalances)) {
+    reasons.push('Public allowances require an explicit current Shield spender.')
   } else {
     if (publicBalances.scope.chainId !== network.chainId ||
         publicBalances.accountId !== linkedAccountId) {
@@ -184,12 +197,23 @@ export function ShieldForm({
 
   function submit(): void {
     if (blocked || !parsed.ok || !selected || !spender || account?.kind !== 'linked') return
+    const matchedWalletAddress = !manual
+      ? compatibleAddresses.find(address => address.value === destinationValue)
+      : undefined
+    const destination: Private = matchedWalletAddress
+      ? structuredClone(matchedWalletAddress)
+      : {
+          kind: 'private',
+          applicability: 'restricted',
+          chainId: network.chainId,
+          value: destinationValue,
+        }
     onSubmit({
       assetId: selected.asset.assetId,
       units: parsed.units,
       accountId: account.accountId,
       spender: structuredClone(spender),
-      destination: { kind: 'private', chainId: network.chainId, value: destinationValue },
+      destination,
     })
   }
 
@@ -277,7 +301,7 @@ export function ShieldForm({
         <div className="pw-meta-item">
           <dt>Current spender allowance</dt>
           <dd data-testid="shield-current-allowance">
-            {token
+            {token && 'allowance' in token && typeof token.allowance === 'string'
               ? formatPaymentValue(
                   { chainId: network.chainId, assetId: selectedAssetId, units: token.allowance },
                   assetList,
@@ -288,7 +312,7 @@ export function ShieldForm({
         <div className="pw-meta-item">
           <dt>Network gas</dt>
           <dd data-testid="shield-gas">
-            {publicBalances ? formatPaymentValue(publicBalances.gas, assetList) : 'Unavailable'}
+            {publicBalances ? formatPaymentValue(publicBalances.gas, displayAssets) : 'Unavailable'}
           </dd>
         </div>
         <div className="pw-meta-item">

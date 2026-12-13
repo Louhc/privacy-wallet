@@ -1,20 +1,47 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "WalletMessage",
-  "description": "Privacy Wallet IPC 0.2.0. One application message. Transport handles are separate.",
+  "description": "Privacy Wallet IPC 0.3.0. One application message. Transport handles are separate.",
   "oneOf": [
-    {"$ref":"#/definitions/Request"},
-    {"$ref":"#/definitions/Success"},
-    {"$ref":"#/definitions/Failure"},
-    {"$ref":"#/definitions/Channel"},
-    {"$ref":"#/definitions/Refresh"}
+    {
+      "$ref": "#/definitions/Request"
+    },
+    {
+      "$ref": "#/definitions/Success"
+    },
+    {
+      "$ref": "#/definitions/Failure"
+    },
+    {
+      "$ref": "#/definitions/Channel"
+    },
+    {
+      "$ref": "#/definitions/Refresh"
+    }
   ],
   "definitions": {
-    "Version": {"type":"string","const":"0.2.0"},
-    "Id": {"type":"string","minLength":1,"pattern":"^\\S+$"},
-    "Label": {"type":"string","minLength":1,"pattern":"\\S"},
-    "UInt": {"type":"string","pattern":"^(0|[1-9][0-9]*)$"},
-    "Positive": {"type":"string","pattern":"^[1-9][0-9]*$"},
+    "Version": {
+      "type": "string",
+      "const": "0.3.0"
+    },
+    "Id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^\\S+$"
+    },
+    "Label": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "UInt": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)$"
+    },
+    "Positive": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$"
+    },
     "Utc": {
       "type": "string",
       "format": "date-time",
@@ -22,49 +49,206 @@
     },
     "Scope": {
       "type": "object",
-      "properties": {"walletId":{"$ref":"#/definitions/Id"},"chainId":{"$ref":"#/definitions/UInt"}},
-      "required": ["walletId","chainId"],
+      "properties": {
+        "walletId": {
+          "$ref": "#/definitions/Id"
+        },
+        "chainId": {
+          "$ref": "#/definitions/UInt"
+        }
+      },
+      "required": [
+        "walletId",
+        "chainId"
+      ],
       "additionalProperties": false
     },
     "Page": {
       "type": "object",
-      "properties": {"cursor":{"$ref":"#/definitions/Id"},"limit":{"type":"integer","minimum":1,"maximum":50}},
-      "required": ["limit"],
+      "properties": {
+        "cursor": {
+          "$ref": "#/definitions/Id"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+        }
+      },
+      "required": [
+        "limit"
+      ],
       "additionalProperties": false
     },
     "Network": {
       "type": "object",
-      "properties": {"chainId":{"$ref":"#/definitions/UInt"},"label":{"$ref":"#/definitions/Label"}},
-      "required": ["chainId","label"],
+      "properties": {
+        "chainId": {
+          "$ref": "#/definitions/UInt"
+        },
+        "label": {
+          "$ref": "#/definitions/Label"
+        }
+      },
+      "required": [
+        "chainId",
+        "label"
+      ],
       "additionalProperties": false
     },
     "ProofRequirement": {
       "type": "object",
-      "properties": {"resourceId":{"$ref":"#/definitions/Id"},"version":{"$ref":"#/definitions/Id"}},
-      "required": ["resourceId","version"],
+      "properties": {
+        "resourceId": {
+          "$ref": "#/definitions/Id"
+        },
+        "version": {
+          "$ref": "#/definitions/Id"
+        }
+      },
+      "required": [
+        "resourceId",
+        "version"
+      ],
       "additionalProperties": false
+    },
+    "GasAsset": {
+      "type": "object",
+      "properties": {
+        "chainId": {
+          "$ref": "#/definitions/UInt"
+        },
+        "assetId": {
+          "$ref": "#/definitions/Id"
+        },
+        "symbol": {
+          "$ref": "#/definitions/Label"
+        },
+        "decimals": {
+          "$ref": "#/definitions/UInt"
+        }
+      },
+      "required": [
+        "chainId",
+        "assetId",
+        "symbol",
+        "decimals"
+      ],
+      "additionalProperties": false
+    },
+    "NetworkLimits": {
+      "type": "object",
+      "properties": {
+        "maxInputs": {
+          "$ref": "#/definitions/Positive"
+        },
+        "minShieldUnits": {
+          "$ref": "#/definitions/Positive"
+        },
+        "maxShieldUnits": {
+          "$ref": "#/definitions/Positive"
+        },
+        "maxPaymentUnits": {
+          "$ref": "#/definitions/Positive"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "SenderVisibility": {
+      "type": "string",
+      "enum": [
+        "hidden",
+        "disclosed"
+      ]
     },
     "NetworkStatus": {
       "oneOf": [
         {
           "type": "object",
           "properties": {
-            "chainId": {"$ref":"#/definitions/UInt"},
-            "available": {"type":"boolean","const":false}
+            "chainId": {
+              "$ref": "#/definitions/UInt"
+            },
+            "available": {
+              "type": "boolean",
+              "const": false
+            }
           },
-          "required": ["chainId","available"],
+          "required": [
+            "chainId",
+            "available"
+          ],
           "additionalProperties": false
         },
         {
           "type": "object",
           "properties": {
-            "chainId": {"$ref":"#/definitions/UInt"},
-            "available": {"type":"boolean","const":true},
-            "height": {"$ref":"#/definitions/UInt"},
-            "shieldSpender": {"$ref":"#/definitions/Public"},
-            "proofResources": {"type":"array","items":{"$ref":"#/definitions/ProofRequirement"},"uniqueItems":true}
+            "chainId": {
+              "$ref": "#/definitions/UInt"
+            },
+            "available": {
+              "type": "boolean",
+              "const": true
+            },
+            "deploymentId": {
+              "$ref": "#/definitions/Id"
+            },
+            "protocolVersion": {
+              "$ref": "#/definitions/Id"
+            },
+            "gasAsset": {
+              "$ref": "#/definitions/GasAsset"
+            },
+            "height": {
+              "$ref": "#/definitions/UInt"
+            },
+            "shieldSpender": {
+              "$ref": "#/definitions/Public"
+            },
+            "proofResources": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/ProofRequirement"
+              },
+              "uniqueItems": true
+            },
+            "methods": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Method"
+              },
+              "uniqueItems": true
+            },
+            "feeAssets": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Id"
+              },
+              "uniqueItems": true
+            },
+            "senderVisibility": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/SenderVisibility"
+              },
+              "minItems": 1,
+              "uniqueItems": true
+            },
+            "limits": {
+              "$ref": "#/definitions/NetworkLimits"
+            }
           },
-          "required": ["chainId","available","proofResources"],
+          "required": [
+            "chainId",
+            "available",
+            "deploymentId",
+            "protocolVersion",
+            "gasAsset",
+            "proofResources",
+            "methods",
+            "feeAssets"
+          ],
           "additionalProperties": false
         }
       ]
@@ -72,51 +256,153 @@
     "Asset": {
       "type": "object",
       "properties": {
-        "chainId": {"$ref":"#/definitions/UInt"},
-        "assetId": {"$ref":"#/definitions/Id"},
-        "symbol": {"$ref":"#/definitions/Label"},
-        "decimals": {"$ref":"#/definitions/UInt"}
+        "chainId": {
+          "$ref": "#/definitions/UInt"
+        },
+        "assetId": {
+          "$ref": "#/definitions/Id"
+        },
+        "contract": {
+          "$ref": "#/definitions/Public"
+        },
+        "symbol": {
+          "$ref": "#/definitions/Label"
+        },
+        "decimals": {
+          "$ref": "#/definitions/UInt"
+        }
       },
-      "required": ["chainId","assetId","symbol","decimals"],
+      "required": [
+        "chainId",
+        "assetId",
+        "contract",
+        "symbol",
+        "decimals"
+      ],
       "additionalProperties": false
     },
     "Value": {
       "type": "object",
       "properties": {
-        "chainId": {"$ref":"#/definitions/UInt"},
-        "assetId": {"$ref":"#/definitions/Id"},
-        "units": {"$ref":"#/definitions/UInt"}
+        "chainId": {
+          "$ref": "#/definitions/UInt"
+        },
+        "assetId": {
+          "$ref": "#/definitions/Id"
+        },
+        "units": {
+          "$ref": "#/definitions/UInt"
+        }
       },
-      "required": ["chainId","assetId","units"],
+      "required": [
+        "chainId",
+        "assetId",
+        "units"
+      ],
       "additionalProperties": false
     },
     "Public": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"public"},
-        "chainId": {"$ref":"#/definitions/UInt"},
-        "value": {"$ref":"#/definitions/Id"}
+        "kind": {
+          "type": "string",
+          "const": "public"
+        },
+        "chainId": {
+          "$ref": "#/definitions/UInt"
+        },
+        "value": {
+          "$ref": "#/definitions/Id"
+        }
       },
-      "required": ["kind","chainId","value"],
+      "required": [
+        "kind",
+        "chainId",
+        "value"
+      ],
       "additionalProperties": false
     },
     "Private": {
-      "type": "object",
-      "properties": {
-        "kind": {"type":"string","const":"private"},
-        "chainId": {"$ref":"#/definitions/UInt"},
-        "value": {"$ref":"#/definitions/Id"}
-      },
-      "required": ["kind","chainId","value"],
-      "additionalProperties": false
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "private"
+            },
+            "applicability": {
+              "type": "string",
+              "const": "universal"
+            },
+            "value": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "kind",
+            "applicability",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "private"
+            },
+            "applicability": {
+              "type": "string",
+              "const": "restricted"
+            },
+            "chainId": {
+              "$ref": "#/definitions/UInt"
+            },
+            "value": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "kind",
+            "applicability",
+            "chainId",
+            "value"
+          ],
+          "additionalProperties": false
+        }
+      ]
     },
-    "Destination": {"oneOf":[{"$ref":"#/definitions/Public"},{"$ref":"#/definitions/Private"}]},
-    "WalletType": {"type":"string","enum":["full","viewOnly"]},
-    "Method": {"type":"string","enum":["broadcaster","selfRelay"]},
+    "Destination": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/Public"
+        },
+        {
+          "$ref": "#/definitions/Private"
+        }
+      ]
+    },
+    "WalletType": {
+      "type": "string",
+      "enum": [
+        "full",
+        "viewOnly"
+      ]
+    },
+    "Method": {
+      "type": "string",
+      "enum": [
+        "broadcaster",
+        "selfRelay"
+      ]
+    },
     "Action": {
       "type": "string",
       "enum": [
         "view",
+        "receive",
         "shield",
         "transfer",
         "unshield",
@@ -127,51 +413,416 @@
         "cancel",
         "sync",
         "prepare",
+        "selectAccount",
+        "prepareShield",
         "contacts",
         "settings"
+      ]
+    },
+    "ServiceProfile": {
+      "type": "string",
+      "enum": [
+        "railgun",
+        "sample"
+      ]
+    },
+    "AuthorityMode": {
+      "type": "string",
+      "enum": [
+        "simulated",
+        "protected",
+        "unavailable"
       ]
     },
     "Capabilities": {
       "type": "object",
       "properties": {
-        "contractVersion": {"$ref":"#/definitions/Version"},
-        "networks": {"type":"array","items":{"$ref":"#/definitions/UInt"}},
-        "actions": {"type":"array","items":{"$ref":"#/definitions/Action"}},
-        "methods": {"type":"array","items":{"$ref":"#/definitions/Method"}},
-        "signing": {"type":"string","enum":["simulated","unavailable"]},
-        "userPreparation": {"type":"boolean"},
-        "createSample": {"type":"boolean"},
-        "importSample": {"type":"boolean"}
+        "contractVersion": {
+          "$ref": "#/definitions/Version"
+        },
+        "profile": {
+          "$ref": "#/definitions/ServiceProfile"
+        },
+        "networks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/UInt"
+          }
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Action"
+          }
+        },
+        "methods": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Method"
+          }
+        },
+        "interactions": {
+          "$ref": "#/definitions/AuthorityMode"
+        },
+        "publicSigning": {
+          "$ref": "#/definitions/AuthorityMode"
+        },
+        "privateSpending": {
+          "$ref": "#/definitions/AuthorityMode"
+        },
+        "userPreparation": {
+          "type": "boolean"
+        },
+        "shieldPreparation": {
+          "type": "boolean"
+        },
+        "createSample": {
+          "type": "boolean"
+        },
+        "importSample": {
+          "type": "boolean"
+        },
+        "createProtected": {
+          "type": "boolean"
+        },
+        "restoreProtected": {
+          "type": "boolean"
+        }
       },
       "required": [
         "contractVersion",
+        "profile",
         "networks",
         "actions",
         "methods",
-        "signing",
+        "interactions",
+        "publicSigning",
+        "privateSpending",
         "userPreparation",
+        "shieldPreparation",
         "createSample",
-        "importSample"
+        "importSample",
+        "createProtected",
+        "restoreProtected"
       ],
       "additionalProperties": false
+    },
+    "SampleId": {
+      "type": "string",
+      "enum": [
+        "sampleA",
+        "sampleB"
+      ]
     },
     "Sample": {
       "type": "object",
       "properties": {
-        "sampleId": {"type":"string","enum":["sampleA","sampleB"]},
-        "walletType": {"$ref":"#/definitions/WalletType"}
+        "kind": {
+          "type": "string",
+          "const": "sample"
+        },
+        "sampleId": {
+          "$ref": "#/definitions/SampleId"
+        },
+        "walletType": {
+          "$ref": "#/definitions/WalletType"
+        }
       },
-      "required": ["sampleId","walletType"],
+      "required": [
+        "kind",
+        "sampleId",
+        "walletType"
+      ],
       "additionalProperties": false
+    },
+    "InteractionPurpose": {
+      "type": "string",
+      "enum": [
+        "createWallet",
+        "restoreWallet",
+        "unlockWallet",
+        "selectAccount",
+        "shieldPreparation",
+        "privateSpend",
+        "publicSign"
+      ]
+    },
+    "InteractionStatus": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "declined",
+        "completed",
+        "interrupted"
+      ]
+    },
+    "WalletSetup": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/Sample"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "protected"
+            },
+            "purpose": {
+              "type": "string",
+              "const": "createWallet"
+            },
+            "walletType": {
+              "type": "string",
+              "const": "full"
+            },
+            "interactionRef": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "kind",
+            "purpose",
+            "walletType"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ImportChoice": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/Sample"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "protected"
+            },
+            "purpose": {
+              "type": "string",
+              "const": "restoreWallet"
+            },
+            "walletType": {
+              "$ref": "#/definitions/WalletType"
+            },
+            "interactionRef": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "kind",
+            "purpose",
+            "walletType"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "UnlockInteraction": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "sample"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "protected"
+            },
+            "purpose": {
+              "type": "string",
+              "const": "unlockWallet"
+            },
+            "interactionRef": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "kind",
+            "purpose"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "AccountSelectionInteraction": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "sample"
+            },
+            "accountId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "kind",
+            "accountId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "protected"
+            },
+            "purpose": {
+              "type": "string",
+              "const": "selectAccount"
+            },
+            "interactionRef": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "kind",
+            "purpose"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "disconnect"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ShieldPrepInteraction": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "sample"
+            },
+            "purpose": {
+              "type": "string",
+              "const": "shieldPreparation"
+            }
+          },
+          "required": [
+            "kind",
+            "purpose"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "protected"
+            },
+            "purpose": {
+              "type": "string",
+              "const": "shieldPreparation"
+            },
+            "interactionRef": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "kind",
+            "purpose"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "OperationAuthPurpose": {
+      "type": "string",
+      "enum": [
+        "privateSpend",
+        "publicSign"
+      ]
+    },
+    "AuthorizationInteraction": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "sample"
+            },
+            "purpose": {
+              "$ref": "#/definitions/OperationAuthPurpose"
+            }
+          },
+          "required": [
+            "kind",
+            "purpose"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "protected"
+            },
+            "purpose": {
+              "$ref": "#/definitions/OperationAuthPurpose"
+            },
+            "interactionRef": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "kind",
+            "purpose"
+          ],
+          "additionalProperties": false
+        }
+      ]
     },
     "WalletSummary": {
       "type": "object",
       "properties": {
-        "walletId": {"$ref":"#/definitions/Id"},
-        "locked": {"type":"boolean"},
-        "revision": {"$ref":"#/definitions/UInt"}
+        "walletId": {
+          "$ref": "#/definitions/Id"
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "revision": {
+          "$ref": "#/definitions/UInt"
+        }
       },
-      "required": ["walletId","locked","revision"],
+      "required": [
+        "walletId",
+        "locked",
+        "revision"
+      ],
       "additionalProperties": false
     },
     "Wallet": {
@@ -179,234 +830,1056 @@
         {
           "type": "object",
           "properties": {
-            "kind": {"type":"string","const":"locked"},
-            "walletId": {"$ref":"#/definitions/Id"},
-            "revision": {"$ref":"#/definitions/UInt"}
+            "kind": {
+              "type": "string",
+              "const": "locked"
+            },
+            "walletId": {
+              "$ref": "#/definitions/Id"
+            },
+            "revision": {
+              "$ref": "#/definitions/UInt"
+            }
           },
-          "required": ["kind","walletId","revision"],
+          "required": [
+            "kind",
+            "walletId",
+            "revision"
+          ],
           "additionalProperties": false
         },
         {
           "type": "object",
           "properties": {
-            "kind": {"type":"string","const":"unlocked"},
-            "walletId": {"$ref":"#/definitions/Id"},
-            "walletType": {"$ref":"#/definitions/WalletType"},
-            "allowed": {"type":"array","items":{"$ref":"#/definitions/Action"}},
-            "addresses": {"type":"array","items":{"$ref":"#/definitions/Private"}},
-            "accountId": {"$ref":"#/definitions/Id"},
-            "revision": {"$ref":"#/definitions/UInt"}
+            "kind": {
+              "type": "string",
+              "const": "unlocked"
+            },
+            "walletId": {
+              "$ref": "#/definitions/Id"
+            },
+            "walletType": {
+              "$ref": "#/definitions/WalletType"
+            },
+            "allowed": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Action"
+              }
+            },
+            "addresses": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Private"
+              }
+            },
+            "accountId": {
+              "$ref": "#/definitions/Id"
+            },
+            "revision": {
+              "$ref": "#/definitions/UInt"
+            }
           },
-          "required": ["kind","walletId","walletType","allowed","addresses","revision"],
+          "required": [
+            "kind",
+            "walletId",
+            "walletType",
+            "allowed",
+            "addresses",
+            "revision"
+          ],
           "additionalProperties": false
         }
       ]
     },
     "Onboarded": {
-      "type": "object",
-      "properties": {"walletId":{"$ref":"#/definitions/Id"},"next":{"type":"string","enum":["unlock","refresh","sync"]}},
-      "required": ["walletId","next"],
-      "additionalProperties": false
-    },
-    "Account": {
       "oneOf": [
         {
           "type": "object",
-          "properties": {"kind":{"type":"string","const":"absent"}},
-          "required": ["kind"],
+          "properties": {
+            "status": {
+              "type": "string",
+              "const": "completed"
+            },
+            "walletId": {
+              "$ref": "#/definitions/Id"
+            },
+            "next": {
+              "type": "string",
+              "enum": [
+                "unlock",
+                "refresh",
+                "sync"
+              ]
+            },
+            "interactionRef": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "status",
+            "walletId",
+            "next"
+          ],
           "additionalProperties": false
         },
         {
           "type": "object",
           "properties": {
-            "kind": {"type":"string","const":"linked"},
-            "accountId": {"$ref":"#/definitions/Id"},
-            "address": {"$ref":"#/definitions/Public"},
-            "signerAvailable": {"type":"boolean"}
+            "status": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "interrupted"
+              ]
+            },
+            "purpose": {
+              "type": "string",
+              "enum": [
+                "createWallet",
+                "restoreWallet"
+              ]
+            },
+            "interactionRef": {
+              "$ref": "#/definitions/Id"
+            }
           },
-          "required": ["kind","accountId","address","signerAvailable"],
+          "required": [
+            "status",
+            "purpose",
+            "interactionRef"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "const": "declined"
+            },
+            "purpose": {
+              "type": "string",
+              "enum": [
+                "createWallet",
+                "restoreWallet"
+              ]
+            },
+            "interactionRef": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "status",
+            "purpose"
+          ],
           "additionalProperties": false
         }
       ]
     },
-    "PublicBalances": {
+    "ShieldPreparationState": {
+      "type": "string",
+      "enum": [
+        "notRequired",
+        "required",
+        "ready"
+      ]
+    },
+    "Account": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "absent"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "linked"
+            },
+            "accountId": {
+              "$ref": "#/definitions/Id"
+            },
+            "address": {
+              "$ref": "#/definitions/Public"
+            },
+            "signerAvailable": {
+              "type": "boolean"
+            },
+            "shieldPreparation": {
+              "$ref": "#/definitions/ShieldPreparationState"
+            }
+          },
+          "required": [
+            "kind",
+            "accountId",
+            "address",
+            "signerAvailable",
+            "shieldPreparation"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ShieldPreparation": {
       "type": "object",
       "properties": {
-        "scope": {"$ref":"#/definitions/Scope"},
-        "accountId": {"$ref":"#/definitions/Id"},
-        "spender": {"$ref":"#/definitions/Public"},
-        "gas": {"$ref":"#/definitions/Value"},
-        "tokens": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {"balance":{"$ref":"#/definitions/Value"},"allowance":{"$ref":"#/definitions/UInt"}},
-            "required": ["balance","allowance"],
-            "additionalProperties": false
-          }
+        "scope": {
+          "$ref": "#/definitions/Scope"
         },
-        "revision": {"$ref":"#/definitions/UInt"}
+        "accountId": {
+          "$ref": "#/definitions/Id"
+        },
+        "purpose": {
+          "type": "string",
+          "const": "shieldPreparation"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "ready",
+            "pending",
+            "declined",
+            "interrupted"
+          ]
+        },
+        "interactionRef": {
+          "$ref": "#/definitions/Id"
+        },
+        "revision": {
+          "$ref": "#/definitions/UInt"
+        }
       },
-      "required": ["scope","accountId","spender","gas","tokens","revision"],
+      "required": [
+        "scope",
+        "accountId",
+        "purpose",
+        "status",
+        "revision"
+      ],
       "additionalProperties": false
+    },
+    "PublicBalances": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "scope": {
+              "$ref": "#/definitions/Scope"
+            },
+            "accountId": {
+              "$ref": "#/definitions/Id"
+            },
+            "gas": {
+              "$ref": "#/definitions/Value"
+            },
+            "tokens": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "balance": {
+                    "$ref": "#/definitions/Value"
+                  }
+                },
+                "required": [
+                  "balance"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "revision": {
+              "$ref": "#/definitions/UInt"
+            }
+          },
+          "required": [
+            "scope",
+            "accountId",
+            "gas",
+            "tokens",
+            "revision"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "scope": {
+              "$ref": "#/definitions/Scope"
+            },
+            "accountId": {
+              "$ref": "#/definitions/Id"
+            },
+            "spender": {
+              "$ref": "#/definitions/Public"
+            },
+            "gas": {
+              "$ref": "#/definitions/Value"
+            },
+            "tokens": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "balance": {
+                    "$ref": "#/definitions/Value"
+                  },
+                  "allowance": {
+                    "$ref": "#/definitions/UInt"
+                  }
+                },
+                "required": [
+                  "balance",
+                  "allowance"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "revision": {
+              "$ref": "#/definitions/UInt"
+            }
+          },
+          "required": [
+            "scope",
+            "accountId",
+            "spender",
+            "gas",
+            "tokens",
+            "revision"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "SyncAction": {
+      "type": "string",
+      "enum": [
+        "scan",
+        "refreshEligibility",
+        "retryProofs"
+      ]
+    },
+    "EligibilityReason": {
+      "type": "string",
+      "enum": [
+        "shieldPending",
+        "shieldBlocked",
+        "proofSubmitted",
+        "missingInternalProof",
+        "missingExternalProof",
+        "unknown"
+      ]
+    },
+    "UnavailableRetryReason": {
+      "type": "string",
+      "enum": [
+        "notNeeded",
+        "inProgress",
+        "networkUnavailable",
+        "permissionDenied",
+        "policyBlocked",
+        "awaitingExternal",
+        "serviceUnavailable"
+      ]
+    },
+    "EligibilityEntry": {
+      "type": "object",
+      "properties": {
+        "reason": {
+          "$ref": "#/definitions/EligibilityReason"
+        },
+        "units": {
+          "$ref": "#/definitions/Positive"
+        },
+        "bucket": {
+          "type": "string",
+          "enum": [
+            "incoming",
+            "pendingDeposit",
+            "ineligible"
+          ]
+        },
+        "recoveryAction": {
+          "$ref": "#/definitions/SyncAction"
+        },
+        "unavailableReason": {
+          "$ref": "#/definitions/UnavailableRetryReason"
+        }
+      },
+      "required": [
+        "reason",
+        "units",
+        "bucket"
+      ],
+      "additionalProperties": false
+    },
+    "EligibilityStatus": {
+      "type": "string",
+      "enum": [
+        "ready",
+        "checking",
+        "degraded",
+        "unavailable"
+      ]
     },
     "PrivateBalances": {
       "type": "object",
       "properties": {
-        "scope": {"$ref":"#/definitions/Scope"},
+        "scope": {
+          "$ref": "#/definitions/Scope"
+        },
+        "eligibilityStatus": {
+          "$ref": "#/definitions/EligibilityStatus"
+        },
         "assets": {
           "type": "array",
           "items": {
             "type": "object",
             "properties": {
-              "assetId": {"$ref":"#/definitions/Id"},
-              "spendable": {"$ref":"#/definitions/UInt"},
-              "incoming": {"$ref":"#/definitions/UInt"},
-              "pendingDeposit": {"$ref":"#/definitions/UInt"},
-              "reserved": {"$ref":"#/definitions/UInt"}
+              "assetId": {
+                "$ref": "#/definitions/Id"
+              },
+              "spendable": {
+                "$ref": "#/definitions/UInt"
+              },
+              "incoming": {
+                "$ref": "#/definitions/UInt"
+              },
+              "pendingDeposit": {
+                "$ref": "#/definitions/UInt"
+              },
+              "reserved": {
+                "$ref": "#/definitions/UInt"
+              },
+              "ineligible": {
+                "$ref": "#/definitions/UInt"
+              },
+              "eligibility": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/definitions/EligibilityEntry"
+                }
+              }
             },
-            "required": ["assetId","spendable","incoming","pendingDeposit","reserved"],
+            "required": [
+              "assetId",
+              "spendable",
+              "incoming",
+              "pendingDeposit",
+              "reserved",
+              "ineligible",
+              "eligibility"
+            ],
             "additionalProperties": false
           }
         },
-        "revision": {"$ref":"#/definitions/UInt"}
+        "revision": {
+          "$ref": "#/definitions/UInt"
+        }
       },
-      "required": ["scope","assets","revision"],
+      "required": [
+        "scope",
+        "eligibilityStatus",
+        "assets",
+        "revision"
+      ],
       "additionalProperties": false
     },
     "Sync": {
       "type": "object",
       "properties": {
-        "scope": {"$ref":"#/definitions/Scope"},
-        "origin": {"$ref":"#/definitions/UInt"},
-        "current": {"$ref":"#/definitions/UInt"},
-        "target": {"$ref":"#/definitions/UInt"},
-        "stage": {"type":"string","enum":["idle","syncing","ready","stale","failed"]},
-        "updatedAt": {"$ref":"#/definitions/Utc"},
-        "canRetry": {"type":"boolean"},
-        "revision": {"$ref":"#/definitions/UInt"}
+        "scope": {
+          "$ref": "#/definitions/Scope"
+        },
+        "origin": {
+          "$ref": "#/definitions/UInt"
+        },
+        "current": {
+          "$ref": "#/definitions/UInt"
+        },
+        "target": {
+          "$ref": "#/definitions/UInt"
+        },
+        "stage": {
+          "type": "string",
+          "enum": [
+            "idle",
+            "syncing",
+            "ready",
+            "stale",
+            "failed"
+          ]
+        },
+        "eligibilityStage": {
+          "$ref": "#/definitions/EligibilityStatus"
+        },
+        "supportedActions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SyncAction"
+          },
+          "uniqueItems": true
+        },
+        "updatedAt": {
+          "$ref": "#/definitions/Utc"
+        },
+        "canRetry": {
+          "type": "boolean"
+        },
+        "unavailableReason": {
+          "$ref": "#/definitions/UnavailableRetryReason"
+        },
+        "revision": {
+          "$ref": "#/definitions/UInt"
+        }
       },
-      "required": ["scope","origin","current","target","stage","updatedAt","canRetry","revision"],
+      "required": [
+        "scope",
+        "origin",
+        "current",
+        "target",
+        "stage",
+        "eligibilityStage",
+        "supportedActions",
+        "updatedAt",
+        "canRetry",
+        "revision"
+      ],
       "additionalProperties": false
     },
     "Resource": {
       "type": "object",
       "properties": {
-        "scope": {"$ref":"#/definitions/Scope"},
-        "resourceId": {"$ref":"#/definitions/Id"},
-        "version": {"$ref":"#/definitions/Id"}
+        "scope": {
+          "$ref": "#/definitions/Scope"
+        },
+        "resourceId": {
+          "$ref": "#/definitions/Id"
+        },
+        "version": {
+          "$ref": "#/definitions/Id"
+        }
       },
-      "required": ["scope","resourceId","version"],
+      "required": [
+        "scope",
+        "resourceId",
+        "version"
+      ],
       "additionalProperties": false
     },
     "Artifact": {
       "type": "object",
       "properties": {
-        "resourceRef": {"$ref":"#/definitions/Resource"},
-        "stage": {"type":"string","enum":["missing","fetching","verifying","verified","failed"]},
-        "canRetry": {"type":"boolean"},
-        "revision": {"$ref":"#/definitions/UInt"}
+        "resourceRef": {
+          "$ref": "#/definitions/Resource"
+        },
+        "stage": {
+          "type": "string",
+          "enum": [
+            "missing",
+            "fetching",
+            "verifying",
+            "verified",
+            "failed"
+          ]
+        },
+        "canRetry": {
+          "type": "boolean"
+        },
+        "unavailableReason": {
+          "$ref": "#/definitions/UnavailableRetryReason"
+        },
+        "revision": {
+          "$ref": "#/definitions/UInt"
+        }
       },
-      "required": ["resourceRef","stage","canRetry","revision"],
+      "required": [
+        "resourceRef",
+        "stage",
+        "canRetry",
+        "revision"
+      ],
       "additionalProperties": false
+    },
+    "AmountMode": {
+      "type": "string",
+      "enum": [
+        "fundingTotal",
+        "recipientNet"
+      ]
     },
     "Intent": {
       "oneOf": [
         {
           "type": "object",
           "properties": {
-            "kind": {"type":"string","const":"shield"},
-            "scope": {"$ref":"#/definitions/Scope"},
-            "assetId": {"$ref":"#/definitions/Id"},
-            "units": {"$ref":"#/definitions/Positive"},
-            "accountId": {"$ref":"#/definitions/Id"},
-            "destination": {"$ref":"#/definitions/Private"},
-            "spender": {"$ref":"#/definitions/Public"}
+            "kind": {
+              "type": "string",
+              "const": "shield"
+            },
+            "scope": {
+              "$ref": "#/definitions/Scope"
+            },
+            "assetId": {
+              "$ref": "#/definitions/Id"
+            },
+            "units": {
+              "$ref": "#/definitions/Positive"
+            },
+            "amountMode": {
+              "$ref": "#/definitions/AmountMode"
+            },
+            "accountId": {
+              "$ref": "#/definitions/Id"
+            },
+            "destination": {
+              "$ref": "#/definitions/Private"
+            },
+            "spender": {
+              "$ref": "#/definitions/Public"
+            }
           },
-          "required": ["kind","scope","assetId","units","accountId","destination","spender"],
+          "required": [
+            "kind",
+            "scope",
+            "assetId",
+            "units",
+            "accountId",
+            "destination",
+            "spender"
+          ],
           "additionalProperties": false
         },
         {
           "type": "object",
           "properties": {
-            "kind": {"type":"string","const":"transfer"},
-            "scope": {"$ref":"#/definitions/Scope"},
-            "assetId": {"$ref":"#/definitions/Id"},
-            "units": {"$ref":"#/definitions/Positive"},
-            "destination": {"$ref":"#/definitions/Private"},
-            "method": {"$ref":"#/definitions/Method"}
+            "kind": {
+              "type": "string",
+              "const": "transfer"
+            },
+            "scope": {
+              "$ref": "#/definitions/Scope"
+            },
+            "assetId": {
+              "$ref": "#/definitions/Id"
+            },
+            "units": {
+              "$ref": "#/definitions/Positive"
+            },
+            "amountMode": {
+              "$ref": "#/definitions/AmountMode"
+            },
+            "destination": {
+              "$ref": "#/definitions/Private"
+            },
+            "method": {
+              "$ref": "#/definitions/Method"
+            },
+            "feeAssetId": {
+              "$ref": "#/definitions/Id"
+            },
+            "accountId": {
+              "$ref": "#/definitions/Id"
+            },
+            "senderVisibility": {
+              "$ref": "#/definitions/SenderVisibility"
+            }
           },
-          "required": ["kind","scope","assetId","units","destination","method"],
+          "required": [
+            "kind",
+            "scope",
+            "assetId",
+            "units",
+            "destination",
+            "method"
+          ],
           "additionalProperties": false
         },
         {
           "type": "object",
           "properties": {
-            "kind": {"type":"string","const":"unshield"},
-            "scope": {"$ref":"#/definitions/Scope"},
-            "assetId": {"$ref":"#/definitions/Id"},
-            "units": {"$ref":"#/definitions/Positive"},
-            "destination": {"$ref":"#/definitions/Public"},
-            "method": {"$ref":"#/definitions/Method"}
+            "kind": {
+              "type": "string",
+              "const": "unshield"
+            },
+            "scope": {
+              "$ref": "#/definitions/Scope"
+            },
+            "assetId": {
+              "$ref": "#/definitions/Id"
+            },
+            "units": {
+              "$ref": "#/definitions/Positive"
+            },
+            "amountMode": {
+              "$ref": "#/definitions/AmountMode"
+            },
+            "destination": {
+              "$ref": "#/definitions/Public"
+            },
+            "method": {
+              "$ref": "#/definitions/Method"
+            },
+            "feeAssetId": {
+              "$ref": "#/definitions/Id"
+            },
+            "accountId": {
+              "$ref": "#/definitions/Id"
+            }
           },
-          "required": ["kind","scope","assetId","units","destination","method"],
+          "required": [
+            "kind",
+            "scope",
+            "assetId",
+            "units",
+            "destination",
+            "method"
+          ],
           "additionalProperties": false
         }
       ]
     },
+    "FundingSource": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "privateBalance"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "publicAccount"
+            },
+            "accountId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "kind",
+            "accountId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "FeeTreatment": {
+      "type": "string",
+      "enum": [
+        "included",
+        "additional"
+      ]
+    },
+    "QuoteFee": {
+      "type": "object",
+      "properties": {
+        "category": {
+          "type": "string",
+          "enum": [
+            "gas",
+            "submission",
+            "protocol",
+            "approval"
+          ]
+        },
+        "value": {
+          "$ref": "#/definitions/Value"
+        },
+        "maxValue": {
+          "$ref": "#/definitions/Value"
+        },
+        "payer": {
+          "$ref": "#/definitions/FundingSource"
+        },
+        "treatment": {
+          "$ref": "#/definitions/FeeTreatment"
+        },
+        "recipient": {
+          "$ref": "#/definitions/Destination"
+        }
+      },
+      "required": [
+        "category",
+        "value",
+        "payer",
+        "treatment"
+      ],
+      "additionalProperties": false
+    },
+    "SourceDebit": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "#/definitions/FundingSource"
+        },
+        "value": {
+          "$ref": "#/definitions/Value"
+        },
+        "maxValue": {
+          "$ref": "#/definitions/Value"
+        }
+      },
+      "required": [
+        "source",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "BroadcasterTerms": {
+      "type": "object",
+      "properties": {
+        "broadcasterId": {
+          "$ref": "#/definitions/Id"
+        },
+        "feeRecipient": {
+          "$ref": "#/definitions/Destination"
+        },
+        "feeAssetId": {
+          "$ref": "#/definitions/Id"
+        }
+      },
+      "required": [
+        "broadcasterId",
+        "feeRecipient",
+        "feeAssetId"
+      ],
+      "additionalProperties": false
+    },
+    "GasTerms": {
+      "type": "object",
+      "properties": {
+        "accountId": {
+          "$ref": "#/definitions/Id"
+        },
+        "estimatedGas": {
+          "$ref": "#/definitions/Value"
+        },
+        "maxGasCeiling": {
+          "$ref": "#/definitions/Value"
+        },
+        "approvalEstimatedGas": {
+          "$ref": "#/definitions/Value"
+        },
+        "approvalMaxGasCeiling": {
+          "$ref": "#/definitions/Value"
+        }
+      },
+      "required": [
+        "accountId",
+        "estimatedGas",
+        "maxGasCeiling"
+      ],
+      "additionalProperties": false
+    },
     "Approval": {
       "type": "object",
       "properties": {
-        "accountId": {"$ref":"#/definitions/Id"},
-        "spender": {"$ref":"#/definitions/Public"},
-        "assetId": {"$ref":"#/definitions/Id"},
-        "units": {"$ref":"#/definitions/Positive"}
+        "accountId": {
+          "$ref": "#/definitions/Id"
+        },
+        "spender": {
+          "$ref": "#/definitions/Public"
+        },
+        "assetId": {
+          "$ref": "#/definitions/Id"
+        },
+        "units": {
+          "$ref": "#/definitions/Positive"
+        }
       },
-      "required": ["accountId","spender","assetId","units"],
+      "required": [
+        "accountId",
+        "spender",
+        "assetId",
+        "units"
+      ],
       "additionalProperties": false
     },
     "Quote": {
       "type": "object",
       "properties": {
-        "quoteId": {"$ref":"#/definitions/Id"},
-        "intent": {"$ref":"#/definitions/Intent"},
-        "expiresAt": {"$ref":"#/definitions/Utc"},
+        "quoteId": {
+          "$ref": "#/definitions/Id"
+        },
+        "deploymentId": {
+          "$ref": "#/definitions/Id"
+        },
+        "intent": {
+          "$ref": "#/definitions/Intent"
+        },
+        "amountMode": {
+          "$ref": "#/definitions/AmountMode"
+        },
+        "beneficiary": {
+          "type": "string",
+          "enum": [
+            "self",
+            "external"
+          ]
+        },
+        "senderVisibility": {
+          "$ref": "#/definitions/SenderVisibility"
+        },
+        "broadcaster": {
+          "$ref": "#/definitions/BroadcasterTerms"
+        },
+        "gasTerms": {
+          "$ref": "#/definitions/GasTerms"
+        },
+        "expiresAt": {
+          "$ref": "#/definitions/Utc"
+        },
         "fees": {
           "type": "array",
           "items": {
-            "type": "object",
-            "properties": {
-              "category": {"type":"string","enum":["gas","submission","protocol","approval"]},
-              "value": {"$ref":"#/definitions/Value"}
-            },
-            "required": ["category","value"],
-            "additionalProperties": false
+            "$ref": "#/definitions/QuoteFee"
           }
         },
-        "net": {"$ref":"#/definitions/Value"},
-        "approval": {"$ref":"#/definitions/Approval"},
-        "resources": {"type":"array","items":{"$ref":"#/definitions/Resource"}}
+        "debits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SourceDebit"
+          },
+          "minItems": 1
+        },
+        "expectedChange": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Value"
+          }
+        },
+        "estimatedHolds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Value"
+          }
+        },
+        "net": {
+          "$ref": "#/definitions/Value"
+        },
+        "approval": {
+          "$ref": "#/definitions/Approval"
+        },
+        "resources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Resource"
+          }
+        }
       },
-      "required": ["quoteId","intent","expiresAt","fees","net","resources"],
+      "required": [
+        "quoteId",
+        "deploymentId",
+        "intent",
+        "amountMode",
+        "expiresAt",
+        "fees",
+        "debits",
+        "net",
+        "resources"
+      ],
       "additionalProperties": false
     },
     "Transaction": {
       "type": "object",
       "properties": {
-        "transactionId": {"$ref":"#/definitions/Id"},
-        "operationId": {"$ref":"#/definitions/Id"},
-        "scope": {"$ref":"#/definitions/Scope"},
-        "role": {"type":"string","enum":["approval","deposit","transfer","unshield"]},
+        "transactionId": {
+          "$ref": "#/definitions/Id"
+        },
+        "operationId": {
+          "$ref": "#/definitions/Id"
+        },
+        "attributionId": {
+          "$ref": "#/definitions/Id"
+        },
+        "scope": {
+          "$ref": "#/definitions/Scope"
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "approval",
+            "deposit",
+            "transfer",
+            "unshield",
+            "receive",
+            "change"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "local",
+            "scanned"
+          ]
+        },
+        "value": {
+          "$ref": "#/definitions/Value"
+        },
+        "fee": {
+          "$ref": "#/definitions/Value"
+        },
+        "change": {
+          "$ref": "#/definitions/Value"
+        },
         "state": {
           "type": "string",
-          "enum": ["pending","unknown","included","confirmed","failed","replaced","dropped","reversed"]
+          "enum": [
+            "pending",
+            "unknown",
+            "included",
+            "confirmed",
+            "failed",
+            "replaced",
+            "dropped",
+            "reversed"
+          ]
         },
-        "hash": {"$ref":"#/definitions/Id"},
-        "confirmations": {"$ref":"#/definitions/UInt"},
-        "replacementId": {"$ref":"#/definitions/Id"},
-        "revision": {"$ref":"#/definitions/UInt"}
+        "hash": {
+          "$ref": "#/definitions/Id"
+        },
+        "confirmations": {
+          "$ref": "#/definitions/UInt"
+        },
+        "replacementId": {
+          "$ref": "#/definitions/Id"
+        },
+        "updatedAt": {
+          "$ref": "#/definitions/Utc"
+        },
+        "revision": {
+          "$ref": "#/definitions/UInt"
+        }
       },
-      "required": ["transactionId","operationId","scope","role","state","revision"],
+      "required": [
+        "transactionId",
+        "scope",
+        "role",
+        "source",
+        "value",
+        "state",
+        "revision"
+      ],
       "additionalProperties": false
     },
     "OpState": {
@@ -432,29 +1905,127 @@
     "Progress": {
       "type": "object",
       "properties": {
-        "stage": {"type":"string","enum":["queued","syncing","fetching","verifying","proving","submitting","waiting"]},
-        "sequence": {"$ref":"#/definitions/UInt"},
-        "percent": {"type":"integer","minimum":0,"maximum":100}
+        "stage": {
+          "type": "string",
+          "enum": [
+            "queued",
+            "syncing",
+            "fetching",
+            "verifying",
+            "proving",
+            "submitting",
+            "waiting"
+          ]
+        },
+        "sequence": {
+          "$ref": "#/definitions/UInt"
+        },
+        "percent": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        }
       },
-      "required": ["stage","sequence"],
+      "required": [
+        "stage",
+        "sequence"
+      ],
+      "additionalProperties": false
+    },
+    "AuthorizationStatus": {
+      "type": "string",
+      "enum": [
+        "notRequired",
+        "none",
+        "pending",
+        "granted",
+        "declined",
+        "invalidated",
+        "interrupted"
+      ]
+    },
+    "OperationAuthorization": {
+      "type": "object",
+      "properties": {
+        "privateSpend": {
+          "$ref": "#/definitions/AuthorizationStatus"
+        },
+        "publicSign": {
+          "$ref": "#/definitions/AuthorizationStatus"
+        },
+        "nextPurpose": {
+          "$ref": "#/definitions/OperationAuthPurpose"
+        },
+        "interactionRef": {
+          "$ref": "#/definitions/Id"
+        }
+      },
+      "required": [
+        "privateSpend",
+        "publicSign"
+      ],
       "additionalProperties": false
     },
     "Operation": {
       "type": "object",
       "properties": {
-        "operationId": {"$ref":"#/definitions/Id"},
-        "quote": {"$ref":"#/definitions/Quote"},
-        "state": {"$ref":"#/definitions/OpState"},
+        "operationId": {
+          "$ref": "#/definitions/Id"
+        },
+        "quote": {
+          "$ref": "#/definitions/Quote"
+        },
+        "state": {
+          "$ref": "#/definitions/OpState"
+        },
         "allowedNext": {
           "type": "array",
-          "items": {"type":"string","enum":["approve","prove","authorize","submit","cancel","refresh","review"]}
+          "items": {
+            "type": "string",
+            "enum": [
+              "approve",
+              "prove",
+              "authorize",
+              "submit",
+              "cancel",
+              "refresh",
+              "review"
+            ]
+          }
         },
-        "authorization": {"type":"string","enum":["none","pending","granted","declined","invalidated"]},
-        "reserved": {"type":"array","items":{"$ref":"#/definitions/Value"}},
-        "transactionIds": {"type":"array","items":{"$ref":"#/definitions/Id"}},
-        "progress": {"$ref":"#/definitions/Progress"},
-        "updatedAt": {"$ref":"#/definitions/Utc"},
-        "revision": {"$ref":"#/definitions/UInt"}
+        "authorization": {
+          "$ref": "#/definitions/OperationAuthorization"
+        },
+        "reserved": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Value"
+          }
+        },
+        "expectedChange": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Value"
+          }
+        },
+        "proofCount": {
+          "$ref": "#/definitions/UInt"
+        },
+        "transactionIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Id"
+          }
+        },
+        "progress": {
+          "$ref": "#/definitions/Progress"
+        },
+        "updatedAt": {
+          "$ref": "#/definitions/Utc"
+        },
+        "revision": {
+          "$ref": "#/definitions/UInt"
+        }
       },
       "required": [
         "operationId",
@@ -473,44 +2044,371 @@
       "oneOf": [
         {
           "type": "object",
-          "properties": {"kind":{"type":"string","const":"found"},"operation":{"$ref":"#/definitions/Operation"}},
-          "required": ["kind","operation"],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "found"
+            },
+            "operation": {
+              "$ref": "#/definitions/Operation"
+            }
+          },
+          "required": [
+            "kind",
+            "operation"
+          ],
           "additionalProperties": false
         },
         {
           "type": "object",
-          "properties": {"kind":{"type":"string","const":"unresolved"}},
-          "required": ["kind"],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "unresolved"
+            }
+          },
+          "required": [
+            "kind"
+          ],
           "additionalProperties": false
         },
         {
           "type": "object",
-          "properties": {"kind":{"type":"string","const":"notAccepted"}},
-          "required": ["kind"],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "notAccepted"
+            }
+          },
+          "required": [
+            "kind"
+          ],
           "additionalProperties": false
         }
       ]
     },
+    "PendingCommand": {
+      "type": "string",
+      "enum": [
+        "create_wallet",
+        "import_wallet",
+        "unlock_wallet",
+        "lock_wallet",
+        "select_public_account",
+        "start_sync",
+        "ensure_artifacts",
+        "prepare_shield",
+        "create_operation",
+        "approve_operation_token",
+        "start_proving",
+        "authorize_operation",
+        "submit_operation",
+        "cancel_operation",
+        "create_contact",
+        "update_contact",
+        "delete_contact",
+        "update_settings"
+      ]
+    },
+    "PendingRequestContext": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "onboarding"
+            },
+            "recoveryRef": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "wallet"
+            },
+            "walletId": {
+              "$ref": "#/definitions/Id"
+            },
+            "chainId": {
+              "$ref": "#/definitions/UInt"
+            },
+            "recoveryRef": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "kind",
+            "walletId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "BlockedScope": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "onboarding"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "wallet"
+            },
+            "walletId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "kind",
+            "walletId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "network"
+            },
+            "scope": {
+              "$ref": "#/definitions/Scope"
+            },
+            "reserved": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Value"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "scope"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ResultReference": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "wallet"
+            },
+            "walletId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "kind",
+            "walletId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "account"
+            },
+            "scope": {
+              "$ref": "#/definitions/Scope"
+            },
+            "accountId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "kind",
+            "scope",
+            "accountId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "operation"
+            },
+            "scope": {
+              "$ref": "#/definitions/Scope"
+            },
+            "operationId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "kind",
+            "scope",
+            "operationId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "transaction"
+            },
+            "scope": {
+              "$ref": "#/definitions/Scope"
+            },
+            "transactionId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "kind",
+            "scope",
+            "transactionId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "PendingRequest": {
+      "type": "object",
+      "properties": {
+        "recoveryRef": {
+          "$ref": "#/definitions/Id"
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "interaction",
+            "write"
+          ]
+        },
+        "command": {
+          "$ref": "#/definitions/PendingCommand"
+        },
+        "purpose": {
+          "$ref": "#/definitions/InteractionPurpose"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "unresolved",
+            "interrupted",
+            "resolved",
+            "notAccepted"
+          ]
+        },
+        "blockedScope": {
+          "$ref": "#/definitions/BlockedScope"
+        },
+        "nextAction": {
+          "type": "string",
+          "enum": [
+            "wait",
+            "reconcile",
+            "readOperation",
+            "readWallet",
+            "cancelOrRetry",
+            "newReview"
+          ]
+        },
+        "resultRef": {
+          "$ref": "#/definitions/ResultReference"
+        },
+        "updatedAt": {
+          "$ref": "#/definitions/Utc"
+        },
+        "revision": {
+          "$ref": "#/definitions/UInt"
+        }
+      },
+      "required": [
+        "recoveryRef",
+        "category",
+        "command",
+        "state",
+        "blockedScope",
+        "nextAction",
+        "updatedAt",
+        "revision"
+      ],
+      "additionalProperties": false
+    },
     "Contact": {
       "type": "object",
       "properties": {
-        "contactId": {"$ref":"#/definitions/Id"},
-        "label": {"$ref":"#/definitions/Label"},
-        "destinations": {"type":"array","items":{"$ref":"#/definitions/Destination"},"minItems":1},
-        "revision": {"$ref":"#/definitions/UInt"}
+        "contactId": {
+          "$ref": "#/definitions/Id"
+        },
+        "label": {
+          "$ref": "#/definitions/Label"
+        },
+        "destinations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Destination"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "revision": {
+          "$ref": "#/definitions/UInt"
+        }
       },
-      "required": ["contactId","label","destinations","revision"],
+      "required": [
+        "contactId",
+        "label",
+        "destinations",
+        "revision"
+      ],
       "additionalProperties": false
     },
     "Settings": {
       "type": "object",
       "properties": {
-        "network": {"$ref":"#/definitions/UInt"},
-        "autoLockSeconds": {"$ref":"#/definitions/Positive"},
-        "preferredMethod": {"$ref":"#/definitions/Method"},
-        "revision": {"$ref":"#/definitions/UInt"}
+        "network": {
+          "$ref": "#/definitions/UInt"
+        },
+        "autoLockSeconds": {
+          "$ref": "#/definitions/Positive"
+        },
+        "preferredMethod": {
+          "$ref": "#/definitions/Method"
+        },
+        "revision": {
+          "$ref": "#/definitions/UInt"
+        }
       },
-      "required": ["network","autoLockSeconds","revision"],
+      "required": [
+        "network",
+        "autoLockSeconds",
+        "revision"
+      ],
       "additionalProperties": false
     },
     "Error": {
@@ -533,39 +2431,93 @@
             "unsupported",
             "notFound",
             "declined",
-            "failed"
+            "failed",
+            "pending",
+            "stale",
+            "blocked",
+            "interrupted"
           ]
         },
         "message": {
           "type": "string",
-          "enum": ["refresh","unlock","checkInput","review","wait","contactSupport","unavailable"]
+          "enum": [
+            "refresh",
+            "unlock",
+            "checkInput",
+            "review",
+            "wait",
+            "contactSupport",
+            "unavailable"
+          ]
         },
-        "retry": {"type":"string","enum":["never","readAgain","reconcile","newReview"]}
+        "retry": {
+          "type": "string",
+          "enum": [
+            "never",
+            "readAgain",
+            "reconcile",
+            "newReview"
+          ]
+        }
       },
-      "required": ["code","message","retry"],
+      "required": [
+        "code",
+        "message",
+        "retry"
+      ],
       "additionalProperties": false
     },
     "Refresh": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"refresh"},
-        "version": {"$ref":"#/definitions/Version"},
+        "kind": {
+          "type": "string",
+          "const": "refresh"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
         "topic": {
           "type": "string",
-          "enum": ["wallet","balances","operations","network","sync","resources","contacts","settings","capabilities"]
+          "enum": [
+            "wallet",
+            "balances",
+            "operations",
+            "network",
+            "sync",
+            "resources",
+            "contacts",
+            "settings",
+            "capabilities"
+          ]
         }
       },
-      "required": ["kind","version","topic"],
+      "required": [
+        "kind",
+        "version",
+        "topic"
+      ],
       "additionalProperties": false
     },
     "Channel": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"progress"},
-        "version": {"$ref":"#/definitions/Version"},
-        "progress": {"$ref":"#/definitions/Progress"}
+        "kind": {
+          "type": "string",
+          "const": "progress"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "progress": {
+          "$ref": "#/definitions/Progress"
+        }
       },
-      "required": ["kind","version","progress"],
+      "required": [
+        "kind",
+        "version",
+        "progress"
+      ],
       "additionalProperties": false
     },
     "Command": {
@@ -583,12 +2535,14 @@
         "unlock_wallet",
         "lock_wallet",
         "get_public_account",
+        "select_public_account",
         "get_public_balances",
         "get_private_balances",
         "start_sync",
         "get_sync_status",
         "get_artifact_status",
         "ensure_artifacts",
+        "prepare_shield",
         "estimate_operation",
         "create_operation",
         "approve_operation_token",
@@ -600,6 +2554,7 @@
         "get_operation",
         "list_transactions",
         "get_transaction",
+        "list_pending_requests",
         "list_contacts",
         "create_contact",
         "update_contact",
@@ -611,1295 +2566,3376 @@
     "GetAppHealthRequest": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"request"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"get_app_health"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "args": {"type":"object","properties":{},"required":[],"additionalProperties":false}
+        "kind": {
+          "type": "string",
+          "const": "request"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "get_app_health"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "args": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
       },
-      "required": ["kind","version","command","requestId","args"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "args"
+      ],
       "additionalProperties": false
     },
     "GetAppHealthSuccess": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"success"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"get_app_health"},
-        "requestId": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "success"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "get_app_health"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
         "result": {
           "type": "object",
-          "properties": {"status":{"type":"string","enum":["ready","unavailable"]}},
-          "required": ["status"],
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "ready",
+                "unavailable"
+              ]
+            }
+          },
+          "required": [
+            "status"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","result"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "result"
+      ],
       "additionalProperties": false
     },
     "GetCapabilitiesRequest": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"request"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"get_capabilities"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "args": {"type":"object","properties":{},"required":[],"additionalProperties":false}
+        "kind": {
+          "type": "string",
+          "const": "request"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "get_capabilities"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "args": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
       },
-      "required": ["kind","version","command","requestId","args"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "args"
+      ],
       "additionalProperties": false
     },
     "GetCapabilitiesSuccess": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"success"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"get_capabilities"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "result": {"$ref":"#/definitions/Capabilities"}
+        "kind": {
+          "type": "string",
+          "const": "success"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "get_capabilities"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "result": {
+          "$ref": "#/definitions/Capabilities"
+        }
       },
-      "required": ["kind","version","command","requestId","result"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "result"
+      ],
       "additionalProperties": false
     },
     "ListNetworksRequest": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"request"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"list_networks"},
-        "requestId": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "request"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "list_networks"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
         "args": {
           "type": "object",
-          "properties": {"page":{"$ref":"#/definitions/Page"}},
-          "required": ["page"],
+          "properties": {
+            "page": {
+              "$ref": "#/definitions/Page"
+            }
+          },
+          "required": [
+            "page"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","args"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "args"
+      ],
       "additionalProperties": false
     },
     "ListNetworksSuccess": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"success"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"list_networks"},
-        "requestId": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "success"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "list_networks"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
         "result": {
           "type": "object",
           "properties": {
-            "items": {"type":"array","items":{"$ref":"#/definitions/Network"},"maxItems":50},
-            "nextCursor": {"$ref":"#/definitions/Id"}
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Network"
+              },
+              "maxItems": 50
+            },
+            "nextCursor": {
+              "$ref": "#/definitions/Id"
+            }
           },
-          "required": ["items"],
+          "required": [
+            "items"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","result"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "result"
+      ],
       "additionalProperties": false
     },
     "GetNetworkStatusRequest": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"request"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"get_network_status"},
-        "requestId": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "request"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "get_network_status"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
         "args": {
           "type": "object",
-          "properties": {"chainId":{"$ref":"#/definitions/UInt"}},
-          "required": ["chainId"],
+          "properties": {
+            "chainId": {
+              "$ref": "#/definitions/UInt"
+            }
+          },
+          "required": [
+            "chainId"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","args"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "args"
+      ],
       "additionalProperties": false
     },
     "GetNetworkStatusSuccess": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"success"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"get_network_status"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "result": {"$ref":"#/definitions/NetworkStatus"}
+        "kind": {
+          "type": "string",
+          "const": "success"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "get_network_status"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "result": {
+          "$ref": "#/definitions/NetworkStatus"
+        }
       },
-      "required": ["kind","version","command","requestId","result"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "result"
+      ],
       "additionalProperties": false
     },
     "ListAssetsRequest": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"request"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"list_assets"},
-        "requestId": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "request"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "list_assets"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
         "args": {
           "type": "object",
-          "properties": {"chainId":{"$ref":"#/definitions/UInt"},"page":{"$ref":"#/definitions/Page"}},
-          "required": ["chainId","page"],
+          "properties": {
+            "chainId": {
+              "$ref": "#/definitions/UInt"
+            },
+            "page": {
+              "$ref": "#/definitions/Page"
+            }
+          },
+          "required": [
+            "chainId",
+            "page"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","args"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "args"
+      ],
       "additionalProperties": false
     },
     "ListAssetsSuccess": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"success"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"list_assets"},
-        "requestId": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "success"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "list_assets"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
         "result": {
           "type": "object",
           "properties": {
-            "items": {"type":"array","items":{"$ref":"#/definitions/Asset"},"maxItems":50},
-            "nextCursor": {"$ref":"#/definitions/Id"}
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Asset"
+              },
+              "maxItems": 50
+            },
+            "nextCursor": {
+              "$ref": "#/definitions/Id"
+            }
           },
-          "required": ["items"],
+          "required": [
+            "items"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","result"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "result"
+      ],
       "additionalProperties": false
     },
     "ListWalletsRequest": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"request"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"list_wallets"},
-        "requestId": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "request"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "list_wallets"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
         "args": {
           "type": "object",
-          "properties": {"page":{"$ref":"#/definitions/Page"}},
-          "required": ["page"],
+          "properties": {
+            "page": {
+              "$ref": "#/definitions/Page"
+            }
+          },
+          "required": [
+            "page"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","args"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "args"
+      ],
       "additionalProperties": false
     },
     "ListWalletsSuccess": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"success"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"list_wallets"},
-        "requestId": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "success"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "list_wallets"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
         "result": {
           "type": "object",
           "properties": {
-            "items": {"type":"array","items":{"$ref":"#/definitions/WalletSummary"},"maxItems":50},
-            "nextCursor": {"$ref":"#/definitions/Id"}
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/WalletSummary"
+              },
+              "maxItems": 50
+            },
+            "nextCursor": {
+              "$ref": "#/definitions/Id"
+            }
           },
-          "required": ["items"],
+          "required": [
+            "items"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","result"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "result"
+      ],
       "additionalProperties": false
     },
     "CreateWalletRequest": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"request"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"create_wallet"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "idempotencyKey": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "request"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "create_wallet"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "idempotencyKey": {
+          "$ref": "#/definitions/Id"
+        },
         "args": {
           "type": "object",
-          "properties": {"setup":{"$ref":"#/definitions/Sample"}},
-          "required": ["setup"],
+          "properties": {
+            "setup": {
+              "$ref": "#/definitions/WalletSetup"
+            }
+          },
+          "required": [
+            "setup"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","idempotencyKey","args"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "idempotencyKey",
+        "args"
+      ],
       "additionalProperties": false
     },
     "CreateWalletSuccess": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"success"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"create_wallet"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "result": {"$ref":"#/definitions/Onboarded"}
+        "kind": {
+          "type": "string",
+          "const": "success"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "create_wallet"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "result": {
+          "$ref": "#/definitions/Onboarded"
+        }
       },
-      "required": ["kind","version","command","requestId","result"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "result"
+      ],
       "additionalProperties": false
     },
     "ImportWalletRequest": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"request"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"import_wallet"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "idempotencyKey": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "request"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "import_wallet"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "idempotencyKey": {
+          "$ref": "#/definitions/Id"
+        },
         "args": {
           "type": "object",
           "properties": {
-            "importChoice": {"$ref":"#/definitions/Sample"},
+            "importChoice": {
+              "$ref": "#/definitions/ImportChoice"
+            },
             "scanOrigin": {
               "type": "object",
-              "properties": {"chainId":{"$ref":"#/definitions/UInt"},"height":{"$ref":"#/definitions/UInt"}},
-              "required": ["chainId","height"],
+              "properties": {
+                "chainId": {
+                  "$ref": "#/definitions/UInt"
+                },
+                "height": {
+                  "$ref": "#/definitions/UInt"
+                }
+              },
+              "required": [
+                "chainId",
+                "height"
+              ],
               "additionalProperties": false
             }
           },
-          "required": ["importChoice"],
+          "required": [
+            "importChoice"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","idempotencyKey","args"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "idempotencyKey",
+        "args"
+      ],
       "additionalProperties": false
     },
     "ImportWalletSuccess": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"success"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"import_wallet"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "result": {"$ref":"#/definitions/Onboarded"}
+        "kind": {
+          "type": "string",
+          "const": "success"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "import_wallet"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "result": {
+          "$ref": "#/definitions/Onboarded"
+        }
       },
-      "required": ["kind","version","command","requestId","result"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "result"
+      ],
       "additionalProperties": false
     },
     "GetWalletRequest": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"request"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"get_wallet"},
-        "requestId": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "request"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "get_wallet"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
         "args": {
           "type": "object",
-          "properties": {"walletId":{"$ref":"#/definitions/Id"}},
-          "required": ["walletId"],
+          "properties": {
+            "walletId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "walletId"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","args"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "args"
+      ],
       "additionalProperties": false
     },
     "GetWalletSuccess": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"success"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"get_wallet"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "result": {"$ref":"#/definitions/Wallet"}
+        "kind": {
+          "type": "string",
+          "const": "success"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "get_wallet"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "result": {
+          "$ref": "#/definitions/Wallet"
+        }
       },
-      "required": ["kind","version","command","requestId","result"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "result"
+      ],
       "additionalProperties": false
     },
     "UnlockWalletRequest": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"request"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"unlock_wallet"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "idempotencyKey": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "request"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "unlock_wallet"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "idempotencyKey": {
+          "$ref": "#/definitions/Id"
+        },
         "args": {
           "type": "object",
-          "properties": {"walletId":{"$ref":"#/definitions/Id"},"unlockInteraction":{"type":"string","const":"sample"}},
-          "required": ["walletId","unlockInteraction"],
+          "properties": {
+            "walletId": {
+              "$ref": "#/definitions/Id"
+            },
+            "unlockInteraction": {
+              "$ref": "#/definitions/UnlockInteraction"
+            }
+          },
+          "required": [
+            "walletId",
+            "unlockInteraction"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","idempotencyKey","args"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "idempotencyKey",
+        "args"
+      ],
       "additionalProperties": false
     },
     "UnlockWalletSuccess": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"success"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"unlock_wallet"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "result": {"$ref":"#/definitions/Wallet"}
+        "kind": {
+          "type": "string",
+          "const": "success"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "unlock_wallet"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "result": {
+          "$ref": "#/definitions/Wallet"
+        }
       },
-      "required": ["kind","version","command","requestId","result"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "result"
+      ],
       "additionalProperties": false
     },
     "LockWalletRequest": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"request"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"lock_wallet"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "idempotencyKey": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "request"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "lock_wallet"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "idempotencyKey": {
+          "$ref": "#/definitions/Id"
+        },
         "args": {
           "type": "object",
-          "properties": {"walletId":{"$ref":"#/definitions/Id"}},
-          "required": ["walletId"],
+          "properties": {
+            "walletId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "walletId"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","idempotencyKey","args"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "idempotencyKey",
+        "args"
+      ],
       "additionalProperties": false
     },
     "LockWalletSuccess": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"success"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"lock_wallet"},
-        "requestId": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "success"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "lock_wallet"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
         "result": {
           "type": "object",
           "properties": {
-            "kind": {"type":"string","const":"locked"},
-            "walletId": {"$ref":"#/definitions/Id"},
-            "revision": {"$ref":"#/definitions/UInt"}
+            "kind": {
+              "type": "string",
+              "const": "locked"
+            },
+            "walletId": {
+              "$ref": "#/definitions/Id"
+            },
+            "revision": {
+              "$ref": "#/definitions/UInt"
+            }
           },
-          "required": ["kind","walletId","revision"],
+          "required": [
+            "kind",
+            "walletId",
+            "revision"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","result"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "result"
+      ],
       "additionalProperties": false
     },
     "GetPublicAccountRequest": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"request"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"get_public_account"},
-        "requestId": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "request"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "get_public_account"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
         "args": {
           "type": "object",
-          "properties": {"scope":{"$ref":"#/definitions/Scope"}},
-          "required": ["scope"],
+          "properties": {
+            "scope": {
+              "$ref": "#/definitions/Scope"
+            }
+          },
+          "required": [
+            "scope"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","args"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "args"
+      ],
       "additionalProperties": false
     },
     "GetPublicAccountSuccess": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"success"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"get_public_account"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "result": {"$ref":"#/definitions/Account"}
+        "kind": {
+          "type": "string",
+          "const": "success"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "get_public_account"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "result": {
+          "$ref": "#/definitions/Account"
+        }
       },
-      "required": ["kind","version","command","requestId","result"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "result"
+      ],
+      "additionalProperties": false
+    },
+    "SelectPublicAccountRequest": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "request"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "select_public_account"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "idempotencyKey": {
+          "$ref": "#/definitions/Id"
+        },
+        "args": {
+          "type": "object",
+          "properties": {
+            "scope": {
+              "$ref": "#/definitions/Scope"
+            },
+            "interaction": {
+              "$ref": "#/definitions/AccountSelectionInteraction"
+            }
+          },
+          "required": [
+            "scope",
+            "interaction"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "idempotencyKey",
+        "args"
+      ],
+      "additionalProperties": false
+    },
+    "SelectPublicAccountSuccess": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "success"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "select_public_account"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "result": {
+          "$ref": "#/definitions/Account"
+        }
+      },
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "result"
+      ],
       "additionalProperties": false
     },
     "GetPublicBalancesRequest": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"request"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"get_public_balances"},
-        "requestId": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "request"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "get_public_balances"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
         "args": {
           "type": "object",
           "properties": {
-            "scope": {"$ref":"#/definitions/Scope"},
-            "accountId": {"$ref":"#/definitions/Id"},
-            "spender": {"$ref":"#/definitions/Public"}
+            "scope": {
+              "$ref": "#/definitions/Scope"
+            },
+            "accountId": {
+              "$ref": "#/definitions/Id"
+            },
+            "spender": {
+              "$ref": "#/definitions/Public"
+            }
           },
-          "required": ["scope","accountId","spender"],
+          "required": [
+            "scope",
+            "accountId"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","args"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "args"
+      ],
       "additionalProperties": false
     },
     "GetPublicBalancesSuccess": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"success"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"get_public_balances"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "result": {"$ref":"#/definitions/PublicBalances"}
+        "kind": {
+          "type": "string",
+          "const": "success"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "get_public_balances"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "result": {
+          "$ref": "#/definitions/PublicBalances"
+        }
       },
-      "required": ["kind","version","command","requestId","result"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "result"
+      ],
       "additionalProperties": false
     },
     "GetPrivateBalancesRequest": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"request"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"get_private_balances"},
-        "requestId": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "request"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "get_private_balances"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
         "args": {
           "type": "object",
-          "properties": {"scope":{"$ref":"#/definitions/Scope"}},
-          "required": ["scope"],
+          "properties": {
+            "scope": {
+              "$ref": "#/definitions/Scope"
+            }
+          },
+          "required": [
+            "scope"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","args"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "args"
+      ],
       "additionalProperties": false
     },
     "GetPrivateBalancesSuccess": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"success"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"get_private_balances"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "result": {"$ref":"#/definitions/PrivateBalances"}
+        "kind": {
+          "type": "string",
+          "const": "success"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "get_private_balances"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "result": {
+          "$ref": "#/definitions/PrivateBalances"
+        }
       },
-      "required": ["kind","version","command","requestId","result"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "result"
+      ],
       "additionalProperties": false
     },
     "StartSyncRequest": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"request"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"start_sync"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "idempotencyKey": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "request"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "start_sync"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "idempotencyKey": {
+          "$ref": "#/definitions/Id"
+        },
         "args": {
           "type": "object",
-          "properties": {"scope":{"$ref":"#/definitions/Scope"}},
-          "required": ["scope"],
+          "properties": {
+            "scope": {
+              "$ref": "#/definitions/Scope"
+            },
+            "action": {
+              "$ref": "#/definitions/SyncAction"
+            }
+          },
+          "required": [
+            "scope"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","idempotencyKey","args"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "idempotencyKey",
+        "args"
+      ],
       "additionalProperties": false
     },
     "StartSyncSuccess": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"success"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"start_sync"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "result": {"$ref":"#/definitions/Sync"}
+        "kind": {
+          "type": "string",
+          "const": "success"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "start_sync"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "result": {
+          "$ref": "#/definitions/Sync"
+        }
       },
-      "required": ["kind","version","command","requestId","result"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "result"
+      ],
       "additionalProperties": false
     },
     "GetSyncStatusRequest": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"request"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"get_sync_status"},
-        "requestId": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "request"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "get_sync_status"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
         "args": {
           "type": "object",
-          "properties": {"scope":{"$ref":"#/definitions/Scope"}},
-          "required": ["scope"],
+          "properties": {
+            "scope": {
+              "$ref": "#/definitions/Scope"
+            }
+          },
+          "required": [
+            "scope"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","args"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "args"
+      ],
       "additionalProperties": false
     },
     "GetSyncStatusSuccess": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"success"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"get_sync_status"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "result": {"$ref":"#/definitions/Sync"}
+        "kind": {
+          "type": "string",
+          "const": "success"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "get_sync_status"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "result": {
+          "$ref": "#/definitions/Sync"
+        }
       },
-      "required": ["kind","version","command","requestId","result"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "result"
+      ],
       "additionalProperties": false
     },
     "GetArtifactStatusRequest": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"request"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"get_artifact_status"},
-        "requestId": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "request"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "get_artifact_status"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
         "args": {
           "type": "object",
-          "properties": {"resourceRef":{"$ref":"#/definitions/Resource"}},
-          "required": ["resourceRef"],
+          "properties": {
+            "resourceRef": {
+              "$ref": "#/definitions/Resource"
+            }
+          },
+          "required": [
+            "resourceRef"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","args"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "args"
+      ],
       "additionalProperties": false
     },
     "GetArtifactStatusSuccess": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"success"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"get_artifact_status"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "result": {"$ref":"#/definitions/Artifact"}
+        "kind": {
+          "type": "string",
+          "const": "success"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "get_artifact_status"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "result": {
+          "$ref": "#/definitions/Artifact"
+        }
       },
-      "required": ["kind","version","command","requestId","result"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "result"
+      ],
       "additionalProperties": false
     },
     "EnsureArtifactsRequest": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"request"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"ensure_artifacts"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "idempotencyKey": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "request"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "ensure_artifacts"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "idempotencyKey": {
+          "$ref": "#/definitions/Id"
+        },
         "args": {
           "type": "object",
-          "properties": {"resourceRef":{"$ref":"#/definitions/Resource"}},
-          "required": ["resourceRef"],
+          "properties": {
+            "resourceRef": {
+              "$ref": "#/definitions/Resource"
+            }
+          },
+          "required": [
+            "resourceRef"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","idempotencyKey","args"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "idempotencyKey",
+        "args"
+      ],
       "additionalProperties": false
     },
     "EnsureArtifactsSuccess": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"success"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"ensure_artifacts"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "result": {"$ref":"#/definitions/Artifact"}
+        "kind": {
+          "type": "string",
+          "const": "success"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "ensure_artifacts"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "result": {
+          "$ref": "#/definitions/Artifact"
+        }
       },
-      "required": ["kind","version","command","requestId","result"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "result"
+      ],
+      "additionalProperties": false
+    },
+    "PrepareShieldRequest": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "request"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "prepare_shield"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "idempotencyKey": {
+          "$ref": "#/definitions/Id"
+        },
+        "args": {
+          "type": "object",
+          "properties": {
+            "scope": {
+              "$ref": "#/definitions/Scope"
+            },
+            "accountId": {
+              "$ref": "#/definitions/Id"
+            },
+            "interaction": {
+              "$ref": "#/definitions/ShieldPrepInteraction"
+            }
+          },
+          "required": [
+            "scope",
+            "accountId",
+            "interaction"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "idempotencyKey",
+        "args"
+      ],
+      "additionalProperties": false
+    },
+    "PrepareShieldSuccess": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "success"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "prepare_shield"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "result": {
+          "$ref": "#/definitions/ShieldPreparation"
+        }
+      },
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "result"
+      ],
       "additionalProperties": false
     },
     "EstimateOperationRequest": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"request"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"estimate_operation"},
-        "requestId": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "request"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "estimate_operation"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
         "args": {
           "type": "object",
-          "properties": {"intent":{"$ref":"#/definitions/Intent"}},
-          "required": ["intent"],
+          "properties": {
+            "intent": {
+              "$ref": "#/definitions/Intent"
+            }
+          },
+          "required": [
+            "intent"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","args"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "args"
+      ],
       "additionalProperties": false
     },
     "EstimateOperationSuccess": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"success"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"estimate_operation"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "result": {"$ref":"#/definitions/Quote"}
+        "kind": {
+          "type": "string",
+          "const": "success"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "estimate_operation"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "result": {
+          "$ref": "#/definitions/Quote"
+        }
       },
-      "required": ["kind","version","command","requestId","result"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "result"
+      ],
       "additionalProperties": false
     },
     "CreateOperationRequest": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"request"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"create_operation"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "idempotencyKey": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "request"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "create_operation"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "idempotencyKey": {
+          "$ref": "#/definitions/Id"
+        },
         "args": {
           "type": "object",
-          "properties": {"intent":{"$ref":"#/definitions/Intent"},"confirmedQuote":{"$ref":"#/definitions/Quote"}},
-          "required": ["intent","confirmedQuote"],
+          "properties": {
+            "intent": {
+              "$ref": "#/definitions/Intent"
+            },
+            "confirmedQuote": {
+              "$ref": "#/definitions/Quote"
+            }
+          },
+          "required": [
+            "intent",
+            "confirmedQuote"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","idempotencyKey","args"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "idempotencyKey",
+        "args"
+      ],
       "additionalProperties": false
     },
     "CreateOperationSuccess": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"success"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"create_operation"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "result": {"$ref":"#/definitions/Operation"}
+        "kind": {
+          "type": "string",
+          "const": "success"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "create_operation"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "result": {
+          "$ref": "#/definitions/Operation"
+        }
       },
-      "required": ["kind","version","command","requestId","result"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "result"
+      ],
       "additionalProperties": false
     },
     "ApproveOperationTokenRequest": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"request"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"approve_operation_token"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "idempotencyKey": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "request"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "approve_operation_token"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "idempotencyKey": {
+          "$ref": "#/definitions/Id"
+        },
         "args": {
           "type": "object",
-          "properties": {"operationId":{"$ref":"#/definitions/Id"},"approvalConsent":{"$ref":"#/definitions/Approval"}},
-          "required": ["operationId","approvalConsent"],
+          "properties": {
+            "operationId": {
+              "$ref": "#/definitions/Id"
+            },
+            "approvalConsent": {
+              "$ref": "#/definitions/Approval"
+            }
+          },
+          "required": [
+            "operationId",
+            "approvalConsent"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","idempotencyKey","args"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "idempotencyKey",
+        "args"
+      ],
       "additionalProperties": false
     },
     "ApproveOperationTokenSuccess": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"success"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"approve_operation_token"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "result": {"$ref":"#/definitions/Operation"}
+        "kind": {
+          "type": "string",
+          "const": "success"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "approve_operation_token"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "result": {
+          "$ref": "#/definitions/Operation"
+        }
       },
-      "required": ["kind","version","command","requestId","result"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "result"
+      ],
       "additionalProperties": false
     },
     "StartProvingRequest": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"request"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"start_proving"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "idempotencyKey": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "request"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "start_proving"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "idempotencyKey": {
+          "$ref": "#/definitions/Id"
+        },
         "args": {
           "type": "object",
-          "properties": {"operationId":{"$ref":"#/definitions/Id"}},
-          "required": ["operationId"],
+          "properties": {
+            "operationId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "operationId"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","idempotencyKey","args"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "idempotencyKey",
+        "args"
+      ],
       "additionalProperties": false
     },
     "StartProvingSuccess": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"success"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"start_proving"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "result": {"$ref":"#/definitions/Operation"}
+        "kind": {
+          "type": "string",
+          "const": "success"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "start_proving"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "result": {
+          "$ref": "#/definitions/Operation"
+        }
       },
-      "required": ["kind","version","command","requestId","result"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "result"
+      ],
       "additionalProperties": false
     },
     "AuthorizeOperationRequest": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"request"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"authorize_operation"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "idempotencyKey": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "request"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "authorize_operation"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "idempotencyKey": {
+          "$ref": "#/definitions/Id"
+        },
         "args": {
           "type": "object",
           "properties": {
-            "operationId": {"$ref":"#/definitions/Id"},
-            "authorizationInteraction": {"type":"string","const":"sample"}
+            "operationId": {
+              "$ref": "#/definitions/Id"
+            },
+            "authorizationInteraction": {
+              "$ref": "#/definitions/AuthorizationInteraction"
+            }
           },
-          "required": ["operationId","authorizationInteraction"],
+          "required": [
+            "operationId",
+            "authorizationInteraction"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","idempotencyKey","args"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "idempotencyKey",
+        "args"
+      ],
       "additionalProperties": false
     },
     "AuthorizeOperationSuccess": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"success"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"authorize_operation"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "result": {"$ref":"#/definitions/Operation"}
+        "kind": {
+          "type": "string",
+          "const": "success"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "authorize_operation"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "result": {
+          "$ref": "#/definitions/Operation"
+        }
       },
-      "required": ["kind","version","command","requestId","result"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "result"
+      ],
       "additionalProperties": false
     },
     "SubmitOperationRequest": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"request"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"submit_operation"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "idempotencyKey": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "request"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "submit_operation"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "idempotencyKey": {
+          "$ref": "#/definitions/Id"
+        },
         "args": {
           "type": "object",
-          "properties": {"operationId":{"$ref":"#/definitions/Id"}},
-          "required": ["operationId"],
+          "properties": {
+            "operationId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "operationId"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","idempotencyKey","args"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "idempotencyKey",
+        "args"
+      ],
       "additionalProperties": false
     },
     "SubmitOperationSuccess": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"success"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"submit_operation"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "result": {"$ref":"#/definitions/Operation"}
+        "kind": {
+          "type": "string",
+          "const": "success"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "submit_operation"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "result": {
+          "$ref": "#/definitions/Operation"
+        }
       },
-      "required": ["kind","version","command","requestId","result"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "result"
+      ],
       "additionalProperties": false
     },
     "CancelOperationRequest": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"request"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"cancel_operation"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "idempotencyKey": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "request"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "cancel_operation"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "idempotencyKey": {
+          "$ref": "#/definitions/Id"
+        },
         "args": {
           "type": "object",
-          "properties": {"operationId":{"$ref":"#/definitions/Id"}},
-          "required": ["operationId"],
+          "properties": {
+            "operationId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "operationId"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","idempotencyKey","args"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "idempotencyKey",
+        "args"
+      ],
       "additionalProperties": false
     },
     "CancelOperationSuccess": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"success"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"cancel_operation"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "result": {"$ref":"#/definitions/Operation"}
+        "kind": {
+          "type": "string",
+          "const": "success"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "cancel_operation"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "result": {
+          "$ref": "#/definitions/Operation"
+        }
       },
-      "required": ["kind","version","command","requestId","result"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "result"
+      ],
       "additionalProperties": false
     },
     "ListOperationsRequest": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"request"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"list_operations"},
-        "requestId": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "request"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "list_operations"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
         "args": {
           "type": "object",
           "properties": {
-            "scope": {"$ref":"#/definitions/Scope"},
+            "scope": {
+              "$ref": "#/definitions/Scope"
+            },
             "filters": {
               "oneOf": [
                 {
                   "type": "object",
-                  "properties": {"kind":{"type":"string","const":"browse"},"state":{"$ref":"#/definitions/OpState"}},
-                  "required": ["kind"],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "browse"
+                    },
+                    "state": {
+                      "$ref": "#/definitions/OpState"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
                   "additionalProperties": false
                 },
                 {
                   "type": "object",
-                  "properties": {"kind":{"type":"string","const":"creationKey"},"key":{"$ref":"#/definitions/Id"}},
-                  "required": ["kind","key"],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "creationKey"
+                    },
+                    "key": {
+                      "$ref": "#/definitions/Id"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "key"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "recoveryRef"
+                    },
+                    "recoveryRef": {
+                      "$ref": "#/definitions/Id"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "recoveryRef"
+                  ],
                   "additionalProperties": false
                 }
               ]
             },
-            "page": {"$ref":"#/definitions/Page"}
+            "page": {
+              "$ref": "#/definitions/Page"
+            }
           },
-          "required": ["scope","filters","page"],
+          "required": [
+            "scope",
+            "filters",
+            "page"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","args"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "args"
+      ],
       "additionalProperties": false
     },
     "ListOperationsSuccess": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"success"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"list_operations"},
-        "requestId": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "success"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "list_operations"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
         "result": {
           "oneOf": [
             {
               "type": "object",
               "properties": {
-                "kind": {"type":"string","const":"page"},
+                "kind": {
+                  "type": "string",
+                  "const": "page"
+                },
                 "page": {
                   "type": "object",
                   "properties": {
-                    "items": {"type":"array","items":{"$ref":"#/definitions/Operation"},"maxItems":50},
-                    "nextCursor": {"$ref":"#/definitions/Id"}
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/definitions/Operation"
+                      },
+                      "maxItems": 50
+                    },
+                    "nextCursor": {
+                      "$ref": "#/definitions/Id"
+                    }
                   },
-                  "required": ["items"],
+                  "required": [
+                    "items"
+                  ],
                   "additionalProperties": false
                 }
               },
-              "required": ["kind","page"],
+              "required": [
+                "kind",
+                "page"
+              ],
               "additionalProperties": false
             },
-            {"$ref":"#/definitions/Lookup"}
+            {
+              "$ref": "#/definitions/Lookup"
+            }
           ]
         }
       },
-      "required": ["kind","version","command","requestId","result"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "result"
+      ],
       "additionalProperties": false
     },
     "GetOperationRequest": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"request"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"get_operation"},
-        "requestId": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "request"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "get_operation"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
         "args": {
           "type": "object",
-          "properties": {"operationId":{"$ref":"#/definitions/Id"}},
-          "required": ["operationId"],
+          "properties": {
+            "operationId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "operationId"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","args"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "args"
+      ],
       "additionalProperties": false
     },
     "GetOperationSuccess": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"success"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"get_operation"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "result": {"$ref":"#/definitions/Operation"}
+        "kind": {
+          "type": "string",
+          "const": "success"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "get_operation"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "result": {
+          "$ref": "#/definitions/Operation"
+        }
       },
-      "required": ["kind","version","command","requestId","result"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "result"
+      ],
       "additionalProperties": false
     },
     "ListTransactionsRequest": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"request"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"list_transactions"},
-        "requestId": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "request"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "list_transactions"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
         "args": {
           "type": "object",
           "properties": {
-            "scope": {"$ref":"#/definitions/Scope"},
-            "operationId": {"$ref":"#/definitions/Id"},
-            "page": {"$ref":"#/definitions/Page"}
+            "scope": {
+              "$ref": "#/definitions/Scope"
+            },
+            "operationId": {
+              "$ref": "#/definitions/Id"
+            },
+            "page": {
+              "$ref": "#/definitions/Page"
+            }
           },
-          "required": ["scope","page"],
+          "required": [
+            "scope",
+            "page"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","args"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "args"
+      ],
       "additionalProperties": false
     },
     "ListTransactionsSuccess": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"success"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"list_transactions"},
-        "requestId": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "success"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "list_transactions"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
         "result": {
           "type": "object",
           "properties": {
-            "items": {"type":"array","items":{"$ref":"#/definitions/Transaction"},"maxItems":50},
-            "nextCursor": {"$ref":"#/definitions/Id"}
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Transaction"
+              },
+              "maxItems": 50
+            },
+            "nextCursor": {
+              "$ref": "#/definitions/Id"
+            }
           },
-          "required": ["items"],
+          "required": [
+            "items"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","result"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "result"
+      ],
       "additionalProperties": false
     },
     "GetTransactionRequest": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"request"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"get_transaction"},
-        "requestId": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "request"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "get_transaction"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
         "args": {
           "type": "object",
-          "properties": {"transactionId":{"$ref":"#/definitions/Id"}},
-          "required": ["transactionId"],
+          "properties": {
+            "transactionId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "transactionId"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","args"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "args"
+      ],
       "additionalProperties": false
     },
     "GetTransactionSuccess": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"success"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"get_transaction"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "result": {"$ref":"#/definitions/Transaction"}
+        "kind": {
+          "type": "string",
+          "const": "success"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "get_transaction"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "result": {
+          "$ref": "#/definitions/Transaction"
+        }
       },
-      "required": ["kind","version","command","requestId","result"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "result"
+      ],
+      "additionalProperties": false
+    },
+    "ListPendingRequestsRequest": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "request"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "list_pending_requests"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "args": {
+          "type": "object",
+          "properties": {
+            "context": {
+              "$ref": "#/definitions/PendingRequestContext"
+            },
+            "page": {
+              "$ref": "#/definitions/Page"
+            }
+          },
+          "required": [
+            "context",
+            "page"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "args"
+      ],
+      "additionalProperties": false
+    },
+    "ListPendingRequestsSuccess": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "success"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "list_pending_requests"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "result": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/PendingRequest"
+              },
+              "maxItems": 50
+            },
+            "nextCursor": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "items"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "result"
+      ],
       "additionalProperties": false
     },
     "ListContactsRequest": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"request"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"list_contacts"},
-        "requestId": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "request"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "list_contacts"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
         "args": {
           "type": "object",
           "properties": {
             "context": {
               "type": "object",
-              "properties": {"walletId":{"$ref":"#/definitions/Id"}},
-              "required": ["walletId"],
+              "properties": {
+                "walletId": {
+                  "$ref": "#/definitions/Id"
+                }
+              },
+              "required": [
+                "walletId"
+              ],
               "additionalProperties": false
             },
-            "page": {"$ref":"#/definitions/Page"}
+            "page": {
+              "$ref": "#/definitions/Page"
+            }
           },
-          "required": ["context","page"],
+          "required": [
+            "context",
+            "page"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","args"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "args"
+      ],
       "additionalProperties": false
     },
     "ListContactsSuccess": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"success"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"list_contacts"},
-        "requestId": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "success"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "list_contacts"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
         "result": {
           "type": "object",
           "properties": {
-            "items": {"type":"array","items":{"$ref":"#/definitions/Contact"},"maxItems":50},
-            "nextCursor": {"$ref":"#/definitions/Id"}
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Contact"
+              },
+              "maxItems": 50
+            },
+            "nextCursor": {
+              "$ref": "#/definitions/Id"
+            }
           },
-          "required": ["items"],
+          "required": [
+            "items"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","result"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "result"
+      ],
       "additionalProperties": false
     },
     "CreateContactRequest": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"request"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"create_contact"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "idempotencyKey": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "request"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "create_contact"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "idempotencyKey": {
+          "$ref": "#/definitions/Id"
+        },
         "args": {
           "type": "object",
           "properties": {
             "context": {
               "type": "object",
-              "properties": {"walletId":{"$ref":"#/definitions/Id"}},
-              "required": ["walletId"],
+              "properties": {
+                "walletId": {
+                  "$ref": "#/definitions/Id"
+                }
+              },
+              "required": [
+                "walletId"
+              ],
               "additionalProperties": false
             },
             "contact": {
               "type": "object",
               "properties": {
-                "label": {"$ref":"#/definitions/Label"},
-                "destinations": {"type":"array","items":{"$ref":"#/definitions/Destination"},"minItems":1}
+                "label": {
+                  "$ref": "#/definitions/Label"
+                },
+                "destinations": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/definitions/Destination"
+                  },
+                  "minItems": 1,
+                  "uniqueItems": true
+                }
               },
-              "required": ["label","destinations"],
+              "required": [
+                "label",
+                "destinations"
+              ],
               "additionalProperties": false
             }
           },
-          "required": ["context","contact"],
+          "required": [
+            "context",
+            "contact"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","idempotencyKey","args"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "idempotencyKey",
+        "args"
+      ],
       "additionalProperties": false
     },
     "CreateContactSuccess": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"success"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"create_contact"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "result": {"$ref":"#/definitions/Contact"}
+        "kind": {
+          "type": "string",
+          "const": "success"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "create_contact"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "result": {
+          "$ref": "#/definitions/Contact"
+        }
       },
-      "required": ["kind","version","command","requestId","result"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "result"
+      ],
       "additionalProperties": false
     },
     "UpdateContactRequest": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"request"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"update_contact"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "idempotencyKey": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "request"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "update_contact"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "idempotencyKey": {
+          "$ref": "#/definitions/Id"
+        },
         "args": {
           "type": "object",
           "properties": {
             "context": {
               "type": "object",
-              "properties": {"walletId":{"$ref":"#/definitions/Id"}},
-              "required": ["walletId"],
+              "properties": {
+                "walletId": {
+                  "$ref": "#/definitions/Id"
+                }
+              },
+              "required": [
+                "walletId"
+              ],
               "additionalProperties": false
             },
-            "contactId": {"$ref":"#/definitions/Id"},
+            "contactId": {
+              "$ref": "#/definitions/Id"
+            },
             "changes": {
               "type": "object",
               "properties": {
-                "label": {"$ref":"#/definitions/Label"},
-                "destinations": {"type":"array","items":{"$ref":"#/definitions/Destination"},"minItems":1},
-                "revision": {"$ref":"#/definitions/UInt"}
+                "label": {
+                  "$ref": "#/definitions/Label"
+                },
+                "destinations": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/definitions/Destination"
+                  },
+                  "minItems": 1,
+                  "uniqueItems": true
+                },
+                "revision": {
+                  "$ref": "#/definitions/UInt"
+                }
               },
-              "required": ["label","destinations","revision"],
+              "required": [
+                "label",
+                "destinations",
+                "revision"
+              ],
               "additionalProperties": false
             }
           },
-          "required": ["context","contactId","changes"],
+          "required": [
+            "context",
+            "contactId",
+            "changes"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","idempotencyKey","args"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "idempotencyKey",
+        "args"
+      ],
       "additionalProperties": false
     },
     "UpdateContactSuccess": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"success"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"update_contact"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "result": {"$ref":"#/definitions/Contact"}
+        "kind": {
+          "type": "string",
+          "const": "success"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "update_contact"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "result": {
+          "$ref": "#/definitions/Contact"
+        }
       },
-      "required": ["kind","version","command","requestId","result"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "result"
+      ],
       "additionalProperties": false
     },
     "DeleteContactRequest": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"request"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"delete_contact"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "idempotencyKey": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "request"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "delete_contact"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "idempotencyKey": {
+          "$ref": "#/definitions/Id"
+        },
         "args": {
           "type": "object",
           "properties": {
             "context": {
               "type": "object",
-              "properties": {"walletId":{"$ref":"#/definitions/Id"},"expectedRevision":{"$ref":"#/definitions/UInt"}},
-              "required": ["walletId","expectedRevision"],
+              "properties": {
+                "walletId": {
+                  "$ref": "#/definitions/Id"
+                },
+                "expectedRevision": {
+                  "$ref": "#/definitions/UInt"
+                }
+              },
+              "required": [
+                "walletId",
+                "expectedRevision"
+              ],
               "additionalProperties": false
             },
-            "contactId": {"$ref":"#/definitions/Id"}
+            "contactId": {
+              "$ref": "#/definitions/Id"
+            }
           },
-          "required": ["context","contactId"],
+          "required": [
+            "context",
+            "contactId"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","idempotencyKey","args"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "idempotencyKey",
+        "args"
+      ],
       "additionalProperties": false
     },
     "DeleteContactSuccess": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"success"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"delete_contact"},
-        "requestId": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "success"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "delete_contact"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
         "result": {
           "type": "object",
-          "properties": {"contactId":{"$ref":"#/definitions/Id"},"deleted":{"type":"boolean","const":true}},
-          "required": ["contactId","deleted"],
+          "properties": {
+            "contactId": {
+              "$ref": "#/definitions/Id"
+            },
+            "deleted": {
+              "type": "boolean",
+              "const": true
+            }
+          },
+          "required": [
+            "contactId",
+            "deleted"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","result"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "result"
+      ],
       "additionalProperties": false
     },
     "GetSettingsRequest": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"request"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"get_settings"},
-        "requestId": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "request"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "get_settings"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
         "args": {
           "type": "object",
           "properties": {
             "context": {
               "type": "object",
-              "properties": {"walletId":{"$ref":"#/definitions/Id"}},
-              "required": ["walletId"],
+              "properties": {
+                "walletId": {
+                  "$ref": "#/definitions/Id"
+                }
+              },
+              "required": [
+                "walletId"
+              ],
               "additionalProperties": false
             }
           },
-          "required": ["context"],
+          "required": [
+            "context"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","args"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "args"
+      ],
       "additionalProperties": false
     },
     "GetSettingsSuccess": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"success"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"get_settings"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "result": {"$ref":"#/definitions/Settings"}
+        "kind": {
+          "type": "string",
+          "const": "success"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "get_settings"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "result": {
+          "$ref": "#/definitions/Settings"
+        }
       },
-      "required": ["kind","version","command","requestId","result"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "result"
+      ],
       "additionalProperties": false
     },
     "UpdateSettingsRequest": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"request"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"update_settings"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "idempotencyKey": {"$ref":"#/definitions/Id"},
+        "kind": {
+          "type": "string",
+          "const": "request"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "update_settings"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "idempotencyKey": {
+          "$ref": "#/definitions/Id"
+        },
         "args": {
           "type": "object",
           "properties": {
             "context": {
               "type": "object",
-              "properties": {"walletId":{"$ref":"#/definitions/Id"}},
-              "required": ["walletId"],
+              "properties": {
+                "walletId": {
+                  "$ref": "#/definitions/Id"
+                }
+              },
+              "required": [
+                "walletId"
+              ],
               "additionalProperties": false
             },
-            "changes": {"$ref":"#/definitions/Settings"}
+            "changes": {
+              "$ref": "#/definitions/Settings"
+            }
           },
-          "required": ["context","changes"],
+          "required": [
+            "context",
+            "changes"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind","version","command","requestId","idempotencyKey","args"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "idempotencyKey",
+        "args"
+      ],
       "additionalProperties": false
     },
     "UpdateSettingsSuccess": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"success"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"type":"string","const":"update_settings"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "result": {"$ref":"#/definitions/Settings"}
+        "kind": {
+          "type": "string",
+          "const": "success"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "type": "string",
+          "const": "update_settings"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "result": {
+          "$ref": "#/definitions/Settings"
+        }
       },
-      "required": ["kind","version","command","requestId","result"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "result"
+      ],
       "additionalProperties": false
     },
     "Request": {
       "oneOf": [
-        {"$ref":"#/definitions/GetAppHealthRequest"},
-        {"$ref":"#/definitions/GetCapabilitiesRequest"},
-        {"$ref":"#/definitions/ListNetworksRequest"},
-        {"$ref":"#/definitions/GetNetworkStatusRequest"},
-        {"$ref":"#/definitions/ListAssetsRequest"},
-        {"$ref":"#/definitions/ListWalletsRequest"},
-        {"$ref":"#/definitions/CreateWalletRequest"},
-        {"$ref":"#/definitions/ImportWalletRequest"},
-        {"$ref":"#/definitions/GetWalletRequest"},
-        {"$ref":"#/definitions/UnlockWalletRequest"},
-        {"$ref":"#/definitions/LockWalletRequest"},
-        {"$ref":"#/definitions/GetPublicAccountRequest"},
-        {"$ref":"#/definitions/GetPublicBalancesRequest"},
-        {"$ref":"#/definitions/GetPrivateBalancesRequest"},
-        {"$ref":"#/definitions/StartSyncRequest"},
-        {"$ref":"#/definitions/GetSyncStatusRequest"},
-        {"$ref":"#/definitions/GetArtifactStatusRequest"},
-        {"$ref":"#/definitions/EnsureArtifactsRequest"},
-        {"$ref":"#/definitions/EstimateOperationRequest"},
-        {"$ref":"#/definitions/CreateOperationRequest"},
-        {"$ref":"#/definitions/ApproveOperationTokenRequest"},
-        {"$ref":"#/definitions/StartProvingRequest"},
-        {"$ref":"#/definitions/AuthorizeOperationRequest"},
-        {"$ref":"#/definitions/SubmitOperationRequest"},
-        {"$ref":"#/definitions/CancelOperationRequest"},
-        {"$ref":"#/definitions/ListOperationsRequest"},
-        {"$ref":"#/definitions/GetOperationRequest"},
-        {"$ref":"#/definitions/ListTransactionsRequest"},
-        {"$ref":"#/definitions/GetTransactionRequest"},
-        {"$ref":"#/definitions/ListContactsRequest"},
-        {"$ref":"#/definitions/CreateContactRequest"},
-        {"$ref":"#/definitions/UpdateContactRequest"},
-        {"$ref":"#/definitions/DeleteContactRequest"},
-        {"$ref":"#/definitions/GetSettingsRequest"},
-        {"$ref":"#/definitions/UpdateSettingsRequest"}
+        {
+          "$ref": "#/definitions/GetAppHealthRequest"
+        },
+        {
+          "$ref": "#/definitions/GetCapabilitiesRequest"
+        },
+        {
+          "$ref": "#/definitions/ListNetworksRequest"
+        },
+        {
+          "$ref": "#/definitions/GetNetworkStatusRequest"
+        },
+        {
+          "$ref": "#/definitions/ListAssetsRequest"
+        },
+        {
+          "$ref": "#/definitions/ListWalletsRequest"
+        },
+        {
+          "$ref": "#/definitions/CreateWalletRequest"
+        },
+        {
+          "$ref": "#/definitions/ImportWalletRequest"
+        },
+        {
+          "$ref": "#/definitions/GetWalletRequest"
+        },
+        {
+          "$ref": "#/definitions/UnlockWalletRequest"
+        },
+        {
+          "$ref": "#/definitions/LockWalletRequest"
+        },
+        {
+          "$ref": "#/definitions/GetPublicAccountRequest"
+        },
+        {
+          "$ref": "#/definitions/SelectPublicAccountRequest"
+        },
+        {
+          "$ref": "#/definitions/GetPublicBalancesRequest"
+        },
+        {
+          "$ref": "#/definitions/GetPrivateBalancesRequest"
+        },
+        {
+          "$ref": "#/definitions/StartSyncRequest"
+        },
+        {
+          "$ref": "#/definitions/GetSyncStatusRequest"
+        },
+        {
+          "$ref": "#/definitions/GetArtifactStatusRequest"
+        },
+        {
+          "$ref": "#/definitions/EnsureArtifactsRequest"
+        },
+        {
+          "$ref": "#/definitions/PrepareShieldRequest"
+        },
+        {
+          "$ref": "#/definitions/EstimateOperationRequest"
+        },
+        {
+          "$ref": "#/definitions/CreateOperationRequest"
+        },
+        {
+          "$ref": "#/definitions/ApproveOperationTokenRequest"
+        },
+        {
+          "$ref": "#/definitions/StartProvingRequest"
+        },
+        {
+          "$ref": "#/definitions/AuthorizeOperationRequest"
+        },
+        {
+          "$ref": "#/definitions/SubmitOperationRequest"
+        },
+        {
+          "$ref": "#/definitions/CancelOperationRequest"
+        },
+        {
+          "$ref": "#/definitions/ListOperationsRequest"
+        },
+        {
+          "$ref": "#/definitions/GetOperationRequest"
+        },
+        {
+          "$ref": "#/definitions/ListTransactionsRequest"
+        },
+        {
+          "$ref": "#/definitions/GetTransactionRequest"
+        },
+        {
+          "$ref": "#/definitions/ListPendingRequestsRequest"
+        },
+        {
+          "$ref": "#/definitions/ListContactsRequest"
+        },
+        {
+          "$ref": "#/definitions/CreateContactRequest"
+        },
+        {
+          "$ref": "#/definitions/UpdateContactRequest"
+        },
+        {
+          "$ref": "#/definitions/DeleteContactRequest"
+        },
+        {
+          "$ref": "#/definitions/GetSettingsRequest"
+        },
+        {
+          "$ref": "#/definitions/UpdateSettingsRequest"
+        }
       ]
     },
     "Success": {
       "oneOf": [
-        {"$ref":"#/definitions/GetAppHealthSuccess"},
-        {"$ref":"#/definitions/GetCapabilitiesSuccess"},
-        {"$ref":"#/definitions/ListNetworksSuccess"},
-        {"$ref":"#/definitions/GetNetworkStatusSuccess"},
-        {"$ref":"#/definitions/ListAssetsSuccess"},
-        {"$ref":"#/definitions/ListWalletsSuccess"},
-        {"$ref":"#/definitions/CreateWalletSuccess"},
-        {"$ref":"#/definitions/ImportWalletSuccess"},
-        {"$ref":"#/definitions/GetWalletSuccess"},
-        {"$ref":"#/definitions/UnlockWalletSuccess"},
-        {"$ref":"#/definitions/LockWalletSuccess"},
-        {"$ref":"#/definitions/GetPublicAccountSuccess"},
-        {"$ref":"#/definitions/GetPublicBalancesSuccess"},
-        {"$ref":"#/definitions/GetPrivateBalancesSuccess"},
-        {"$ref":"#/definitions/StartSyncSuccess"},
-        {"$ref":"#/definitions/GetSyncStatusSuccess"},
-        {"$ref":"#/definitions/GetArtifactStatusSuccess"},
-        {"$ref":"#/definitions/EnsureArtifactsSuccess"},
-        {"$ref":"#/definitions/EstimateOperationSuccess"},
-        {"$ref":"#/definitions/CreateOperationSuccess"},
-        {"$ref":"#/definitions/ApproveOperationTokenSuccess"},
-        {"$ref":"#/definitions/StartProvingSuccess"},
-        {"$ref":"#/definitions/AuthorizeOperationSuccess"},
-        {"$ref":"#/definitions/SubmitOperationSuccess"},
-        {"$ref":"#/definitions/CancelOperationSuccess"},
-        {"$ref":"#/definitions/ListOperationsSuccess"},
-        {"$ref":"#/definitions/GetOperationSuccess"},
-        {"$ref":"#/definitions/ListTransactionsSuccess"},
-        {"$ref":"#/definitions/GetTransactionSuccess"},
-        {"$ref":"#/definitions/ListContactsSuccess"},
-        {"$ref":"#/definitions/CreateContactSuccess"},
-        {"$ref":"#/definitions/UpdateContactSuccess"},
-        {"$ref":"#/definitions/DeleteContactSuccess"},
-        {"$ref":"#/definitions/GetSettingsSuccess"},
-        {"$ref":"#/definitions/UpdateSettingsSuccess"}
+        {
+          "$ref": "#/definitions/GetAppHealthSuccess"
+        },
+        {
+          "$ref": "#/definitions/GetCapabilitiesSuccess"
+        },
+        {
+          "$ref": "#/definitions/ListNetworksSuccess"
+        },
+        {
+          "$ref": "#/definitions/GetNetworkStatusSuccess"
+        },
+        {
+          "$ref": "#/definitions/ListAssetsSuccess"
+        },
+        {
+          "$ref": "#/definitions/ListWalletsSuccess"
+        },
+        {
+          "$ref": "#/definitions/CreateWalletSuccess"
+        },
+        {
+          "$ref": "#/definitions/ImportWalletSuccess"
+        },
+        {
+          "$ref": "#/definitions/GetWalletSuccess"
+        },
+        {
+          "$ref": "#/definitions/UnlockWalletSuccess"
+        },
+        {
+          "$ref": "#/definitions/LockWalletSuccess"
+        },
+        {
+          "$ref": "#/definitions/GetPublicAccountSuccess"
+        },
+        {
+          "$ref": "#/definitions/SelectPublicAccountSuccess"
+        },
+        {
+          "$ref": "#/definitions/GetPublicBalancesSuccess"
+        },
+        {
+          "$ref": "#/definitions/GetPrivateBalancesSuccess"
+        },
+        {
+          "$ref": "#/definitions/StartSyncSuccess"
+        },
+        {
+          "$ref": "#/definitions/GetSyncStatusSuccess"
+        },
+        {
+          "$ref": "#/definitions/GetArtifactStatusSuccess"
+        },
+        {
+          "$ref": "#/definitions/EnsureArtifactsSuccess"
+        },
+        {
+          "$ref": "#/definitions/PrepareShieldSuccess"
+        },
+        {
+          "$ref": "#/definitions/EstimateOperationSuccess"
+        },
+        {
+          "$ref": "#/definitions/CreateOperationSuccess"
+        },
+        {
+          "$ref": "#/definitions/ApproveOperationTokenSuccess"
+        },
+        {
+          "$ref": "#/definitions/StartProvingSuccess"
+        },
+        {
+          "$ref": "#/definitions/AuthorizeOperationSuccess"
+        },
+        {
+          "$ref": "#/definitions/SubmitOperationSuccess"
+        },
+        {
+          "$ref": "#/definitions/CancelOperationSuccess"
+        },
+        {
+          "$ref": "#/definitions/ListOperationsSuccess"
+        },
+        {
+          "$ref": "#/definitions/GetOperationSuccess"
+        },
+        {
+          "$ref": "#/definitions/ListTransactionsSuccess"
+        },
+        {
+          "$ref": "#/definitions/GetTransactionSuccess"
+        },
+        {
+          "$ref": "#/definitions/ListPendingRequestsSuccess"
+        },
+        {
+          "$ref": "#/definitions/ListContactsSuccess"
+        },
+        {
+          "$ref": "#/definitions/CreateContactSuccess"
+        },
+        {
+          "$ref": "#/definitions/UpdateContactSuccess"
+        },
+        {
+          "$ref": "#/definitions/DeleteContactSuccess"
+        },
+        {
+          "$ref": "#/definitions/GetSettingsSuccess"
+        },
+        {
+          "$ref": "#/definitions/UpdateSettingsSuccess"
+        }
       ]
     },
     "Failure": {
       "type": "object",
       "properties": {
-        "kind": {"type":"string","const":"failure"},
-        "version": {"$ref":"#/definitions/Version"},
-        "command": {"$ref":"#/definitions/Command"},
-        "requestId": {"$ref":"#/definitions/Id"},
-        "error": {"$ref":"#/definitions/Error"}
+        "kind": {
+          "type": "string",
+          "const": "failure"
+        },
+        "version": {
+          "$ref": "#/definitions/Version"
+        },
+        "command": {
+          "$ref": "#/definitions/Command"
+        },
+        "requestId": {
+          "$ref": "#/definitions/Id"
+        },
+        "error": {
+          "$ref": "#/definitions/Error"
+        }
       },
-      "required": ["kind","version","command","requestId","error"],
+      "required": [
+        "kind",
+        "version",
+        "command",
+        "requestId",
+        "error"
+      ],
       "additionalProperties": false
     }
   }

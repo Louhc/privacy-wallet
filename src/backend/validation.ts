@@ -44,6 +44,7 @@ export const READ_COMMANDS: readonly ReadCommand[] = [
   'get_operation',
   'list_transactions',
   'get_transaction',
+  'list_pending_requests',
   'list_contacts',
   'get_settings',
 ]
@@ -53,8 +54,10 @@ export const WRITE_COMMANDS: readonly WriteCommand[] = [
   'import_wallet',
   'unlock_wallet',
   'lock_wallet',
+  'select_public_account',
   'start_sync',
   'ensure_artifacts',
+  'prepare_shield',
   'create_operation',
   'approve_operation_token',
   'start_proving',
@@ -179,7 +182,7 @@ export function validateOutgoingRequest(value: unknown): value is Request {
 export interface ReplyExpectation<C extends Command> {
   command: C
   requestId: string
-  listOperationsFilterKind?: 'browse' | 'creationKey'
+  listOperationsFilterKind?: 'browse' | 'creationKey' | 'recoveryRef'
 }
 
 export function parseReply<C extends Command>(
@@ -323,6 +326,7 @@ export function createTypedBackendClient(core: ClientDispatchCore): BackendClien
     unlockWallet: (args, options) => core.write('unlock_wallet', args, options),
     lockWallet: (args, options) => core.write('lock_wallet', args, options),
     getPublicAccount: (args, options) => core.read('get_public_account', args, options),
+    selectPublicAccount: (args, options) => core.write('select_public_account', args, options),
     getPublicBalances: (args, options) => core.read('get_public_balances', args, options),
     getPrivateBalances: (args, options) => core.read('get_private_balances', args, options),
 
@@ -331,6 +335,7 @@ export function createTypedBackendClient(core: ClientDispatchCore): BackendClien
     getArtifactStatus: (args, options) => core.read('get_artifact_status', args, options),
     ensureArtifacts: (args, options) => core.write('ensure_artifacts', args, options),
 
+    prepareShield: (args, options) => core.write('prepare_shield', args, options),
     estimateOperation: (args, options) => core.read('estimate_operation', args, options),
     createOperation: (args, options) => core.write('create_operation', args, options),
     approveOperationToken: (args, options) => core.write('approve_operation_token', args, options),
@@ -342,6 +347,7 @@ export function createTypedBackendClient(core: ClientDispatchCore): BackendClien
     getOperation: (args, options) => core.read('get_operation', args, options),
     listTransactions: (args, options) => core.read('list_transactions', args, options),
     getTransaction: (args, options) => core.read('get_transaction', args, options),
+    listPendingRequests: (args, options) => core.read('list_pending_requests', args, options),
 
     listContacts: (args, options) => core.read('list_contacts', args, options),
     createContact: (args, options) => core.write('create_contact', args, options),

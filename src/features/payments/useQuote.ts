@@ -1,5 +1,10 @@
 import { useLayoutEffect, useReducer, useRef, useState } from 'react'
-import type { BackendClient, Intent, Quote } from '../../backend/client'
+import type {
+  AuthorizationInteraction,
+  BackendClient,
+  Intent,
+  Quote,
+} from '../../backend/client'
 import { canonicalValueEqual } from '../../session/records'
 import type { PaymentRecovery } from '../../session/recovery'
 
@@ -16,11 +21,34 @@ async function prerequisites(client: BackendClient, quote: Quote) {
   const { scope } = intent
   const status = await client.getNetworkStatus({ chainId: scope.chainId })
   if (!status.ok || !status.result.available || status.result.chainId !== scope.chainId) return false
-  if (intent.kind === 'shield') return canonicalValueEqual(status.result.shieldSpender, intent.spender)
+  if (status.result.deploymentId !== quote.deploymentId) return false
+  if (intent.kind === 'shield') {
+    if (!canonicalValueEqual(status.result.shieldSpender, intent.spender)) return false
+    const account = await client.getPublicAccount({ scope })
+    if (
+      !account.ok ||
+      account.result.kind !== 'linked' ||
+      account.result.accountId !== intent.accountId ||
+      !account.result.signerAvailable ||
+      account.result.shieldPreparation === 'required'
+    ) {
+      return false
+    }
+    return true
+  }
+  if (!status.result.methods.includes(intent.method)) return false
+  if (quote.broadcaster && !status.result.feeAssets.includes(quote.broadcaster.feeAssetId)) return false
   if (!status.result.proofResources.every(req => resources.some(ref =>
     req.resourceId === ref.resourceId && req.version === ref.version))) return false
   const sync = await client.getSyncStatus({ scope })
-  if (!sync.ok || !canonicalValueEqual(sync.result.scope, scope) || sync.result.stage !== 'ready') return false
+  if (
+    !sync.ok ||
+    !canonicalValueEqual(sync.result.scope, scope) ||
+    sync.result.stage !== 'ready' ||
+    sync.result.eligibilityStage !== 'ready'
+  ) {
+    return false
+  }
   for (const resourceRef of resources) {
     if (!canonicalValueEqual(resourceRef.scope, scope)) return false
     const artifact = await client.getArtifactStatus({ resourceRef })
@@ -124,7 +152,11 @@ export function useQuote({ client, recovery, intent, configEpoch, nowMs = Date.n
     update()
   }
 
-  async function advance(action: 'create' | 'authorize' | 'submit', candidate: Quote | null) {
+  async function advance(
+    action: 'create' | 'authorize' | 'submit',
+    candidate: Quote | null,
+    authorizationInteraction?: AuthorizationInteraction,
+  ) {
     if (pendingCheck.current || recovery.blocked() || !candidate) return
     if (!valid(candidate)) {
       invalidate()
@@ -140,7 +172,11 @@ export function useQuote({ client, recovery, intent, configEpoch, nowMs = Date.n
         invalidate()
         return
       }
-      await recovery.execute(action, structuredClone(candidate))
+      await recovery.execute(
+        action,
+        structuredClone(candidate),
+        authorizationInteraction !== undefined ? { authorizationInteraction } : undefined,
+      )
     } finally {
       pendingCheck.current = false
       sync()
@@ -164,7 +200,7 @@ export function useQuote({ client, recovery, intent, configEpoch, nowMs = Date.n
     quote, snapshot: recovery.snapshot(), blocked: recovery.blocked() || pendingCheck.current,
     estimate, invalidate, reconcile, cancel,
     confirm: (reviewed: Quote) => advance('create', reviewed),
-    authorize: () => advance('authorize', quote),
+    authorize: (interaction?: AuthorizationInteraction) => advance('authorize', quote, interaction),
     submit: () => advance('submit', quote),
   }
 }

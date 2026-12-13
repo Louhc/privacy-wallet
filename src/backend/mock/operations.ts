@@ -23,6 +23,8 @@ export interface MockOperationRecord {
   allowedNext: OperationNextAction[]
   authorization: OperationAuthorization
   reserved: Value[]
+  expectedChange?: Value[]
+  proofCount?: UInt
   transactionIds: Id[]
   progress?: Progress
   updatedAt: Utc
@@ -39,6 +41,8 @@ export interface CreateOperationRecordParams {
   allowedNext?: readonly OperationNextAction[]
   authorization?: OperationAuthorization
   reserved?: readonly Value[]
+  expectedChange?: readonly Value[]
+  proofCount?: UInt
   transactionIds?: readonly Id[]
   progress?: Progress
   revision?: bigint
@@ -51,11 +55,86 @@ export interface UpdateOperationRecordPatch {
   allowedNext?: readonly OperationNextAction[]
   authorization?: OperationAuthorization
   reserved?: readonly Value[]
+  expectedChange?: readonly Value[]
+  clearExpectedChange?: boolean
+  proofCount?: UInt
   transactionIds?: readonly Id[]
   progress?: Progress
   clearProgress?: boolean
   broadcastAttempted?: boolean
   revision?: bigint
+}
+
+function normalizeAuthorization(auth: OperationAuthorization): OperationAuthorization {
+  return {
+    privateSpend: auth.privateSpend,
+    publicSign: auth.publicSign,
+    ...(auth.nextPurpose !== undefined ? { nextPurpose: auth.nextPurpose } : {}),
+    ...(auth.interactionRef !== undefined ? { interactionRef: auth.interactionRef } : {}),
+  }
+}
+
+export function defaultAuthorizationForOperation(
+  quote: Quote,
+  state: OpState,
+): OperationAuthorization {
+  const { intent } = quote
+  const grantedStates: readonly OpState[] = [
+    'ready', 'submitting', 'uncertain', 'pending', 'completed', 'reversed',
+  ]
+  const invalidatedStates: readonly OpState[] = ['reviewRequired', 'cancelled', 'failed']
+
+  if (intent.kind === 'shield') {
+    if (grantedStates.includes(state)) {
+      return { privateSpend: 'notRequired', publicSign: 'granted' }
+    }
+    if (invalidatedStates.includes(state)) {
+      return { privateSpend: 'notRequired', publicSign: 'invalidated' }
+    }
+    if (state === 'awaitingAuthorization') {
+      return { privateSpend: 'notRequired', publicSign: 'pending', nextPurpose: 'publicSign' }
+    }
+    if (state === 'created' && quote.approval === undefined) {
+      return { privateSpend: 'notRequired', publicSign: 'none', nextPurpose: 'publicSign' }
+    }
+    return { privateSpend: 'notRequired', publicSign: 'none' }
+  }
+
+  const needsPublicSign = intent.method === 'selfRelay'
+  if (grantedStates.includes(state)) {
+    return {
+      privateSpend: 'granted',
+      publicSign: needsPublicSign ? 'granted' : 'notRequired',
+    }
+  }
+  if (invalidatedStates.includes(state)) {
+    return {
+      privateSpend: 'invalidated',
+      publicSign: needsPublicSign ? 'invalidated' : 'notRequired',
+    }
+  }
+  if (state === 'awaitingAuthorization') {
+    return {
+      privateSpend: 'pending',
+      publicSign: needsPublicSign ? 'none' : 'notRequired',
+      nextPurpose: 'privateSpend',
+    }
+  }
+  return {
+    privateSpend: 'none',
+    publicSign: needsPublicSign ? 'none' : 'notRequired',
+  }
+}
+
+export function invalidateOperationAuthorization(quote: Quote): OperationAuthorization {
+  const { intent } = quote
+  if (intent.kind === 'shield') {
+    return { privateSpend: 'notRequired', publicSign: 'invalidated' }
+  }
+  return {
+    privateSpend: 'invalidated',
+    publicSign: intent.method === 'selfRelay' ? 'invalidated' : 'notRequired',
+  }
 }
 
 function deduplicateIds(ids: readonly Id[]): Id[] {
@@ -188,8 +267,14 @@ export function createOperationRecord(params: CreateOperationRecordParams): Mock
     quote: structuredClone(params.quote),
     state: initialState,
     allowedNext,
-    authorization: params.authorization ?? 'none',
+    authorization: normalizeAuthorization(
+      params.authorization ?? defaultAuthorizationForOperation(params.quote, initialState),
+    ),
     reserved: params.reserved ? params.reserved.map(val => structuredClone(val)) : [],
+    ...(params.expectedChange !== undefined
+      ? { expectedChange: params.expectedChange.map(val => structuredClone(val)) }
+      : {}),
+    ...(params.proofCount !== undefined ? { proofCount: params.proofCount } : {}),
     transactionIds: params.transactionIds ? deduplicateIds(params.transactionIds) : [],
     ...(params.progress !== undefined ? { progress: normalizeProgress(params.progress) } : {}),
     updatedAt: params.nowUtc,
@@ -235,16 +320,28 @@ export function updateOperationRecord(
         ? normalizeProgress(record.progress)
         : undefined
 
+  const nextExpectedChange = patch.clearExpectedChange
+    ? undefined
+    : patch.expectedChange !== undefined
+      ? patch.expectedChange.map(val => structuredClone(val))
+      : record.expectedChange !== undefined
+        ? record.expectedChange.map(val => structuredClone(val))
+        : undefined
+
+  const nextProofCount = patch.proofCount ?? record.proofCount
+
   return {
     operationId: record.operationId,
     quote: structuredClone(record.quote),
     state: nextState,
     allowedNext: nextAllowed,
-    authorization: patch.authorization ?? record.authorization,
+    authorization: normalizeAuthorization(patch.authorization ?? record.authorization),
     reserved:
       patch.reserved !== undefined
         ? patch.reserved.map(val => structuredClone(val))
         : record.reserved.map(val => structuredClone(val)),
+    ...(nextExpectedChange !== undefined ? { expectedChange: nextExpectedChange } : {}),
+    ...(nextProofCount !== undefined ? { proofCount: nextProofCount } : {}),
     transactionIds:
       patch.transactionIds !== undefined
         ? deduplicateIds(patch.transactionIds)
@@ -278,8 +375,12 @@ export function toOperationSnapshot(record: MockOperationRecord): Operation {
     quote: structuredClone(record.quote),
     state: record.state,
     allowedNext: [...record.allowedNext],
-    authorization: record.authorization,
+    authorization: normalizeAuthorization(record.authorization),
     reserved: record.reserved.map(val => structuredClone(val)),
+    ...(record.expectedChange !== undefined
+      ? { expectedChange: record.expectedChange.map(val => structuredClone(val)) }
+      : {}),
+    ...(record.proofCount !== undefined ? { proofCount: record.proofCount } : {}),
     transactionIds: [...record.transactionIds],
     ...(record.progress !== undefined ? { progress: normalizeProgress(record.progress) } : {}),
     updatedAt: record.updatedAt,
@@ -299,8 +400,12 @@ export function fromOperationSnapshot(
     quote: structuredClone(snapshot.quote),
     state: snapshot.state,
     allowedNext: [...snapshot.allowedNext],
-    authorization: snapshot.authorization,
+    authorization: normalizeAuthorization(snapshot.authorization),
     reserved: snapshot.reserved.map(val => structuredClone(val)),
+    ...(snapshot.expectedChange !== undefined
+      ? { expectedChange: snapshot.expectedChange.map(val => structuredClone(val)) }
+      : {}),
+    ...(snapshot.proofCount !== undefined ? { proofCount: snapshot.proofCount } : {}),
     transactionIds: deduplicateIds(snapshot.transactionIds),
     ...(snapshot.progress !== undefined ? { progress: normalizeProgress(snapshot.progress) } : {}),
     updatedAt: snapshot.updatedAt,
@@ -329,6 +434,20 @@ export function validateOperationSnapshot(op: Operation): boolean {
     ) {
       return false
     }
+  }
+  if (op.expectedChange !== undefined) {
+    for (const val of op.expectedChange) {
+      if (
+        val.chainId !== expectedChainId ||
+        !isCanonicalId(val.assetId) ||
+        !isCanonicalUInt(val.units)
+      ) {
+        return false
+      }
+    }
+  }
+  if (op.proofCount !== undefined && !isCanonicalUInt(op.proofCount)) {
+    return false
   }
   if (op.progress !== undefined) {
     if (!isCanonicalUInt(op.progress.sequence)) return false

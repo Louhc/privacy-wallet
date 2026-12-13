@@ -1,14 +1,27 @@
 import type { Intent, Quote, SafeError } from '../client'
 import type { ExecutionStore } from './execution'
-import { updateOperationRecord, type MockOperationRecord } from './operations'
-import { currentAllowance, publicBalancesKey } from './public-balances'
 import {
-  additionalProofResourcesForIntent, areIntentsEqual, areQuotesEqual, buildScopedResources,
-  isCanonicalUInt, isQuoteExpired,
+  invalidateOperationAuthorization,
+  updateOperationRecord,
+  type MockOperationRecord,
+} from './operations'
+import { currentAllowance, publicAccountKey, publicBalancesKey } from './public-balances'
+import {
+  additionalProofResourcesForIntent,
+  areIntentsEqual,
+  areQuotesEqual,
+  buildScopedResources,
+  doesWalletOwnPrivateAddress,
+  isCanonicalUInt,
+  isQuoteExpired,
 } from './quotes'
 
 export const changed: SafeError = { code: 'changed', message: 'review', retry: 'newReview' }
 export const conflict: SafeError = { code: 'conflict', message: 'refresh', retry: 'reconcile' }
+
+function areDestinationsEqual(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b)
+}
 
 export function checkQuote(
   store: ExecutionStore, intent: Intent, quote: Quote,
@@ -23,11 +36,83 @@ export function checkQuote(
   const network = store.networks.get(intent.scope.chainId)
   const status = network?.status
   if (!network || !status?.available) return { code: 'unavailable', message: 'refresh', retry: 'readAgain' }
+  if (quote.deploymentId !== status.deploymentId) return changed
+
   const asset = network.assets.find(a => a.assetId === intent.assetId && a.chainId === status.chainId)
-  if (!asset || (saved.assetDecimals !== undefined && asset.decimals !== saved.assetDecimals)) return changed
+  if (
+    !asset ||
+    (saved.assetDecimals !== undefined && asset.decimals !== saved.assetDecimals) ||
+    (saved.assetContract !== undefined &&
+      (asset.contract.chainId !== saved.assetContract.chainId ||
+        asset.contract.value !== saved.assetContract.value))
+  ) {
+    return changed
+  }
+
+  if (status.limits) {
+    const units = BigInt(intent.units)
+    if (intent.kind === 'shield') {
+      if (status.limits.minShieldUnits !== undefined && units < BigInt(status.limits.minShieldUnits)) {
+        return changed
+      }
+      if (status.limits.maxShieldUnits !== undefined && units > BigInt(status.limits.maxShieldUnits)) {
+        return changed
+      }
+    } else if (
+      status.limits.maxPaymentUnits !== undefined &&
+      units > BigInt(status.limits.maxPaymentUnits)
+    ) {
+      return changed
+    }
+  }
+
+  const linkedAccount = store.publicStore.publicAccounts.get(
+    publicAccountKey(intent.scope.walletId, intent.scope.chainId),
+  )
+
+  if (quote.gasTerms) {
+    if (
+      quote.gasTerms.estimatedGas.chainId !== status.chainId ||
+      quote.gasTerms.estimatedGas.assetId !== status.gasAsset.assetId ||
+      quote.gasTerms.maxGasCeiling.chainId !== status.chainId ||
+      quote.gasTerms.maxGasCeiling.assetId !== status.gasAsset.assetId ||
+      BigInt(quote.gasTerms.maxGasCeiling.units) < BigInt(quote.gasTerms.estimatedGas.units)
+    ) {
+      return changed
+    }
+    if (
+      linkedAccount?.kind !== 'linked' ||
+      linkedAccount.accountId !== quote.gasTerms.accountId
+    ) {
+      return changed
+    }
+  }
+
+  for (const fee of quote.fees) {
+    if (
+      (fee.category === 'gas' || fee.category === 'approval') &&
+      (fee.value.chainId !== status.chainId || fee.value.assetId !== status.gasAsset.assetId)
+    ) {
+      return changed
+    }
+  }
+
   if (intent.kind === 'shield') {
     const spender = status.shieldSpender
     if (spender?.chainId !== intent.scope.chainId || spender.value !== intent.spender.value) return changed
+    if (linkedAccount?.kind !== 'linked' || linkedAccount.accountId !== intent.accountId) return changed
+    if (linkedAccount.shieldPreparation === 'required') return changed
+    const wallet = store.wallets.get(intent.scope.walletId)
+    if (wallet && quote.beneficiary !== undefined) {
+      const expectedBeneficiary = doesWalletOwnPrivateAddress(
+        wallet.addresses,
+        intent.destination,
+        intent.scope.chainId,
+      )
+        ? 'self'
+        : 'external'
+      if (quote.beneficiary !== expectedBeneficiary) return changed
+    }
     if (!quote.approval) {
       const balances = store.publicStore.publicBalances.get(publicBalancesKey(
         intent.scope.walletId, intent.scope.chainId, intent.accountId,
@@ -40,7 +125,61 @@ export function checkQuote(
       }
     }
   } else {
-    if (!store.readiness.getCapabilities().methods.includes(intent.method)) return changed
+    if (
+      !store.readiness.getCapabilities().methods.includes(intent.method) ||
+      !status.methods.includes(intent.method)
+    ) {
+      return changed
+    }
+    if (intent.kind === 'transfer' && quote.senderVisibility !== undefined) {
+      if (
+        status.senderVisibility !== undefined &&
+        !status.senderVisibility.includes(quote.senderVisibility)
+      ) {
+        return changed
+      }
+      if (
+        intent.senderVisibility !== undefined &&
+        intent.senderVisibility !== quote.senderVisibility
+      ) {
+        return changed
+      }
+    }
+    if (intent.method === 'broadcaster') {
+      if (!quote.broadcaster) return changed
+      const activeBroadcaster = store.getBroadcaster(status.chainId)
+      if (
+        quote.broadcaster.broadcasterId !== activeBroadcaster.broadcasterId ||
+        !areDestinationsEqual(quote.broadcaster.feeRecipient, activeBroadcaster.feeRecipient) ||
+        !status.feeAssets.includes(quote.broadcaster.feeAssetId)
+      ) {
+        return changed
+      }
+      const feeAsset = network.assets.find(
+        a => a.chainId === status.chainId && a.assetId === quote.broadcaster!.feeAssetId,
+      )
+      if (
+        !feeAsset ||
+        !isCanonicalUInt(feeAsset.decimals) ||
+        BigInt(feeAsset.decimals) > 18n ||
+        (saved.feeAssetDecimals !== undefined && feeAsset.decimals !== saved.feeAssetDecimals)
+      ) {
+        return changed
+      }
+      for (const fee of quote.fees) {
+        if (fee.category !== 'submission') continue
+        if (fee.value.assetId !== quote.broadcaster.feeAssetId) return changed
+        if (
+          fee.recipient !== undefined &&
+          !areDestinationsEqual(fee.recipient, activeBroadcaster.feeRecipient)
+        ) {
+          return changed
+        }
+      }
+    } else if (quote.broadcaster !== undefined) {
+      return changed
+    }
+
     const current = buildScopedResources(
       intent.scope, status.proofResources, additionalProofResourcesForIntent(intent),
     )
@@ -77,7 +216,9 @@ export function guardOperation(store: ExecutionStore, op: MockOperationRecord): 
 export function requireReview(store: ExecutionStore, op: MockOperationRecord): void {
   if (op.state === 'reviewRequired' || mayHaveBroadcast(store, op)) return
   store.operations.set(op.operationId, updateOperationRecord(op, {
-    state: 'reviewRequired', authorization: 'invalidated', clearProgress: true,
+    state: 'reviewRequired',
+    authorization: invalidateOperationAuthorization(op.quote),
+    clearProgress: true,
   }, store.nowUtc()))
   store.emitRefresh('operations')
 }

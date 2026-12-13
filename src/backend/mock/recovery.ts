@@ -1,13 +1,22 @@
 import type { Operation, RequestByCommand, SafeError, Scope } from '../client'
 import { privateRecord, type ExecutionStore } from './execution'
-import { toOperationSnapshot, updateOperationRecord, type MockOperationRecord } from './operations'
+import {
+  invalidateOperationAuthorization,
+  toOperationSnapshot,
+  updateOperationRecord,
+  type MockOperationRecord,
+} from './operations'
 import { readOperationRecord, type OperationAccessAction } from './operation-access'
 import { releasePrivateReservationInStore } from './private-balances'
 import { conflict, guardOperation, invalidateOutstandingEstimates, mayHaveBroadcast } from './quote-guards'
 import { refreshApprovalStage } from './shield'
 
 function areOperationStagesEqual(a: MockOperationRecord, b: MockOperationRecord): boolean {
-  return a.state === b.state && a.authorization === b.authorization &&
+  return a.state === b.state &&
+    a.authorization.privateSpend === b.authorization.privateSpend &&
+    a.authorization.publicSign === b.authorization.publicSign &&
+    a.authorization.nextPurpose === b.authorization.nextPurpose &&
+    a.authorization.interactionRef === b.authorization.interactionRef &&
     a.allowedNext.length === b.allowedNext.length &&
     a.allowedNext.every((action, index) => action === b.allowedNext[index])
 }
@@ -78,16 +87,33 @@ export function handleCancelOperation(
   const balances = privateRecord(store, intent.scope)
   const held = balances?.reservations.filter(r => r.operationId === op.operationId &&
     r.walletId === intent.scope.walletId && r.chainId === intent.scope.chainId) ?? []
-  if (held.length !== op.reserved.length || held.some(r => !balances?.assets.some(a => a.assetId === r.assetId) ||
-    !op.reserved.some(value => value.chainId === r.chainId && value.assetId === r.assetId &&
-      value.units === r.units))) return conflict
+  const heldSums = new Map<string, bigint>()
+  for (const res of held) {
+    if (!balances?.assets.some(a => a.assetId === res.assetId)) return conflict
+    heldSums.set(res.assetId, (heldSums.get(res.assetId) ?? 0n) + BigInt(res.units))
+  }
+  const opSums = new Map<string, bigint>()
+  for (const value of op.reserved) {
+    if (value.chainId !== intent.scope.chainId) return conflict
+    opSums.set(value.assetId, (opSums.get(value.assetId) ?? 0n) + BigInt(value.units))
+  }
+  if (heldSums.size !== opSums.size) return conflict
+  for (const [assetId, sum] of heldSums) {
+    if (opSums.get(assetId) !== sum) return conflict
+  }
 
   // The mock stops unbroadcast work synchronously inside the receipt's critical section.
   // No notification, clock advance or request for cancellation can release funds by itself.
   const stopping = updateOperationRecord(op, {
-    state: 'cancelling', authorization: 'invalidated', clearProgress: true,
+    state: 'cancelling',
+    authorization: invalidateOperationAuthorization(op.quote),
+    clearProgress: true,
   }, store.nowUtc())
-  const stopped = updateOperationRecord(stopping, { state: 'cancelled', reserved: [] }, store.nowUtc())
+  const stopped = updateOperationRecord(stopping, {
+    state: 'cancelled',
+    reserved: [],
+    clearExpectedChange: true,
+  }, store.nowUtc())
   store.operations.set(op.operationId, stopped)
   releasePrivateReservationInStore(store.privateStore, intent.scope, op.operationId)
   invalidateOutstandingEstimates(store, intent)

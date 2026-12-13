@@ -1,7 +1,7 @@
 // Generated from ipc-schema.json. Do not edit.
 
 /**
- * Privacy Wallet IPC 0.2.0. One application message. Transport handles are separate.
+ * Privacy Wallet IPC 0.3.0. One application message. Transport handles are separate.
  */
 export type WalletMessage = Request | Success | Failure | Channel | Refresh;
 export type Request =
@@ -17,12 +17,14 @@ export type Request =
   | UnlockWalletRequest
   | LockWalletRequest
   | GetPublicAccountRequest
+  | SelectPublicAccountRequest
   | GetPublicBalancesRequest
   | GetPrivateBalancesRequest
   | StartSyncRequest
   | GetSyncStatusRequest
   | GetArtifactStatusRequest
   | EnsureArtifactsRequest
+  | PrepareShieldRequest
   | EstimateOperationRequest
   | CreateOperationRequest
   | ApproveOperationTokenRequest
@@ -34,22 +36,74 @@ export type Request =
   | GetOperationRequest
   | ListTransactionsRequest
   | GetTransactionRequest
+  | ListPendingRequestsRequest
   | ListContactsRequest
   | CreateContactRequest
   | UpdateContactRequest
   | DeleteContactRequest
   | GetSettingsRequest
   | UpdateSettingsRequest;
-export type Version = "0.2.0";
+export type Version = "0.3.0";
 export type Id = string;
 export type UInt = string;
+export type WalletSetup =
+  | Sample
+  | {
+      kind: "protected";
+      purpose: "createWallet";
+      walletType: "full";
+      interactionRef?: Id;
+    };
+export type SampleId = "sampleA" | "sampleB";
 export type WalletType = "full" | "viewOnly";
+export type ImportChoice =
+  | Sample
+  | {
+      kind: "protected";
+      purpose: "restoreWallet";
+      walletType: WalletType;
+      interactionRef?: Id;
+    };
+export type UnlockInteraction =
+  | {
+      kind: "sample";
+    }
+  | {
+      kind: "protected";
+      purpose: "unlockWallet";
+      interactionRef?: Id;
+    };
+export type AccountSelectionInteraction =
+  | {
+      kind: "sample";
+      accountId: Id;
+    }
+  | {
+      kind: "protected";
+      purpose: "selectAccount";
+      interactionRef?: Id;
+    }
+  | {
+      kind: "disconnect";
+    };
+export type SyncAction = "scan" | "refreshEligibility" | "retryProofs";
+export type ShieldPrepInteraction =
+  | {
+      kind: "sample";
+      purpose: "shieldPreparation";
+    }
+  | {
+      kind: "protected";
+      purpose: "shieldPreparation";
+      interactionRef?: Id;
+    };
 export type Intent =
   | {
       kind: "shield";
       scope: Scope;
       assetId: Id;
       units: Positive;
+      amountMode?: AmountMode;
       accountId: Id;
       destination: Private;
       spender: Public;
@@ -59,20 +113,62 @@ export type Intent =
       scope: Scope;
       assetId: Id;
       units: Positive;
+      amountMode?: AmountMode;
       destination: Private;
       method: Method;
+      feeAssetId?: Id;
+      accountId?: Id;
+      senderVisibility?: SenderVisibility;
     }
   | {
       kind: "unshield";
       scope: Scope;
       assetId: Id;
       units: Positive;
+      amountMode?: AmountMode;
       destination: Public;
       method: Method;
+      feeAssetId?: Id;
+      accountId?: Id;
     };
 export type Positive = string;
+export type AmountMode = "fundingTotal" | "recipientNet";
+export type Private =
+  | {
+      kind: "private";
+      applicability: "universal";
+      value: Id;
+    }
+  | {
+      kind: "private";
+      applicability: "restricted";
+      chainId: UInt;
+      value: Id;
+    };
 export type Method = "broadcaster" | "selfRelay";
+export type SenderVisibility = "hidden" | "disclosed";
+export type Destination = Public | Private;
 export type Utc = string;
+export type FundingSource =
+  | {
+      kind: "privateBalance";
+    }
+  | {
+      kind: "publicAccount";
+      accountId: Id;
+    };
+export type FeeTreatment = "included" | "additional";
+export type AuthorizationInteraction =
+  | {
+      kind: "sample";
+      purpose: OperationAuthPurpose;
+    }
+  | {
+      kind: "protected";
+      purpose: OperationAuthPurpose;
+      interactionRef?: Id;
+    };
+export type OperationAuthPurpose = "privateSpend" | "publicSign";
 export type OpState =
   | "created"
   | "approvalRequired"
@@ -89,8 +185,18 @@ export type OpState =
   | "cancelled"
   | "failed"
   | "reversed";
+export type PendingRequestContext =
+  | {
+      kind: "onboarding";
+      recoveryRef?: Id;
+    }
+  | {
+      kind: "wallet";
+      walletId: Id;
+      chainId?: UInt;
+      recoveryRef?: Id;
+    };
 export type Label = string;
-export type Destination = Public | Private;
 export type Success =
   | GetAppHealthSuccess
   | GetCapabilitiesSuccess
@@ -104,12 +210,14 @@ export type Success =
   | UnlockWalletSuccess
   | LockWalletSuccess
   | GetPublicAccountSuccess
+  | SelectPublicAccountSuccess
   | GetPublicBalancesSuccess
   | GetPrivateBalancesSuccess
   | StartSyncSuccess
   | GetSyncStatusSuccess
   | GetArtifactStatusSuccess
   | EnsureArtifactsSuccess
+  | PrepareShieldSuccess
   | EstimateOperationSuccess
   | CreateOperationSuccess
   | ApproveOperationTokenSuccess
@@ -121,14 +229,17 @@ export type Success =
   | GetOperationSuccess
   | ListTransactionsSuccess
   | GetTransactionSuccess
+  | ListPendingRequestsSuccess
   | ListContactsSuccess
   | CreateContactSuccess
   | UpdateContactSuccess
   | DeleteContactSuccess
   | GetSettingsSuccess
   | UpdateSettingsSuccess;
+export type ServiceProfile = "railgun" | "sample";
 export type Action =
   | "view"
+  | "receive"
   | "shield"
   | "transfer"
   | "unshield"
@@ -139,8 +250,11 @@ export type Action =
   | "cancel"
   | "sync"
   | "prepare"
+  | "selectAccount"
+  | "prepareShield"
   | "contacts"
   | "settings";
+export type AuthorityMode = "simulated" | "protected" | "unavailable";
 export type NetworkStatus =
   | {
       chainId: UInt;
@@ -149,9 +263,36 @@ export type NetworkStatus =
   | {
       chainId: UInt;
       available: true;
+      deploymentId: Id;
+      protocolVersion: Id;
+      gasAsset: GasAsset;
       height?: UInt;
       shieldSpender?: Public;
       proofResources: ProofRequirement[];
+      methods: Method[];
+      feeAssets: Id[];
+      /**
+       * @minItems 1
+       */
+      senderVisibility?: SenderVisibility[];
+      limits?: NetworkLimits;
+    };
+export type Onboarded =
+  | {
+      status: "completed";
+      walletId: Id;
+      next: "unlock" | "refresh" | "sync";
+      interactionRef?: Id;
+    }
+  | {
+      status: "pending" | "interrupted";
+      purpose: "createWallet" | "restoreWallet";
+      interactionRef: Id;
+    }
+  | {
+      status: "declined";
+      purpose: "createWallet" | "restoreWallet";
+      interactionRef?: Id;
     };
 export type Wallet =
   | {
@@ -177,7 +318,43 @@ export type Account =
       accountId: Id;
       address: Public;
       signerAvailable: boolean;
+      shieldPreparation: ShieldPreparationState;
     };
+export type ShieldPreparationState = "notRequired" | "required" | "ready";
+export type PublicBalances =
+  | {
+      scope: Scope;
+      accountId: Id;
+      gas: Value;
+      tokens: {
+        balance: Value;
+      }[];
+      revision: UInt;
+    }
+  | {
+      scope: Scope;
+      accountId: Id;
+      spender: Public;
+      gas: Value;
+      tokens: {
+        balance: Value;
+        allowance: UInt;
+      }[];
+      revision: UInt;
+    };
+export type EligibilityStatus = "ready" | "checking" | "degraded" | "unavailable";
+export type EligibilityReason =
+  "shieldPending" | "shieldBlocked" | "proofSubmitted" | "missingInternalProof" | "missingExternalProof" | "unknown";
+export type UnavailableRetryReason =
+  | "notNeeded"
+  | "inProgress"
+  | "networkUnavailable"
+  | "permissionDenied"
+  | "policyBlocked"
+  | "awaitingExternal"
+  | "serviceUnavailable";
+export type AuthorizationStatus =
+  "notRequired" | "none" | "pending" | "granted" | "declined" | "invalidated" | "interrupted";
 export type Lookup =
   | {
       kind: "found";
@@ -188,6 +365,66 @@ export type Lookup =
     }
   | {
       kind: "notAccepted";
+    };
+export type PendingCommand =
+  | "create_wallet"
+  | "import_wallet"
+  | "unlock_wallet"
+  | "lock_wallet"
+  | "select_public_account"
+  | "start_sync"
+  | "ensure_artifacts"
+  | "prepare_shield"
+  | "create_operation"
+  | "approve_operation_token"
+  | "start_proving"
+  | "authorize_operation"
+  | "submit_operation"
+  | "cancel_operation"
+  | "create_contact"
+  | "update_contact"
+  | "delete_contact"
+  | "update_settings";
+export type InteractionPurpose =
+  | "createWallet"
+  | "restoreWallet"
+  | "unlockWallet"
+  | "selectAccount"
+  | "shieldPreparation"
+  | "privateSpend"
+  | "publicSign";
+export type BlockedScope =
+  | {
+      kind: "onboarding";
+    }
+  | {
+      kind: "wallet";
+      walletId: Id;
+    }
+  | {
+      kind: "network";
+      scope: Scope;
+      reserved?: Value[];
+    };
+export type ResultReference =
+  | {
+      kind: "wallet";
+      walletId: Id;
+    }
+  | {
+      kind: "account";
+      scope: Scope;
+      accountId: Id;
+    }
+  | {
+      kind: "operation";
+      scope: Scope;
+      operationId: Id;
+    }
+  | {
+      kind: "transaction";
+      scope: Scope;
+      transactionId: Id;
     };
 export type Command =
   | "get_app_health"
@@ -202,12 +439,14 @@ export type Command =
   | "unlock_wallet"
   | "lock_wallet"
   | "get_public_account"
+  | "select_public_account"
   | "get_public_balances"
   | "get_private_balances"
   | "start_sync"
   | "get_sync_status"
   | "get_artifact_status"
   | "ensure_artifacts"
+  | "prepare_shield"
   | "estimate_operation"
   | "create_operation"
   | "approve_operation_token"
@@ -219,6 +458,7 @@ export type Command =
   | "get_operation"
   | "list_transactions"
   | "get_transaction"
+  | "list_pending_requests"
   | "list_contacts"
   | "create_contact"
   | "update_contact"
@@ -288,11 +528,12 @@ export interface CreateWalletRequest {
   requestId: Id;
   idempotencyKey: Id;
   args: {
-    setup: Sample;
+    setup: WalletSetup;
   };
 }
 export interface Sample {
-  sampleId: "sampleA" | "sampleB";
+  kind: "sample";
+  sampleId: SampleId;
   walletType: WalletType;
 }
 export interface ImportWalletRequest {
@@ -302,7 +543,7 @@ export interface ImportWalletRequest {
   requestId: Id;
   idempotencyKey: Id;
   args: {
-    importChoice: Sample;
+    importChoice: ImportChoice;
     scanOrigin?: {
       chainId: UInt;
       height: UInt;
@@ -326,7 +567,7 @@ export interface UnlockWalletRequest {
   idempotencyKey: Id;
   args: {
     walletId: Id;
-    unlockInteraction: "sample";
+    unlockInteraction: UnlockInteraction;
   };
 }
 export interface LockWalletRequest {
@@ -352,6 +593,17 @@ export interface Scope {
   walletId: Id;
   chainId: UInt;
 }
+export interface SelectPublicAccountRequest {
+  kind: "request";
+  version: Version;
+  command: "select_public_account";
+  requestId: Id;
+  idempotencyKey: Id;
+  args: {
+    scope: Scope;
+    interaction: AccountSelectionInteraction;
+  };
+}
 export interface GetPublicBalancesRequest {
   kind: "request";
   version: Version;
@@ -360,7 +612,7 @@ export interface GetPublicBalancesRequest {
   args: {
     scope: Scope;
     accountId: Id;
-    spender: Public;
+    spender?: Public;
   };
 }
 export interface Public {
@@ -385,6 +637,7 @@ export interface StartSyncRequest {
   idempotencyKey: Id;
   args: {
     scope: Scope;
+    action?: SyncAction;
   };
 }
 export interface GetSyncStatusRequest {
@@ -420,6 +673,18 @@ export interface EnsureArtifactsRequest {
     resourceRef: Resource;
   };
 }
+export interface PrepareShieldRequest {
+  kind: "request";
+  version: Version;
+  command: "prepare_shield";
+  requestId: Id;
+  idempotencyKey: Id;
+  args: {
+    scope: Scope;
+    accountId: Id;
+    interaction: ShieldPrepInteraction;
+  };
+}
 export interface EstimateOperationRequest {
   kind: "request";
   version: Version;
@@ -428,11 +693,6 @@ export interface EstimateOperationRequest {
   args: {
     intent: Intent;
   };
-}
-export interface Private {
-  kind: "private";
-  chainId: UInt;
-  value: Id;
 }
 export interface CreateOperationRequest {
   kind: "request";
@@ -447,20 +707,54 @@ export interface CreateOperationRequest {
 }
 export interface Quote {
   quoteId: Id;
+  deploymentId: Id;
   intent: Intent;
+  amountMode: AmountMode;
+  beneficiary?: "self" | "external";
+  senderVisibility?: SenderVisibility;
+  broadcaster?: BroadcasterTerms;
+  gasTerms?: GasTerms;
   expiresAt: Utc;
-  fees: {
-    category: "gas" | "submission" | "protocol" | "approval";
-    value: Value;
-  }[];
+  fees: QuoteFee[];
+  /**
+   * @minItems 1
+   */
+  debits: SourceDebit[];
+  expectedChange?: Value[];
+  estimatedHolds?: Value[];
   net: Value;
   approval?: Approval;
   resources: Resource[];
+}
+export interface BroadcasterTerms {
+  broadcasterId: Id;
+  feeRecipient: Destination;
+  feeAssetId: Id;
+}
+export interface GasTerms {
+  accountId: Id;
+  estimatedGas: Value;
+  maxGasCeiling: Value;
+  approvalEstimatedGas?: Value;
+  approvalMaxGasCeiling?: Value;
 }
 export interface Value {
   chainId: UInt;
   assetId: Id;
   units: UInt;
+}
+export interface QuoteFee {
+  category: "gas" | "submission" | "protocol" | "approval";
+  value: Value;
+  maxValue?: Value;
+  payer: FundingSource;
+  treatment: FeeTreatment;
+  recipient?: Destination;
+}
+export interface SourceDebit {
+  source: FundingSource;
+  value: Value;
+  maxValue?: Value;
 }
 export interface Approval {
   accountId: Id;
@@ -497,7 +791,7 @@ export interface AuthorizeOperationRequest {
   idempotencyKey: Id;
   args: {
     operationId: Id;
-    authorizationInteraction: "sample";
+    authorizationInteraction: AuthorizationInteraction;
   };
 }
 export interface SubmitOperationRequest {
@@ -535,6 +829,10 @@ export interface ListOperationsRequest {
       | {
           kind: "creationKey";
           key: Id;
+        }
+      | {
+          kind: "recoveryRef";
+          recoveryRef: Id;
         };
     page: Page;
   };
@@ -566,6 +864,16 @@ export interface GetTransactionRequest {
   requestId: Id;
   args: {
     transactionId: Id;
+  };
+}
+export interface ListPendingRequestsRequest {
+  kind: "request";
+  version: Version;
+  command: "list_pending_requests";
+  requestId: Id;
+  args: {
+    context: PendingRequestContext;
+    page: Page;
   };
 }
 export interface ListContactsRequest {
@@ -682,13 +990,19 @@ export interface GetCapabilitiesSuccess {
 }
 export interface Capabilities {
   contractVersion: Version;
+  profile: ServiceProfile;
   networks: UInt[];
   actions: Action[];
   methods: Method[];
-  signing: "simulated" | "unavailable";
+  interactions: AuthorityMode;
+  publicSigning: AuthorityMode;
+  privateSpending: AuthorityMode;
   userPreparation: boolean;
+  shieldPreparation: boolean;
   createSample: boolean;
   importSample: boolean;
+  createProtected: boolean;
+  restoreProtected: boolean;
 }
 export interface ListNetworksSuccess {
   kind: "success";
@@ -714,9 +1028,21 @@ export interface GetNetworkStatusSuccess {
   requestId: Id;
   result: NetworkStatus;
 }
+export interface GasAsset {
+  chainId: UInt;
+  assetId: Id;
+  symbol: Label;
+  decimals: UInt;
+}
 export interface ProofRequirement {
   resourceId: Id;
   version: Id;
+}
+export interface NetworkLimits {
+  maxInputs?: Positive;
+  minShieldUnits?: Positive;
+  maxShieldUnits?: Positive;
+  maxPaymentUnits?: Positive;
 }
 export interface ListAssetsSuccess {
   kind: "success";
@@ -734,6 +1060,7 @@ export interface ListAssetsSuccess {
 export interface Asset {
   chainId: UInt;
   assetId: Id;
+  contract: Public;
   symbol: Label;
   decimals: UInt;
 }
@@ -761,10 +1088,6 @@ export interface CreateWalletSuccess {
   command: "create_wallet";
   requestId: Id;
   result: Onboarded;
-}
-export interface Onboarded {
-  walletId: Id;
-  next: "unlock" | "refresh" | "sync";
 }
 export interface ImportWalletSuccess {
   kind: "success";
@@ -805,23 +1128,19 @@ export interface GetPublicAccountSuccess {
   requestId: Id;
   result: Account;
 }
+export interface SelectPublicAccountSuccess {
+  kind: "success";
+  version: Version;
+  command: "select_public_account";
+  requestId: Id;
+  result: Account;
+}
 export interface GetPublicBalancesSuccess {
   kind: "success";
   version: Version;
   command: "get_public_balances";
   requestId: Id;
   result: PublicBalances;
-}
-export interface PublicBalances {
-  scope: Scope;
-  accountId: Id;
-  spender: Public;
-  gas: Value;
-  tokens: {
-    balance: Value;
-    allowance: UInt;
-  }[];
-  revision: UInt;
 }
 export interface GetPrivateBalancesSuccess {
   kind: "success";
@@ -832,14 +1151,24 @@ export interface GetPrivateBalancesSuccess {
 }
 export interface PrivateBalances {
   scope: Scope;
+  eligibilityStatus: EligibilityStatus;
   assets: {
     assetId: Id;
     spendable: UInt;
     incoming: UInt;
     pendingDeposit: UInt;
     reserved: UInt;
+    ineligible: UInt;
+    eligibility: EligibilityEntry[];
   }[];
   revision: UInt;
+}
+export interface EligibilityEntry {
+  reason: EligibilityReason;
+  units: Positive;
+  bucket: "incoming" | "pendingDeposit" | "ineligible";
+  recoveryAction?: SyncAction;
+  unavailableReason?: UnavailableRetryReason;
 }
 export interface StartSyncSuccess {
   kind: "success";
@@ -854,8 +1183,11 @@ export interface Sync {
   current: UInt;
   target: UInt;
   stage: "idle" | "syncing" | "ready" | "stale" | "failed";
+  eligibilityStage: EligibilityStatus;
+  supportedActions: SyncAction[];
   updatedAt: Utc;
   canRetry: boolean;
+  unavailableReason?: UnavailableRetryReason;
   revision: UInt;
 }
 export interface GetSyncStatusSuccess {
@@ -876,6 +1208,7 @@ export interface Artifact {
   resourceRef: Resource;
   stage: "missing" | "fetching" | "verifying" | "verified" | "failed";
   canRetry: boolean;
+  unavailableReason?: UnavailableRetryReason;
   revision: UInt;
 }
 export interface EnsureArtifactsSuccess {
@@ -884,6 +1217,21 @@ export interface EnsureArtifactsSuccess {
   command: "ensure_artifacts";
   requestId: Id;
   result: Artifact;
+}
+export interface PrepareShieldSuccess {
+  kind: "success";
+  version: Version;
+  command: "prepare_shield";
+  requestId: Id;
+  result: ShieldPreparation;
+}
+export interface ShieldPreparation {
+  scope: Scope;
+  accountId: Id;
+  purpose: "shieldPreparation";
+  status: "ready" | "pending" | "declined" | "interrupted";
+  interactionRef?: Id;
+  revision: UInt;
 }
 export interface EstimateOperationSuccess {
   kind: "success";
@@ -904,12 +1252,20 @@ export interface Operation {
   quote: Quote;
   state: OpState;
   allowedNext: ("approve" | "prove" | "authorize" | "submit" | "cancel" | "refresh" | "review")[];
-  authorization: "none" | "pending" | "granted" | "declined" | "invalidated";
+  authorization: OperationAuthorization;
   reserved: Value[];
+  expectedChange?: Value[];
+  proofCount?: UInt;
   transactionIds: Id[];
   progress?: Progress;
   updatedAt: Utc;
   revision: UInt;
+}
+export interface OperationAuthorization {
+  privateSpend: AuthorizationStatus;
+  publicSign: AuthorizationStatus;
+  nextPurpose?: OperationAuthPurpose;
+  interactionRef?: Id;
 }
 export interface Progress {
   stage: "queued" | "syncing" | "fetching" | "verifying" | "proving" | "submitting" | "waiting";
@@ -991,13 +1347,19 @@ export interface ListTransactionsSuccess {
 }
 export interface Transaction {
   transactionId: Id;
-  operationId: Id;
+  operationId?: Id;
+  attributionId?: Id;
   scope: Scope;
-  role: "approval" | "deposit" | "transfer" | "unshield";
+  role: "approval" | "deposit" | "transfer" | "unshield" | "receive" | "change";
+  source: "local" | "scanned";
+  value: Value;
+  fee?: Value;
+  change?: Value;
   state: "pending" | "unknown" | "included" | "confirmed" | "failed" | "replaced" | "dropped" | "reversed";
   hash?: Id;
   confirmations?: UInt;
   replacementId?: Id;
+  updatedAt?: Utc;
   revision: UInt;
 }
 export interface GetTransactionSuccess {
@@ -1006,6 +1368,31 @@ export interface GetTransactionSuccess {
   command: "get_transaction";
   requestId: Id;
   result: Transaction;
+}
+export interface ListPendingRequestsSuccess {
+  kind: "success";
+  version: Version;
+  command: "list_pending_requests";
+  requestId: Id;
+  result: {
+    /**
+     * @maxItems 50
+     */
+    items: PendingRequest[];
+    nextCursor?: Id;
+  };
+}
+export interface PendingRequest {
+  recoveryRef: Id;
+  category: "interaction" | "write";
+  command: PendingCommand;
+  purpose?: InteractionPurpose;
+  state: "pending" | "unresolved" | "interrupted" | "resolved" | "notAccepted";
+  blockedScope: BlockedScope;
+  nextAction: "wait" | "reconcile" | "readOperation" | "readWallet" | "cancelOrRetry" | "newReview";
+  resultRef?: ResultReference;
+  updatedAt: Utc;
+  revision: UInt;
 }
 export interface ListContactsSuccess {
   kind: "success";
@@ -1090,7 +1477,11 @@ export interface Error {
     | "unsupported"
     | "notFound"
     | "declined"
-    | "failed";
+    | "failed"
+    | "pending"
+    | "stale"
+    | "blocked"
+    | "interrupted";
   message: "refresh" | "unlock" | "checkInput" | "review" | "wait" | "contactSupport" | "unavailable";
   retry: "never" | "readAgain" | "reconcile" | "newReview";
 }

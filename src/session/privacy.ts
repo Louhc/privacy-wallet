@@ -72,6 +72,10 @@ const SAFE_ERROR_TITLES: Record<SafeError['code'], string> = {
   notFound: 'Record not found',
   declined: 'Request declined',
   failed: 'Operation failed',
+  pending: 'Request pending',
+  stale: 'Stale state',
+  blocked: 'Action blocked',
+  interrupted: 'Request interrupted',
 }
 
 const SAFE_MESSAGE_GUIDANCE: Record<SafeError['message'], string> = {

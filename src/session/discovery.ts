@@ -238,6 +238,7 @@ export function createDiscoveryController(
   ): Promise<boolean> {
     const prevChainId = state.selectedChainId
     const prevSpender = state.shieldSpender
+    const prevDeploymentId = state.status?.available ? state.status.deploymentId : null
     const prevProofResources = state.commonProofRequirements
     const hadShieldConsent = state.shieldConsentValid
     const hadPrivateConsent = state.privateSpendConsentValid
@@ -441,6 +442,7 @@ export function createDiscoveryController(
     }
 
     const commonProofRequirements = structuredClone(status.proofResources)
+    const deploymentChanged = prevDeploymentId !== null && prevDeploymentId !== status.deploymentId
     const spenderChanged = !canonicalValueEqual(prevSpender, shieldSpender)
     const proofRequirementsChanged = !canonicalValueEqual(
       prevProofResources,
@@ -448,8 +450,8 @@ export function createDiscoveryController(
     )
     const chainChanged = prevChainId !== chainId
 
-    const allowanceInvalidated = chainChanged || spenderChanged || spenderState !== 'valid'
-    const proofReadinessInvalidated = chainChanged || proofRequirementsChanged
+    const allowanceInvalidated = chainChanged || deploymentChanged || spenderChanged || spenderState !== 'valid'
+    const proofReadinessInvalidated = chainChanged || deploymentChanged || proofRequirementsChanged
     const nextShieldConsentValid = hadShieldConsent && !allowanceInvalidated
     const nextPrivateConsentValid = hadPrivateConsent && !proofReadinessInvalidated
 
@@ -473,7 +475,7 @@ export function createDiscoveryController(
 
     if (
       (reason !== 'select' && (allowanceInvalidated || proofReadinessInvalidated)) ||
-      (prevChainId !== null && (spenderChanged || proofRequirementsChanged))
+      (prevChainId !== null && (deploymentChanged || spenderChanged || proofRequirementsChanged))
     ) {
       emitInvalidation({
         reason: reason === 'select' ? 'configChange' : reason,

@@ -13,6 +13,7 @@ import { createMockClient, createMockService } from '../../src/backend/mock/serv
 import {
   SAMPLE_ASSET_SETH,
   SAMPLE_ASSET_SUSD,
+  SAMPLE_AVAILABLE_NETWORK_STATUS,
   SAMPLE_CHAIN_ID,
   SAMPLE_GAS_ASSET_ID,
   SAMPLE_NETWORK,
@@ -38,6 +39,7 @@ const linkedAccount: Account = {
   accountId: ACCOUNT_ID,
   address: { kind: 'public', chainId: SAMPLE_CHAIN_ID, value: 'sample-pub-addr-a' },
   signerAvailable: true,
+  shieldPreparation: 'notRequired',
 }
 
 function publicBalances(overrides?: {
@@ -98,7 +100,7 @@ describe('Shield amount and private destination entry (T076)', () => {
         publicBalances={publicBalances()}
         publicBalancesError={null}
         spender={{ ...SAMPLE_SHIELD_SPENDER }}
-        walletAddresses={[{ kind: 'private', chainId: SAMPLE_CHAIN_ID, value: 'sample-priv-addr-a' }]}
+        walletAddresses={[{ kind: 'private', applicability: 'restricted', chainId: SAMPLE_CHAIN_ID, value: 'sample-priv-addr-a' }]}
         permissions={new Set(permissions)}
         gates={gates}
         onSubmit={onSubmit}
@@ -138,7 +140,7 @@ describe('Shield amount and private destination entry (T076)', () => {
       units: '5000000',
       accountId: ACCOUNT_ID,
       spender: SAMPLE_SHIELD_SPENDER,
-      destination: { kind: 'private', chainId: SAMPLE_CHAIN_ID, value: 'sample-priv-addr-a' },
+      destination: { kind: 'private', applicability: 'restricted', chainId: SAMPLE_CHAIN_ID, value: 'sample-priv-addr-a' },
     })
 
     // Zero network gas blocks review instead of being treated as sufficient.
@@ -186,8 +188,8 @@ describe('Shield amount and private destination entry (T076)', () => {
         publicBalancesError={null}
         spender={{ ...SAMPLE_SHIELD_SPENDER }}
         walletAddresses={[
-          { kind: 'private', chainId: SAMPLE_CHAIN_ID, value: 'sample-priv-addr-a' },
-          { kind: 'private', chainId: '2002', value: 'sample-priv-addr-other-chain' },
+          { kind: 'private', applicability: 'restricted', chainId: SAMPLE_CHAIN_ID, value: 'sample-priv-addr-a' },
+          { kind: 'private', applicability: 'restricted', chainId: '2002', value: 'sample-priv-addr-other-chain' },
         ]}
         permissions={new Set(['view', 'shield'])}
         gates={gates}
@@ -223,7 +225,7 @@ describe('Shield amount and private destination entry (T076)', () => {
     await user.click(within(form).getByRole('button', { name: /continue to review/i }))
     expect(onSubmit).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        destination: { kind: 'private', chainId: SAMPLE_CHAIN_ID, value: 'sample-priv-addr-manual' },
+        destination: { kind: 'private', applicability: 'restricted', chainId: SAMPLE_CHAIN_ID, value: 'sample-priv-addr-manual' },
       }),
     )
   })
@@ -244,7 +246,7 @@ function renderFlow(service = createMockService()) {
       network={{ ...SAMPLE_NETWORK }}
       assets={assets}
       spender={{ ...SAMPLE_SHIELD_SPENDER }}
-      walletAddresses={[{ kind: 'private', chainId: SAMPLE_CHAIN_ID, value: 'sample-priv-addr-a' }]}
+      walletAddresses={[{ kind: 'private', applicability: 'restricted', chainId: SAMPLE_CHAIN_ID, value: 'sample-priv-addr-a' }]}
       permissions={permissions}
       gates={gatesFor(service)}
       locked={false}
@@ -515,7 +517,7 @@ describe('Shield spender and allowance binding (T076)', () => {
     await user.click(within(approval).getByLabelText(/i consent to this exact token approval/i))
 
     service.setNetworkStatus(SCOPE.chainId, {
-      chainId: SCOPE.chainId,
+      ...SAMPLE_AVAILABLE_NETWORK_STATUS,
       available: true,
       height: '1005',
       shieldSpender: { kind: 'public', chainId: SCOPE.chainId, value: 'sample-spender-rotated' },
@@ -535,8 +537,77 @@ describe('Shield spender and allowance binding (T076)', () => {
 describe('Shield public balance keying (T076)', () => {
   it('reads the allowance for the current spender only', () => {
     const balances = publicBalances()
+    if (!('spender' in balances)) throw new Error('expected spender allowances')
     const spenderKey = spenderAllowanceKey(SAMPLE_SHIELD_SPENDER)
     expect(spenderKey).toBe('1001:sample-spender-1001')
     expect(balances.tokens[0]!.allowance).toBe('10000000')
+  })
+})
+
+describe('ShieldFlow protected preparation and third-party attribution (T134)', () => {
+  it('blocks quoting until protected prepare_shield completes and allows refusal without payment approval', async () => {
+    const user = userEvent.setup()
+    const service = createMockService()
+    service.setCapabilities({
+      ...service.getCapabilitiesSnapshot(),
+      interactions: 'protected',
+      publicSigning: 'protected',
+      privateSpending: 'protected',
+      shieldPreparation: true,
+      createSample: false,
+      importSample: false,
+      createProtected: true,
+      restoreProtected: true,
+    })
+    service.setPublicAccount(SCOPE.walletId, SCOPE.chainId, {
+      ...linkedAccount,
+      shieldPreparation: 'required',
+    })
+    const client = createMockClient(service)
+    const coordinator = createWriteCoordinator(client)
+    const gates = evaluateCapabilityGates(service.getCapabilitiesSnapshot(), {
+      allowSampleInteractions: false,
+    })
+
+    render(
+      <ShieldFlow
+        client={client}
+        coordinator={coordinator}
+        scope={SCOPE}
+        generation={1}
+        network={{ ...SAMPLE_NETWORK }}
+        assets={assets}
+        spender={{ ...SAMPLE_SHIELD_SPENDER }}
+        walletAddresses={[{ kind: 'private', applicability: 'universal', value: 'sample-priv-addr-a' }]}
+        permissions={new Set(['view', 'shield', 'approve', 'authorize', 'submit', 'cancel', 'prepareShield'])}
+        gates={gates}
+        locked={false}
+        nowMs={() => service.runtime.nowMs()}
+      />,
+    )
+
+    const prepPanel = await screen.findByTestId('shield-preparation-panel')
+    expect(prepPanel).toHaveTextContent('shieldPreparation')
+    expect(screen.getByRole('button', { name: /request estimate/i })).toBeDisabled()
+
+    // Refusal approves no payment and creates zero operations.
+    const initialOps = service.listOperationRecords().length
+    await user.click(within(prepPanel).getByRole('button', { name: /refuse preparation/i }))
+    expect(prepPanel).toHaveTextContent(/no payment or approval was authorized/i)
+    expect(service.listOperationRecords()).toHaveLength(initialOps)
+
+    // Declined service response keeps preparation required.
+    service.setNextShieldPreparationOutcome('declined')
+    await user.click(within(prepPanel).getByRole('button', { name: /prepare account for shield/i }))
+    await waitFor(() => {
+      expect(prepPanel).toHaveTextContent(/declined/i)
+    })
+
+    // Successful protected preparation clears the gate and enables protected public signing.
+    await user.click(within(prepPanel).getByRole('button', { name: /prepare account for shield/i }))
+    await waitFor(() => {
+      expect(screen.queryByTestId('shield-preparation-panel')).toBeNull()
+    })
+    expect(screen.queryByRole('button', { name: /sample/i })).toBeNull()
   })
 })

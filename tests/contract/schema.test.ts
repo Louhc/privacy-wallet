@@ -101,7 +101,7 @@ function verifyInventory(document: string, schema: IpcSchema): { reads: number; 
   const rowRegex = /^\| (W )?`(\w+)\(([^)]*)\)` \| `([^`]+)`/gm
   const rows = [...document.matchAll(rowRegex)]
 
-  if (rows.length !== 35 || names.length !== 35 || new Set(names).size !== 35) {
+  if (rows.length !== 38 || names.length !== 38 || new Set(names).size !== 38) {
     throw new Error('Command count drift')
   }
 
@@ -119,7 +119,7 @@ function verifyInventory(document: string, schema: IpcSchema): { reads: number; 
       }
       index[kind].set(cmd, shape)
     }
-    if (index[kind].size !== 35) {
+    if (index[kind].size !== 38) {
       throw new Error(`Incomplete ${kind} command coverage`)
     }
   }
@@ -161,15 +161,15 @@ function verifyInventory(document: string, schema: IpcSchema): { reads: number; 
     else reads += 1
   }
 
-  if (reads !== 19 || writes !== 16) {
-    throw new Error(`Expected 19 reads and 16 writes, got ${reads}/${writes}`)
+  if (reads !== 20 || writes !== 18) {
+    throw new Error(`Expected 20 reads and 18 writes, got ${reads}/${writes}`)
   }
 
   return { reads, writes }
 }
 
-describe('IPC 0.2.0 schema, inventory, corpus, and generated drift checks', () => {
-  it('validates every accepted and rejected corpus message against schema and standalone validators', async () => {
+describe('IPC 0.3.0 schema, inventory, corpus, and generated drift checks', () => {
+  it('validates every accepted and rejected 0.3.0 corpus message against schema and standalone validators', async () => {
     const schema = JSON.parse(await readFile(schemaPath, 'utf8')) as IpcSchema
     const corpus = JSON.parse(await readFile(corpusPath, 'utf8')) as Corpus
 
@@ -182,7 +182,8 @@ describe('IPC 0.2.0 schema, inventory, corpus, and generated drift checks', () =
     addFormats(ajv, { mode: 'full' })
     const validateEnvelope = ajv.compile(schema)
 
-    expect(corpus.version).toBe('0.2.0')
+    expect(schema.definitions['Version']?.const).toBe('0.3.0')
+    expect(corpus.version).toBe('0.3.0')
 
     const seenRequestCommands = new Set<string>()
     const seenSuccessCommands = new Set<string>()
@@ -206,29 +207,108 @@ describe('IPC 0.2.0 schema, inventory, corpus, and generated drift checks', () =
 
     expect(seenBranches).toEqual(new Set(['Request', 'Success', 'Failure', 'Channel', 'Refresh']))
     const allCommands = new Set(schema.definitions['Command']?.enum ?? [])
+    expect(allCommands.size).toBe(38)
+    expect(allCommands.has('select_public_account')).toBe(true)
+    expect(allCommands.has('prepare_shield')).toBe(true)
+    expect(allCommands.has('list_pending_requests')).toBe(true)
     expect(seenRequestCommands).toEqual(allCommands)
     expect(seenSuccessCommands).toEqual(allCommands)
 
+    let rejected020 = 0
+    let rejectedSecrets = 0
+
     for (const entry of corpus.rejected) {
+      if (entry.category === 'version_0_2_0') rejected020 += 1
+      if (entry.category === 'secret_field') rejectedSecrets += 1
+
       expect(validateEnvelope(entry.message), `schema should reject ${entry.id}`).toBe(false)
       for (const [branchName, guard] of Object.entries(branchGuards)) {
         expect(guard(entry.message), `standalone ${branchName} should reject ${entry.id}`).toBe(false)
       }
     }
+
+    expect(rejected020).toBeGreaterThanOrEqual(5)
+    expect(rejectedSecrets).toBeGreaterThanOrEqual(6)
   })
 
-  it('enforces the 35-command inventory, 19 reads / 16 writes, and detects drift mutations', async () => {
+  it('covers RAILGUN 0.3.0 compatibility cases across protected/sample modes, signer scopes, universal/restricted addresses, eligibility, holds, fees, scanned receipts, and pre-ID recovery', async () => {
+    const corpus = JSON.parse(await readFile(corpusPath, 'utf8')) as Corpus
+    const acceptedIds = new Set(corpus.accepted.map(entry => entry.id))
+    const rejectedIds = new Set(corpus.rejected.map(entry => entry.id))
+
+    for (const requiredAccepted of [
+      'req_create_wallet_sample',
+      'req_create_wallet_protected',
+      'req_import_wallet_protected_view_only_origin',
+      'req_unlock_wallet_protected',
+      'req_select_public_account_protected',
+      'req_select_public_account_disconnect',
+      'req_get_public_balances_without_spender',
+      'req_prepare_shield_protected',
+      'req_start_sync_eligibility_refresh',
+      'req_authorize_operation_protected_public_sign',
+      'req_list_operations_recovery_ref',
+      'req_list_pending_requests_onboarding',
+      'req_list_pending_requests_wallet_by_ref',
+      'res_get_capabilities_protected_public_only',
+      'res_get_capabilities_protected_private_only',
+      'res_get_wallet_unlocked_universal_and_restricted',
+      'res_get_public_balances_without_spender',
+      'res_get_private_balances_with_eligibility',
+      'res_prepare_shield_ready',
+      'res_estimate_operation_broadcaster',
+      'res_start_proving_full_input_hold',
+      'res_list_transactions_local_and_scanned_receipts',
+      'res_list_pending_requests_pre_id_and_resolved',
+    ]) {
+      expect(acceptedIds.has(requiredAccepted), `missing accepted fixture ${requiredAccepted}`).toBe(true)
+      const entry = corpus.accepted.find(item => item.id === requiredAccepted)!
+      expect(branchGuards[entry.branch](entry.message), `validator must accept ${requiredAccepted}`).toBe(true)
+    }
+
+    for (const requiredRejected of [
+      'rej_v020_version_request',
+      'rej_v020_version_success',
+      'rej_secret_create_wallet_mnemonic',
+      'rej_secret_import_wallet_private_key',
+      'rej_secret_unlock_wallet_passphrase',
+      'rej_secret_prepare_shield_private_key',
+      'rej_secret_authorize_signature_payload',
+      'rej_secret_operation_nullifiers_or_notes',
+      'rej_secret_pending_request_idempotency_echo',
+      'rej_legacy_untagged_unlock_interaction',
+      'rej_legacy_untagged_authorize_interaction',
+      'rej_private_address_universal_with_chain_id',
+      'rej_private_address_restricted_missing_chain_id',
+      'rej_private_address_legacy_missing_applicability',
+      'rej_public_balances_without_spender_assumed_allowance',
+      'rej_public_balances_with_spender_missing_allowance',
+      'rej_asset_missing_contract',
+      'rej_quote_missing_debits_and_deployment',
+      'rej_transaction_missing_value',
+    ]) {
+      expect(rejectedIds.has(requiredRejected), `missing rejected fixture ${requiredRejected}`).toBe(true)
+      const entry = corpus.rejected.find(item => item.id === requiredRejected)!
+      expect(branchGuards[entry.branch](entry.message), `validator must reject ${requiredRejected}`).toBe(false)
+    }
+  })
+
+  it('enforces the 38-command inventory, 20 reads / 18 writes, and detects drift mutations', async () => {
     const schema = JSON.parse(await readFile(schemaPath, 'utf8')) as IpcSchema
     const inventory = await readFile(inventoryPath, 'utf8')
 
-    expect(verifyInventory(inventory, schema)).toEqual({ reads: 19, writes: 16 })
+    expect(verifyInventory(inventory, schema)).toEqual({ reads: 20, writes: 18 })
 
     const mutations = [
       inventory.replace('W `lock_wallet(', '`lock_wallet('),
+      inventory.replace('W `select_public_account(', '`select_public_account('),
+      inventory.replace('W `prepare_shield(', '`prepare_shield('),
+      inventory.replace('`list_pending_requests(', 'W `list_pending_requests('),
       inventory.replace('create_wallet(setup)', 'create_wallet(name)'),
-      inventory.replace('import_wallet(importChoice, scanOrigin?)', 'import_wallet(importChoice, scanOrigin)'),
+      inventory.replace('get_public_balances(scope, accountId, spender?)', 'get_public_balances(scope, accountId, spender)'),
+      inventory.replace('start_sync(scope, action?)', 'start_sync(scope)'),
       inventory.replace('page/found/unresolved/notAccepted', 'page'),
-      inventory.replace('IPC `0.2.0`', 'IPC `0.1.0`'),
+      inventory.replaceAll('IPC `0.3.0`', 'IPC `0.2.0`'),
     ]
 
     for (const mutated of mutations) {
@@ -245,14 +325,13 @@ describe('IPC 0.2.0 schema, inventory, corpus, and generated drift checks', () =
     expect(currentValidators).toContain('// Generated from ipc-schema.json. Do not edit.')
     expect(currentHandoff).toContain('<!-- BEGIN GENERATED IPC REFERENCE -->')
     expect(currentHandoff).toContain('<!-- END GENERATED IPC REFERENCE -->')
+    expect(currentHandoff).toContain('IPC `0.3.0` covers 38 commands.')
 
-    // Verify deterministic zero-drift check via the generator in Node
     execFileSync(process.execPath, [join(root, 'scripts/generate-contracts.mjs'), '--check'], {
       cwd: root,
       stdio: 'pipe',
     })
 
-    // Verify history preservation on regeneration without mutating the workspace file
     const probeScript = [
       "import { readFile } from 'node:fs/promises';",
       "import { commandReference, replaceReference } from './scripts/generate-contracts.mjs';",
@@ -284,8 +363,12 @@ describe('IPC 0.2.0 schema, inventory, corpus, and generated drift checks', () =
       string,
       unknown
     >
+    const pendingSuccess = corpus.accepted.find(
+      entry => entry.id === 'res_list_pending_requests_pre_id_and_resolved',
+    )?.message as Record<string, unknown>
 
     expect(validateSuccess({ ...healthSuccess, result: walletSuccess['result'] })).toBe(false)
     expect(validateSuccess({ ...walletSuccess, result: healthSuccess['result'] })).toBe(false)
+    expect(validateSuccess({ ...pendingSuccess, command: 'list_transactions' })).toBe(false)
   })
 })

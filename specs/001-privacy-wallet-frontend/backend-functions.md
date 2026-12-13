@@ -8,160 +8,164 @@ No implementation or live integration is claimed.
 
 ## Reading the signatures
 
-- The inventory targets IPC `0.2.0`. Each row gives one function, its arguments,
-  a wire result reference or field list, and its constraints. A trailing `?`
-  means optional. A slash separates alternative result tags. See the
-  [contract checks](contracts/check-contract.ps1) for automated comparison.
-  The [planned migration](#planned-railgun-service-contract) applies after T080.
-  A result can instead be a safe error with a stable code, message, retry guidance and
-  only necessary non-sensitive details. A transport timeout leaves a write unresolved.
+- The inventory targets IPC `0.3.0` (38 commands: 20 reads and 18 keyed writes).
+  Each row gives one function, its arguments, a wire result reference or field list,
+  and its constraints. A trailing `?` means optional. A slash separates alternative
+  result tags. See the [contract checks](contracts/check-contract.ps1) for automated
+  comparison. A result can instead be a safe error with a stable code, message, retry
+  guidance and only necessary non-sensitive details. A transport timeout leaves a write
+  unresolved.
 - **W** means a state-changing command. Each W takes an additional idempotency key.
   Reuse it only for the identical intent and payload. Return the same outcome for an
   identical replay and an explicit conflict for a changed request. A quote request alone
   cannot reserve funds or authorize a payment.
-- **Scope** means the selected wallet and network. Account, operation, transaction and
-  resource references must be checked against their owner and network. **Page** means
-  a bounded result with an opaque continuation cursor. A first request omits the cursor.
+- **Scope** means the selected wallet and network. Account, operation, transaction,
+  recovery and resource references must be checked against their owner and network.
+  **Page** means a bounded result with an opaque continuation cursor. A first request
+  omits the cursor.
 - Every sensitive request requires current authorization, compatible capabilities,
   valid parameters and a permitted state. Enforce those checks again in the service.
   A general capability cannot override a locked wallet or a wallet-specific denial.
+  Sample and protected interactions use closed tagged variants; a valid variant in one
+  mode must still be rejected in the other.
 - Monetary values use decimal strings in base units. Other chain and protocol integers
   also use decimal strings. Asset precision comes from its metadata. Times use UTC.
-  No raw EOA private key belongs in these arguments or results.
+  No raw EOA private key, recovery phrase, viewing key, Shield secret, note identity,
+  nullifier or signature bytes belong in these arguments or results.
 
 ## Startup and asset discovery
 
-Covers FR-001, FR-002, FR-005, FR-006 and FR-016.
+Covers FR-001, FR-002, FR-005, FR-006, FR-016, FR-018 and FR-024.
 
 | Function and inputs | Successful result | Constraints and failure handling |
 | --- | --- | --- |
 | `get_app_health()` | `status` — Service readiness | Unavailable service blocks dependent actions. Never substitute demo data. |
-| `get_capabilities()` | `Capabilities` — Contract version, networks, actions, signing and submission capabilities, optional features | Check compatibility before use. Undeclared capabilities are unavailable. |
+| `get_capabilities()` | `Capabilities` — Contract version, profile, networks, actions, methods, separate interaction, public-signing and private-spending authority modes, and conditional features | Require exact `0.3.0` compatibility before use. Reject simulated authority in desktop mode. Never infer private spending authority from a linked public signer. Undeclared capabilities are unavailable. |
 | `list_networks(page)` | `Page<Network>` — Page of supported network identities and labels | Offer only supported choices. |
-| `get_network_status(chainId)` | `NetworkStatus` — Availability, optional height and Shield spender, common proof requirements | Distinguish unsupported from temporarily unreachable. Bind spender to chain and resource references to scope before first review. Refresh on change. |
-| `list_assets(chainId, page)` | `Page<Asset>` — Page of asset identities, labels and precision for the network | Reject unsupported networks. Missing or unsupported precision blocks review. The desktop range is 0–18. |
+| `get_network_status(chainId)` | `NetworkStatus` — Availability, deployment and protocol identity, distinct native gas asset, optional height and Shield spender, common proof requirements, permitted methods, fee assets, sender visibility options and limits | Distinguish unsupported from temporarily unreachable. Detect changed deployments even when chain ID and symbols match. Bind spender to chain and resource references to scope before first review. A missing Shield spender disables allowance/Shield paths without blocking gas reads or self-relay. |
+| `list_assets(chainId, page)` | `Page<Asset>` — Page of ERC-20 asset identities, token contract addresses, symbols and precision for the network | Reject unsupported networks. Support equal symbols on distinct token contracts. Keep native gas distinct via `NetworkStatus.gasAsset`. Missing or unsupported precision blocks review; the desktop range is 0–18. |
 
 ## Wallet lifecycle and holdings
 
-Covers FR-003 through FR-006. Wallet summaries expose only information permitted in
-the current lock state. A demo onboarding choice selects fictitious data. The terms
-“setup”, “import” and “unlock” describe approved interactions whose live secret handling
-has yet to be decided. They do not authorize passing secrets through ordinary messages.
+Covers FR-003 through FR-006 and FR-017 through FR-020. Wallet summaries expose only
+information permitted in the current lock state. Closed tagged interactions separate
+demo-only `sample` choices from service-managed `protected` dialogs without passing
+secrets through WebView messages.
 
 | Function and inputs | Successful result | Constraints and failure handling |
 | --- | --- | --- |
 | `list_wallets(page)` | `Page<WalletSummary>` — Page of selectable wallet summaries | Omit private details while locked. Distinguish empty from unavailable. |
-| W `create_wallet(setup)` | `Onboarded` — Created wallet identity and permitted next action | Accept only a valid sample ID and wallet type. Recovery display needs a separate security decision. |
-| W `import_wallet(importChoice, scanOrigin?)` | `Onboarded` — Imported wallet identity and next action | Bind a supplied scan origin to a network. Reject unsupported material or invalid origin. |
-| `get_wallet(walletId)` | `Wallet` — Current lock state, type, permissions, allowed addresses and linked account reference | Refresh on selection, unlock and permission changes. Never infer permissions from type. |
-| W `unlock_wallet(walletId, unlockInteraction)` | `Wallet` — Updated wallet state and permissions | A rejected unlock leaves the wallet locked. Never echo credentials. |
+| W `create_wallet(setup)` | `Onboarded` — Completed wallet identity and next action, or pending/interrupted/declined interaction status with opaque reference | Accept `sample` only in demo mode and `protected` full-wallet creation only when `createProtected` is declared. Never accept or echo recovery phrases on the wire. |
+| W `import_wallet(importChoice, scanOrigin?)` | `Onboarded` — Completed restored wallet identity and next action, or pending/interrupted/declined interaction status with opaque reference | Support `sample` in demo mode and `protected` full or view-only restore when `restoreProtected` is declared. Bind any supplied scan origin to a supported network. |
+| `get_wallet(walletId)` | `Wallet` — Current lock state, type, permissions, universal or network-restricted receive addresses and linked account reference | Minimize locked responses to `{ kind, walletId, revision }`. Refresh on selection, unlock and permission changes. Never infer permissions from wallet type. |
+| W `unlock_wallet(walletId, unlockInteraction)` | `Wallet` — Updated wallet state and permissions | Enforce `sample` vs `protected` mode. A declined or interrupted unlock leaves the wallet locked and never echoes credentials. |
 | W `lock_wallet(walletId)` | `kind, walletId, revision` — Authoritative lock state | Clear sensitive views on lock. A missing acknowledgement requires a fresh state check. |
-| `get_public_account(scope)` | `Account` — Associated account identity, public address and signer availability, or explicit absence | Absence disables dependent actions. Keep public and private identities distinct. |
-| `get_public_balances(scope, accountId, spender)` | `PublicBalances` — Gas balance, token amounts and allowances for the specified spender | Check the association and network. Refresh after confirmed approval. |
-| `get_private_balances(scope)` | `PrivateBalances` — Balances by asset and availability, including reserved value | Require viewing permission. Provide aggregation semantics when categories overlap. Never infer spendable funds from the total. |
+| `get_public_account(scope)` | `Account` — Associated account identity, public address, signer availability and Shield preparation status, or explicit absence | Absence disables dependent actions. Keep public and private identities and authorities distinct. |
+| W `select_public_account(scope, interaction)` | `Account` — Updated public account association or explicit `absent` after disconnection | Service-managed account selection (`protected` or demo `sample`) or `disconnect`. Re-read balances, permissions and allowance; invalidate affected consent and never substitute another payer. |
+| `get_public_balances(scope, accountId, spender?)` | `PublicBalances` — Gas balance and token balances, paired with spender allowances only when `spender` is supplied | Check account association and network. When `spender` is omitted, return gas and token balances without assuming zero allowance. Refresh after confirmed approval. |
+| `get_private_balances(scope)` | `PrivateBalances` — Disjoint spendable, incoming, pending-deposit, reserved and ineligible buckets plus per-reason eligibility breakdown and scope eligibility status | Require viewing permission. Count each owned unspent value once, exclude spent inputs, and keep reason breakdowns explanatory without adding to totals. Never infer spendability from unknown eligibility or totals. |
 
 ## Synchronization and proving resources
 
-Covers FR-007 and FR-011. The wallet service owns scanning, resource verification and
-proof work. The frontend observes readiness and requests supported recovery actions.
+Covers FR-007, FR-011 and FR-019. The wallet service owns scanning, PPOI eligibility
+checks, resource verification and proof work. The frontend observes readiness and
+requests only service-declared recovery actions.
 
 | Function and inputs | Successful result | Constraints and failure handling |
 | --- | --- | --- |
-| W `start_sync(scope)` | `Sync` — Current or accepted synchronization state | Check permissions and network. An accepted request does not imply readiness. |
-| `get_sync_status(scope)` | `Sync` — Scan origin, current and target heights, stage, last update and retry availability | Distinguish stale, incomplete, failed and ready states. |
-| `get_artifact_status(resourceRef)` | `Artifact` — Resource identity, version, availability, verification and stage | Download alone is insufficient. Unverified resources cannot enable proving. |
-| W `ensure_artifacts(resourceRef)` | `Artifact` — Preparation status with progress when available | Conditional on user-triggered preparation. Omit the action when the service manages resources automatically. |
+| W `start_sync(scope, action?)` | `Sync` — Current or accepted synchronization and eligibility state | Check permissions, network and declared `supportedActions` (`scan`, `refreshEligibility`, `retryProofs`). Return safe reasons when retry is unavailable. An accepted request does not imply readiness. |
+| `get_sync_status(scope)` | `Sync` — Scan origin, current and target heights, scan stage, separate eligibility stage, supported recovery actions, last update and retry availability | Distinguish scan progress from PPOI eligibility (`ready`, `checking`, `degraded`, `unavailable`) and report safe `unavailableReason` when retry is blocked. |
+| `get_artifact_status(resourceRef)` | `Artifact` — Resource identity, version, verification stage, retry permission and optional unavailable reason | Download alone is insufficient. Unverified resources cannot enable proving. |
+| W `ensure_artifacts(resourceRef)` | `Artifact` — Preparation status with progress when available | Conditional on `userPreparation`. Omit the action when the service manages resources automatically. |
 
 ## Execution and reconciliation
 
-Covers FR-008 through FR-013. **Intent** includes operation kind, scope, asset, exact
-amount, applicable destination and submission method, plus any supported options that
-affect the result. **Snapshot** includes operation identity, current state, next
-permitted action, progress if known, relevant reservations and related transactions.
+Covers FR-008 through FR-013 and FR-020 through FR-024. **Intent** binds operation
+kind, scope, asset, exact positive amount, optional amount convention, destination,
+submission method, optional broadcaster fee asset, optional public payer account and
+optional sender visibility. **Operation** reports authoritative state, permitted next
+actions, per-purpose authorization state, whole-input reservations, optional expected
+change, proof count and independent transaction references.
 
 | Function and inputs | Successful result | Constraints and failure handling |
 | --- | --- | --- |
-| `estimate_operation(intent)` | `Quote` — Quote reference, expiry, binding to intent, fee breakdown, expected net amount and applicable terms | Reject incompatible destinations, unsupported assets or invalid amounts. Show the applicable privacy implications before consent. |
-| W `create_operation(intent, confirmedQuote)` | `Operation` — New or previously created snapshot for this request | Verify binding, expiry, permissions and prerequisites. Reject expired or mismatched quotes. |
-| W `approve_operation_token(operationId, approvalConsent)` | `Operation` — Updated snapshot with linked approval transaction when created | Only for required approval. Check chain, token, spender and amount. Wait for confirmation and recheck allowance before deposit. |
-| W `start_proving(operationId)` | `Operation` — Accepted or current snapshot with stage updates | Require permitted stage, sync, resources and eligible unreserved funds. The service manages reservations and input limits. |
-| W `authorize_operation(operationId, authorizationInteraction)` | `Operation` — Updated snapshot with authorization outcome | Bind authorization to the reviewed intent. Rejection blocks progression. Signer and interaction design remain open. |
-| W `submit_operation(operationId)` | `Operation` — Current snapshot with available transaction references | Recheck quote binding and expiry, permissions, readiness and authorization. Unknown broadcast retains reservations and requires reconciliation. |
-| W `cancel_operation(operationId)` | `Operation` — Snapshot showing cancellation requested, confirmed or unavailable | Only when cancellable. Release on cancellation only after confirmed stop without broadcast. Never cancel a broadcast by dismissing its view. |
-| `list_operations(scope, filters, page)` | `page/found/unresolved/notAccepted` — Operation page for browse, or a creation-key lookup outcome | Match result to filter. Only a definitive rejection rules out late acceptance. |
+| W `prepare_shield(scope, accountId, interaction)` | `ShieldPreparation` — Purpose-bound Shield preparation status and optional interaction reference | Conditional on `shieldPreparation` when `Account.shieldPreparation` is `required` before quoting. Never expose the Shield secret, reuse spending consent or authorize a deposit. |
+| `estimate_operation(intent)` | `Quote` — Quote ID, deployment ID, bound intent, amount mode, beneficiary ownership, optional sender visibility, broadcaster and gas terms, itemized fees with payer and treatment, per-source debits, optional expected change and hold preview, net amount, expiry and resources | Validate address encoding and applicability, asset contract, permissions, readiness and any required Shield preparation. Quoting cannot reserve inputs, spend funds or silently trigger a signature. |
+| W `create_operation(intent, confirmedQuote)` | `Operation` — New or previously created snapshot for this request | Verify exact quote binding, deployment, expiry, permissions and prerequisites. Record the receipt atomically. Reject expired or altered quotes. |
+| W `approve_operation_token(operationId, approvalConsent)` | `Operation` — Updated snapshot with linked approval transaction when created | Only for required Shield approval. Verify chain, account, token, current spender and exact amount. Wait for confirmed approval and refreshed sufficient allowance before deposit. |
+| W `start_proving(operationId)` | `Operation` — Accepted or current snapshot with whole-input holds and stage updates | Require granted `privateSpend` authorization first, plus ready sync, verified resources and eligible unreserved inputs. Reserve complete eligible inputs including fee inputs atomically while keeping note identities internal. |
+| W `authorize_operation(operationId, authorizationInteraction)` | `Operation` — Updated snapshot with purpose-bound authorization status | Require explicit `privateSpend` or `publicSign` purpose matching `Operation.authorization.nextPurpose` and active mode (`sample` vs `protected`). Broadcaster submission cannot replace private spending authorization; self-relay requires a separate `publicSign` after proof. |
+| W `submit_operation(operationId)` | `Operation` — Current snapshot with available transaction references | Recheck quote binding, deployment, expiry, permissions, readiness, reservations and required authorizations. Only destination-owning wallets count Shield deposits; third-party Shield debits the public payer without leaking recipient balance or eligibility. Unknown broadcast retains holds. |
+| W `cancel_operation(operationId)` | `Operation` — Snapshot showing cancellation requested, confirmed or unavailable | Only when offered. Release whole-input holds only after confirmed stop without broadcast. Never cancel a broadcast by dismissing its view. |
+| `list_operations(scope, filters, page)` | `page/found/unresolved/notAccepted` — Operation page for `browse`, or lookup outcome for `creationKey` or `recoveryRef` | Match result branch strictly to filter kind. Enforce limit 1 without cursor on `creationKey` and `recoveryRef` lookups. Only a definitive rejection rules out late acceptance. |
 | `get_operation(operationId)` | `Operation` — Authoritative snapshot sufficient to resume a journey | Recover after interruptions, missing notices and uncertain writes with known identity. |
-| `list_transactions(scope, operationId?, page)` | `Page<Transaction>` — Page of independently tracked transactions, optionally by operation | Zero transactions is valid. A single operation can include approval and deposit. |
-| `get_transaction(transactionId)` | `Transaction` — Current status, available hash, network and confirmation information | Reflect replacement, dropped transactions and reversals. Acceptance or block inclusion alone does not establish finality. |
+| `list_transactions(scope, operationId?, page)` | `Page<Transaction>` — Page of local and scanned transactions, optionally filtered by operation | Include scanned incoming receipts, fees, change and reversals without requiring or fabricating a local `operationId`. Distinguish `change` from `receive` income and deduplicate self-deposits via `attributionId`. |
+| `get_transaction(transactionId)` | `Transaction` — Current status, role, source, asset value, optional fee/change, hash, confirmations, replacement link and revision | Reflect replacement, dropped transactions and newer reversals superseding prior confirmation. |
+| `list_pending_requests(context, page)` | `Page<PendingRequest>` — Caller-authorized outstanding interactions and unresolved writes, including pre-ID creation | Permit minimal caller-bound `onboarding` checks before unlock; require unlocked wallet authentication for `wallet` financial recovery. Expose opaque `recoveryRef`, safe state, `blockedScope` (including unresolved pre-ID holds), `nextAction` and known `resultRef`, and support resolution reads by `recoveryRef`. Reject cross-caller or cross-scope references. |
 
 ### Recovery and integration
 
-- **Lost creation reply** — use the original scope and key with the creation-key
-  filter, limit 1 and no cursor. Reuse a found operation. Block on uncertainty.
-  Only a definitive rejection permits new consent and a new key. Never infer
-  failure from empty history. For a known ID, reread the operation and transactions.
-- **Other writes** — reload the affected records. Keep conflicts blocked until
-  reconciled. The service owns atomic receipts and duplicate handling. The client
-  tracks outstanding requests in memory and never establishes the outcome.
-- **Expiry** — stop advancement. Require confirmed cancellation of unbroadcast
-  work and refreshed reservations before replacing it. Resolve any possible
-  broadcast first. Preserve earlier approvals and recheck allowance.
+- **Lost creation reply or cold restart** — with an in-memory key, query
+  `list_operations` using `filters.kind = creationKey`, limit 1 and no cursor.
+  After a cold restart without saved keys, authenticate and read
+  `list_pending_requests` for the wallet to rediscover unresolved pre-ID writes,
+  outstanding protected interactions and held scopes, then resolve by `recoveryRef`
+  through `list_pending_requests` or `list_operations` (`filters.kind = recoveryRef`)
+  until the outcome is authoritative. Never infer failure from empty history and
+  never persist requests in the WebView.
+- **Other writes** — reload affected records and pending requests. Keep conflicting
+  actions blocked until reconciled. The service owns atomic receipts and duplicate
+  handling; a reference supplies correlation alone and grants no authority.
+- **Expiry and changed terms** — stop advancement on expired quotes or changes to
+  deployment, payer, beneficiary, sender visibility, broadcaster, fee recipient,
+  fee asset or spender. Require confirmed cancellation of unbroadcast work and
+  refreshed reservations before replacement. Resolve uncertain broadcasts first.
+  Preserve earlier approvals and recheck allowance.
 - **Interruption** — observe accepted snapshots without waiting for finality.
   Detach listeners without cancelling work. Mask on lock and reload on resume.
-  The [reconciliation rules](contracts/README.md#reconciliation) define the
-  demo lifetime. Durable retention and authenticated recovery across restart
-  require agreement before enabling native writes.
+  Keep `wallet-refresh` events and progress channels free of references, addresses
+  and private values.
 
 ## Contacts and preferences
 
-Covers FR-014. **Contact context** and **settings context** identify the applicable
-record scope. Verify wallet ownership at each read and write. Demo records
+Covers FR-014 and FR-018. **Contact context** and **settings context** identify
+the owning wallet. Verify wallet ownership at each read and write. Demo records
 last only until reset or service loss. Native persistence remains unverified.
 
 | Function and inputs | Successful result | Constraints and failure handling |
 | --- | --- | --- |
-| `list_contacts(context, page)` | `Page<Contact>` — Page of names and permitted typed destinations | Preserve address type and network applicability. |
-| W `create_contact(context, contact)` | `Contact` — Stored contact with identity | Validate supplied destinations without interchanging address types. |
-| W `update_contact(context, contactId, changes)` | `Contact` — Updated contact | Reject invalid destinations. A changed payment destination requires renewed review. |
-| W `delete_contact(context, contactId)` | `contactId, deleted` — Confirmed removal | Do not report removal on uncertain outcome. Refresh the list. |
+| `list_contacts(context, page)` | `Page<Contact>` — Page of names and permitted public, universal private and restricted private destinations | Preserve address kind and universal versus network-restricted applicability. |
+| W `create_contact(context, contact)` | `Contact` — Stored contact with identity | Validate encoding, network applicability and unique destinations without interchanging address types. |
+| W `update_contact(context, contactId, changes)` | `Contact` — Updated contact | Require current revision and valid unique destinations. Editing a contact never mutates an already reviewed payment intent. |
+| W `delete_contact(context, contactId)` | `contactId, deleted` — Confirmed removal | Require `expectedRevision` in `context`. Do not report removal on uncertain outcome. |
 | `get_settings(context)` | `Settings` — Effective network, auto-lock and submission preferences | Expose only permitted settings. Preferences cannot grant authority. |
 | W `update_settings(context, changes)` | `Settings` — Effective settings after validation | Reject unsupported choices and refresh after uncertainty. |
 
 ## Integration boundary
 
-FR-015 is a frontend accessibility obligation. FR-016 spans all groups. Use the same
-contract for simulated and native behavior. Distinguish contract checks, desktop launch
-and live integration in every report. A Rust crate still needs native command bindings,
-serialization, progress and notification delivery, and compatibility tests before the
-desktop application can use it.
-
-Confirm real recovery phrase exposure, public account custody, signing and broadcast
-responsibilities, deployment and wallet permissions before enabling live paths.
-Network choices, fees, proof constraints, confirmation policy and optional capabilities
-must come from the agreed service contract. No concrete protocol values are set here.
+FR-015 is a frontend accessibility obligation. FR-016 and FR-024 span all groups.
+Use the same IPC `0.3.0` contract for simulated demo execution and native desktop
+transport. Distinguish contract checks, independent transport replay, desktop shell
+launch and live integration in every report. The desktop shell retains only the two
+`unavailable` compatibility probes (`get_app_health` and `get_capabilities`) and
+existing main-window permissions until a real Rust service is separately approved.
 
 ## Planned RAILGUN service contract
 
-**Target for Phase 6A, IPC `0.3.0`.** The rows above describe the current
-0.2.0 baseline. The following obligations are required for frontend sign-off.
-During migration, fold them into those rows and the single wire schema together.
-Do not advertise support until both adapters, Rust mappings and fixtures agree.
+**Active in IPC `0.3.0` (migrated in Phase 6A).** The RAILGUN compatibility
+obligations below are now folded into the 38-command inventory above and
+`contracts/ipc-schema.json`:
 
 | Service operations | Required behavior at handoff |
 | --- | --- |
-| Health and capabilities | Advertise the supported RAILGUN profile, exact contract version and independent native interaction, public signing, private spending, receiving, sync and submission capabilities. Reject simulated authority in desktop mode. Never infer a spending key from a linked account. |
-| Network, assets and account discovery | Return deployment/configuration identity, protocol version, token contract identity, gas asset, spender, proof requirements, permitted methods, fee assets and applicable limits. Support equal symbols on distinct contracts. A missing Shield spender must not block independent gas reads or self-relay. |
-| Create, import, unlock, lock and wallet reads | Retain demo-only samples. Offer service-owned create/restore, optional scan origin, protected unlock and full/view-only restore through explicit tagged interactions. Return only public display data, opaque references and safe outcomes. Lock or service loss invalidates continuations. |
-| Public account selection | Add keyed `select_public_account(scope, interaction)` for service-managed selection or disconnection. Re-read the association, balances, permissions and allowance. Invalidate affected consent and never substitute another payer. |
-| Optional Shield preparation | Define keyed `prepare_shield(scope, accountId, interaction)`. Offer it only if the selected account needs protected preparation before quoting. Return preparation status only. Never expose the Shield secret, reuse spending consent or authorize a deposit here. |
-| Private addresses, contacts and recipients | Expose full receive addresses with universal or restricted applicability. Validate encoding, version, network and recipient kind in the service on contact changes, estimate and each applicable write. Validate actual ownership before assigning an incoming amount. |
-| Private balances, sync and artifacts | Expose exclusive balance totals, per-reason eligibility, supported recovery and separate scan, PPOI and proving-resource status. Scope retries to the relevant wallet and network. Use `start_sync` with a declared recovery action for supported scan or eligibility refresh. Return safe reasons when retry is unavailable. |
-| Estimate and create | Bind immutable intent, deployment, asset, payer, method, recipient visibility of the sender address, optional fee token, selected broadcaster and fee recipient, amount convention, itemized debits, net, public gas terms, expiry and resource requirements. Return an actionable reason for an unavailable path. Quoting cannot reserve, spend or silently trigger a signature. |
-| Approve, authorize, prove and submit | Keep approval tied to spender and account. Distinguish authorization purpose and status for Shield preparation if required, spending, and public transaction signing. Obtain spending authorization before proof. Prove only against reserved eligible inputs. Recheck authorization and quote before broadcast. Never send proofs, notes or signatures to the UI. |
-| Operation and transaction reads | Keep creation-key lookup and related transaction links. Allow scoped history reads to include scanned receipts, change and reversals without a local operation. Return stable identities, type, asset, value, status and revisions. Support more than one underlying proof or transaction for a single user intent. |
-| Interrupted requests | Add read-only `list_pending_requests(context, page)`. Return caller-authorized, paged outstanding interactions and unresolved writes, including pre-ID creation. Give an opaque recovery reference, safe state, blocked scope, next action and any known result reference. Permit resolution reads by reference until the outcome is authoritative. Reject references from another caller or scope. |
-
-Use the existing wallet, operation and refresh channels for progress and refetch.
-Never place references, private values or addresses in event payloads. Permit only
-minimal caller-bound setup status before unlock. Require wallet authentication for
-financial recovery. A reference supplies correlation alone. It grants no authority.
-No new live handler, credential flow or blanket permission is approved by this design.
+| Health and capabilities | Advertise `profile` (`railgun` vs `sample`), exact `0.3.0` contract version, and independent `interactions`, `publicSigning`, `privateSpending`, receiving, sync, account-selection and `shieldPreparation` capabilities. Reject simulated authority in desktop mode. Never infer a spending key from a linked account. |
+| Network, assets and account discovery | Return `deploymentId`, `protocolVersion`, ERC-20 `Asset.contract`, distinct `NetworkStatus.gasAsset`, optional `shieldSpender`, `proofResources`, permitted `methods`, `feeAssets`, `senderVisibility` options and `limits`. Support equal symbols on distinct contracts and `get_public_balances` without `spender`. |
+| Create, import, unlock, lock and wallet reads | Separate demo-only `sample` choices from `protected` create (`full`), restore (`full` or `viewOnly`) and unlock interactions. Return safe `Onboarded` statuses, opaque `interactionRef` handles and minimized locked `Wallet` snapshots. |
+| Public account selection | Keyed `select_public_account(scope, interaction)` supports service-managed selection and `disconnect`, requiring fresh account, balance, permission and allowance reads. |
+| Optional Shield preparation | Keyed `prepare_shield(scope, accountId, interaction)` prepares an account when `Account.shieldPreparation === "required"` before quoting and returns `ShieldPreparation` status only, with zero secret material. |
+| Private addresses, contacts and recipients | `Private` distinguishes `universal` and `restricted` (`chainId`) applicability across `Wallet.addresses`, `Contact.destinations` and `Intent.destination`. |
+| Private balances, sync and artifacts | `PrivateBalances` reports disjoint `spendable`, `incoming`, `pendingDeposit`, `reserved` and `ineligible` buckets, `eligibilityStatus`, and per-reason `EligibilityEntry` breakdowns (`shieldPending`, `shieldBlocked`, `proofSubmitted`, `missingInternalProof`, `missingExternalProof`, `unknown`); `start_sync(scope, action?)` and `Sync` separate scan progress from PPOI eligibility and report safe unavailable reasons. |
+| Estimate and create | `Quote` binds `deploymentId`, `intent`, `amountMode`, `beneficiary`, `senderVisibility`, `broadcaster`, `gasTerms`, itemized `fees` (with `payer`, `treatment`, optional `maxValue` and `recipient`), per-source `debits`, optional `expectedChange` and `estimatedHolds`, `net`, `approval`, `resources` and `expiresAt`. |
+| Approve, authorize, prove and submit | `Operation.authorization` tracks `privateSpend` and `publicSign` separately with `nextPurpose`, requiring `privateSpend` before `start_proving` (which reserves whole eligible inputs in `Operation.reserved`) and separate `publicSign` for Shield deposit or `selfRelay` broadcast. |
+| Operation and transaction reads | `Transaction` makes `operationId` optional and carries `source` (`local` or `scanned`), `role` (including `receive` and `change`), `value`, optional `fee`, `change` and `attributionId`. |
+| Interrupted requests | Read-only `list_pending_requests(context, page)` returns caller-authorized `PendingRequest` items (including pre-ID creation holds in `blockedScope`) and pairs with `recoveryRef` resolution reads in `list_pending_requests` and `list_operations`. |

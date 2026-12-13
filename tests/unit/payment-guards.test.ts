@@ -12,7 +12,7 @@ const assetId = SAMPLE_ASSET_SUSD.assetId
 const shield: Extract<Intent, { kind: 'shield' }> = {
   kind: 'shield', scope, assetId, units: '1000000', accountId: 'sample-acct-a',
   spender: SAMPLE_SHIELD_SPENDER,
-  destination: { kind: 'private', chainId: scope.chainId, value: 'sample-priv-addr-a' },
+  destination: { kind: 'private', applicability: 'restricted', chainId: scope.chainId, value: 'sample-priv-addr-a' },
 }
 
 function setup() {
@@ -20,8 +20,19 @@ function setup() {
   const client = createMockClient(service)
   let seq = 0
   const key = () => ({ idempotencyKey: 'write-' + ++seq })
-  const authorize = (operationId: string) =>
-    client.authorizeOperation({ operationId, authorizationInteraction: 'sample' }, key())
+  const authorize = (operationId: string) => {
+    const op = service.getOperationRecord(operationId)
+    const purpose =
+      op?.authorization.nextPurpose ??
+      (op?.quote.intent.kind === 'shield' ? 'publicSign' : 'privateSpend')
+    return client.authorizeOperation({
+      operationId,
+      authorizationInteraction: {
+        kind: 'sample',
+        purpose,
+      },
+    }, key())
+  }
   async function create(intent: Intent = shield): Promise<Operation> {
     const estimate = await client.estimateOperation({ intent })
     if (!estimate.ok) throw new Error('Estimate rejected')
@@ -52,10 +63,11 @@ describe('Shared mock execution guards', () => {
     const intent = { ...shield, units: '15000000' }
     const { operationId } = await create(intent)
     service.recordTransaction({ transactionId: 'prior-approval', operationId, scope,
+      source: 'local', value: { chainId: scope.chainId, assetId, units: intent.units },
       state: 'confirmed', role: 'approval', revision: '1' })
     service.setPublicAllowance(scope, intent.accountId, intent.spender, assetId, intent.units)
     service.setOperationRecord(updateOperationRecord(service.getOperationRecord(operationId)!, {
-      state: 'awaitingAuthorization', authorization: 'pending',
+      state: 'awaitingAuthorization', authorization: { privateSpend: 'pending', publicSign: 'pending' },
     }, service.runtime.nowUtc()))
     await authorize(operationId)
     const submitKey = key()
@@ -97,13 +109,13 @@ describe('Shared mock execution guards', () => {
     expect((await client.createOperation(args, key())).ok).toBe(false)
     service.reservePrivateFunds(scope, op.operationId, assetId, op.quote.intent.units)
     service.setOperationRecord(updateOperationRecord(service.getOperationRecord(op.operationId)!, {
-      state: 'ready', authorization: 'granted', reserved: prepared.reserved,
+      state: 'ready', authorization: { privateSpend: 'granted', publicSign: 'granted' }, reserved: prepared.reserved,
     }, service.runtime.nowUtc()))
     service.runtime.setNow(op.quote.expiresAt)
     const current = await client.getOperation({ operationId: op.operationId })
     if (!current.ok) throw new Error('Expected a current snapshot')
     expect(current.result.state).toBe('reviewRequired')
-    expect(current.result.authorization).toBe('invalidated')
+    expect(current.result.authorization.privateSpend).toBe('invalidated')
     expect(current.result.reserved).toHaveLength(1)
     const estimate = () => client.estimateOperation({ intent: op.quote.intent })
     expect((await estimate()).ok).toBe(false)
@@ -132,8 +144,9 @@ describe('Shared mock execution guards', () => {
     expect(row.pendingDeposit).toBe('2000000')
     expect(row.spendable).toBe('6000000')
     const pub = await client.getPublicBalances({ scope, spender: shield.spender, accountId: shield.accountId })
-    if (!pub.ok) throw new Error('Expected public balances')
-    expect(pub.result.tokens.find(t => t.balance.assetId === assetId)?.allowance).toBe('9000000')
+    if (!pub.ok || !('spender' in pub.result)) throw new Error('Expected spender public balances')
+    const token = pub.result.tokens.find(t => t.balance.assetId === assetId)
+    expect(token && 'allowance' in token ? token.allowance : undefined).toBe('9000000')
   })
 
   it('requires both approval confirmation and current allowance and preserves approval history', async () => {
@@ -141,9 +154,18 @@ describe('Shared mock execution guards', () => {
     const intent = { ...shield, units: '15000000' }
     const { operationId } = await create(intent)
     const transactionId = 'approval-test'
-    service.recordTransaction({ transactionId, operationId, scope, state: 'pending', role: 'approval', revision: '1' })
+    service.recordTransaction({
+      transactionId,
+      operationId,
+      scope,
+      source: 'local',
+      value: { chainId: scope.chainId, assetId, units: intent.units },
+      state: 'pending',
+      role: 'approval',
+      revision: '1',
+    })
     service.setOperationRecord(updateOperationRecord(service.getOperationRecord(operationId)!, {
-      state: 'awaitingAuthorization', authorization: 'pending',
+      state: 'awaitingAuthorization', authorization: { privateSpend: 'pending', publicSign: 'pending' },
     }, service.runtime.nowUtc()))
     service.setPublicAllowance(scope, intent.accountId, intent.spender, assetId, intent.units)
     expect((await authorize(operationId)).ok).toBe(false)
@@ -165,7 +187,7 @@ describe('Shared mock execution guards', () => {
     record.quote.fees[0]!.value.units = '2'
     service.setQuoteRecord(record)
     expect((await client.submitOperation({ operationId }, key())).ok).toBe(false)
-    expect(service.getOperationRecord(operationId)?.authorization).toBe('invalidated')
+    expect(service.getOperationRecord(operationId)?.authorization.publicSign).toBe('invalidated')
     const pending = service.getOperationRecord(ids.multiTransaction)!
     const completed = updateOperationRecord(pending, { state: 'completed' }, service.runtime.nowUtc())
     service.setOperationRecord(completed)
@@ -189,9 +211,17 @@ describe('Shared mock execution guards', () => {
     expect((await authorize(operationId)).ok).toBe(false)
     service.reservePrivateFunds(scope, operationId, assetId, intent.units)
     service.setOperationRecord(updateOperationRecord(service.getOperationRecord(operationId)!, {
-      state: 'awaitingAuthorization', authorization: 'pending', reserved: prepared.reserved,
+      state: 'awaitingAuthorization',
+      authorization: kind === 'transfer'
+        ? { privateSpend: 'pending', publicSign: 'notRequired', nextPurpose: 'privateSpend' }
+        : { privateSpend: 'pending', publicSign: 'pending', nextPurpose: 'privateSpend' },
+      reserved: prepared.reserved,
     }, service.runtime.nowUtc()))
     expect((await authorize(operationId)).ok).toBe(true)
+    if (kind === 'unshield') {
+      expect((await client.submitOperation({ operationId }, key())).ok).toBe(false)
+      expect((await authorize(operationId)).ok).toBe(true)
+    }
     const ref = quote.resources.at(-1)!
     service.failArtifact(ref, true)
     expect((await client.submitOperation({ operationId }, key())).ok).toBe(false)

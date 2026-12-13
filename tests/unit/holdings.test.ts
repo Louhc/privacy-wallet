@@ -8,6 +8,7 @@ import {
 import {
   SAMPLE_ASSET_SETH,
   SAMPLE_ASSET_SUSD,
+  SAMPLE_AVAILABLE_NETWORK_STATUS,
   SAMPLE_CHAIN_ID,
   SAMPLE_COMMON_PROOF_RESOURCES,
   SAMPLE_GAS_ASSET_ID,
@@ -32,6 +33,8 @@ describe('Mock holdings, allowances, sync, and proof readiness (T043)', () => {
       incoming: '2000000',
       pendingDeposit: '1000000',
       reserved: '1000000',
+      ineligible: '0',
+      eligibility: [],
     })
 
     // Reservation breakdown explains the 1 SUSD reserved bucket and is never added a second time
@@ -66,6 +69,8 @@ describe('Mock holdings, allowances, sync, and proof readiness (T043)', () => {
         incoming: '2000000',
         pendingDeposit: '1000000',
         reserved: '5000000',
+        ineligible: '0',
+        eligibility: [],
       })
       expect(BigInt(afterReserve.result.revision)).toBeGreaterThan(BigInt(res.result.revision))
     }
@@ -117,6 +122,8 @@ describe('Mock holdings, allowances, sync, and proof readiness (T043)', () => {
         incoming: '2000000',
         pendingDeposit: '1000000',
         reserved: '1000000',
+        ineligible: '0',
+        eligibility: [],
       })
     }
   })
@@ -150,7 +157,9 @@ describe('Mock holdings, allowances, sync, and proof readiness (T043)', () => {
       spender: SAMPLE_SHIELD_SPENDER,
     })
     expect(pubBalances.ok).toBe(true)
-    if (!pubBalances.ok) throw new Error('expected public balances ok')
+    if (!pubBalances.ok || !('spender' in pubBalances.result)) {
+      throw new Error('expected spender public balances ok')
+    }
 
     expect(pubBalances.result.gas.assetId).toBe(SAMPLE_GAS_ASSET_ID)
     expect(pubBalances.result.tokens.some(t => t.balance.assetId === SAMPLE_GAS_ASSET_ID)).toBe(
@@ -183,7 +192,7 @@ describe('Mock holdings, allowances, sync, and proof readiness (T043)', () => {
     // Changing the network's configured spender yields distinct per-spender allowance (0 until set)
     const newSpender = { kind: 'public' as const, chainId: SAMPLE_CHAIN_ID, value: 'sample-spender-v2' }
     service.setNetworkStatus(SAMPLE_CHAIN_ID, {
-      chainId: SAMPLE_CHAIN_ID,
+      ...SAMPLE_AVAILABLE_NETWORK_STATUS,
       available: true,
       height: '1001',
       shieldSpender: newSpender,
@@ -203,7 +212,7 @@ describe('Mock holdings, allowances, sync, and proof readiness (T043)', () => {
       spender: newSpender,
     })
     expect(freshNewSpender.ok).toBe(true)
-    if (freshNewSpender.ok) {
+    if (freshNewSpender.ok && 'spender' in freshNewSpender.result) {
       const susdNew = freshNewSpender.result.tokens.find(
         t => t.balance.assetId === SAMPLE_ASSET_SUSD.assetId,
       )
@@ -364,7 +373,7 @@ describe('Mock holdings, allowances, sync, and proof readiness (T043)', () => {
     // Upgrading common requirement to v2 invalidates readiness; querying v2 reports 'missing'
     const v2Ref = { scope, resourceId: v1Ref.resourceId, version: 'v2' }
     service.setNetworkStatus(SAMPLE_CHAIN_ID, {
-      chainId: SAMPLE_CHAIN_ID,
+      ...SAMPLE_AVAILABLE_NETWORK_STATUS,
       available: true,
       height: '1000',
       shieldSpender: SAMPLE_SHIELD_SPENDER,
@@ -384,5 +393,145 @@ describe('Mock holdings, allowances, sync, and proof readiness (T043)', () => {
     )
     expect(deniedPrep.ok).toBe(false)
     if (!deniedPrep.ok) expect(deniedPrep.error.code).toBe('unsupported')
+  })
+})
+
+
+describe('RAILGUN eligibility and scoped holdings (T130)', () => {
+  it('reports every PPOI reason without overlapping totals and blocks spending when eligibility is unavailable', async () => {
+    const service = createMockService()
+    const client = createMockClient(service)
+    const scope = { walletId: SAMPLE_FULL_WALLET_ID, chainId: SAMPLE_CHAIN_ID }
+    const eligibility = [
+      { reason: 'shieldPending' as const, units: '1000000', bucket: 'pendingDeposit' as const },
+      { reason: 'shieldBlocked' as const, units: '1000000', bucket: 'ineligible' as const, unavailableReason: 'policyBlocked' as const },
+      { reason: 'proofSubmitted' as const, units: '1000000', bucket: 'incoming' as const, unavailableReason: 'awaitingExternal' as const },
+      { reason: 'missingInternalProof' as const, units: '1000000', bucket: 'ineligible' as const, recoveryAction: 'retryProofs' as const },
+      { reason: 'missingExternalProof' as const, units: '1000000', bucket: 'ineligible' as const, recoveryAction: 'refreshEligibility' as const, unavailableReason: 'awaitingExternal' as const },
+      { reason: 'unknown' as const, units: '1000000', bucket: 'incoming' as const, recoveryAction: 'refreshEligibility' as const, unavailableReason: 'serviceUnavailable' as const },
+    ]
+    service.setPrivateBalances({
+      walletId: SAMPLE_FULL_WALLET_ID,
+      chainId: SAMPLE_CHAIN_ID,
+      eligibilityStatus: 'unavailable',
+      assets: [{
+        assetId: SAMPLE_ASSET_SUSD.assetId,
+        spendable: '1000000',
+        incoming: '2000000',
+        pendingDeposit: '1000000',
+        reserved: '0',
+        ineligible: '3000000',
+        eligibility,
+      }],
+      reservations: [],
+      revision: 4n,
+    })
+
+    const result = await client.getPrivateBalances({ scope })
+    expect(result.ok).toBe(true)
+    if (!result.ok) throw new Error('expected private balances with eligibility breakdown')
+    const row = result.result.assets[0]!
+    expect(result.result.eligibilityStatus).toBe('unavailable')
+    expect(row).toEqual({
+      assetId: SAMPLE_ASSET_SUSD.assetId,
+      spendable: '1000000',
+      incoming: '2000000',
+      pendingDeposit: '1000000',
+      reserved: '0',
+      ineligible: '3000000',
+      eligibility,
+    })
+    const bucketTotal = [row.spendable, row.incoming, row.pendingDeposit, row.reserved, row.ineligible]
+      .reduce((total, units) => total + BigInt(units), 0n)
+    const explainedNonSpendable = row.eligibility
+      .reduce((total, entry) => total + BigInt(entry.units), 0n)
+    expect(bucketTotal).toBe(7000000n)
+    expect(explainedNonSpendable).toBe(6000000n)
+
+    const reservation = service.reservePrivateFunds(scope, 'op-eligibility-unavailable', SAMPLE_ASSET_SUSD.assetId, '1000000')
+    expect(reservation?.code).toBe('unavailable')
+
+    service.setSyncState(scope, {
+      current: '1000',
+      target: '1000',
+      stage: 'ready',
+      eligibilityStage: 'unavailable',
+      supportedActions: ['refreshEligibility'],
+      canRetry: true,
+      unavailableReason: 'serviceUnavailable',
+    })
+    service.verifyArtifact({
+      scope,
+      resourceId: SAMPLE_COMMON_PROOF_RESOURCES[0]!.resourceId,
+      version: SAMPLE_COMMON_PROOF_RESOURCES[0]!.version,
+    })
+    expect(service.isScopeReadyForPrivateSpend(scope)).toBe(false)
+  })
+
+  it('runs only service-declared eligibility recovery actions independently of scan height', async () => {
+    const service = createMockService()
+    const client = createMockClient(service)
+    const scope = { walletId: SAMPLE_FULL_WALLET_ID, chainId: SAMPLE_CHAIN_ID }
+    service.setSyncState(scope, {
+      current: '1000',
+      target: '1000',
+      stage: 'ready',
+      eligibilityStage: 'degraded',
+      supportedActions: ['refreshEligibility'],
+      canRetry: true,
+      unavailableReason: 'awaitingExternal',
+    })
+
+    const unsupportedScan = await client.startSync(
+      { scope, action: 'scan' },
+      { idempotencyKey: 'k-unsupported-scan' },
+    )
+    expect(unsupportedScan.ok).toBe(false)
+    if (!unsupportedScan.ok) expect(unsupportedScan.error.code).toBe('unsupported')
+
+    const refreshed = await client.startSync(
+      { scope, action: 'refreshEligibility' },
+      { idempotencyKey: 'k-refresh-eligibility' },
+    )
+    expect(refreshed.ok).toBe(true)
+    if (refreshed.ok) {
+      expect(refreshed.result.stage).toBe('ready')
+      expect(refreshed.result.eligibilityStage).toBe('checking')
+      expect(refreshed.result.canRetry).toBe(false)
+    }
+
+    service.setSyncState(scope, {
+      stage: 'ready',
+      eligibilityStage: 'degraded',
+      supportedActions: ['retryProofs'],
+      canRetry: true,
+    })
+    const retried = await client.startSync(
+      { scope, action: 'retryProofs' },
+      { idempotencyKey: 'k-retry-proofs' },
+    )
+    expect(retried.ok).toBe(true)
+    if (retried.ok) expect(retried.result.eligibilityStage).toBe('checking')
+  })
+
+  it('returns gas and public token balances without allowance fields when the deployment has no Shield spender', async () => {
+    const service = createMockService()
+    const status = structuredClone(SAMPLE_AVAILABLE_NETWORK_STATUS)
+    delete status.shieldSpender
+    service.setNetworkStatus(SAMPLE_CHAIN_ID, status)
+    const client = createMockClient(service)
+    const scope = { walletId: SAMPLE_FULL_WALLET_ID, chainId: SAMPLE_CHAIN_ID }
+
+    const result = await client.getPublicBalances({ scope, accountId: 'sample-acct-a' })
+    expect(result.ok).toBe(true)
+    if (!result.ok) throw new Error('expected public gas read without spender')
+    expect(result.result.gas).toEqual({
+      chainId: SAMPLE_CHAIN_ID,
+      assetId: SAMPLE_GAS_ASSET_ID,
+      units: '500000000000000000',
+    })
+    expect('spender' in result.result).toBe(false)
+    expect(result.result.tokens.length).toBeGreaterThan(0)
+    expect(result.result.tokens.every(token => !('allowance' in token))).toBe(true)
   })
 })

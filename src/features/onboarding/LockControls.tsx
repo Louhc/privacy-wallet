@@ -13,6 +13,7 @@ export interface LockControlsProps {
   readonly walletError: SafeError | null
   readonly onLock: () => void
   readonly onUnlockSample: () => void
+  readonly onUnlockProtected: () => void
   readonly onReconcileLock: () => void
 }
 
@@ -25,6 +26,7 @@ export function LockControls({
   walletError,
   onLock,
   onUnlockSample,
+  onUnlockProtected,
   onReconcileLock,
 }: LockControlsProps) {
   if (session.selectedWallet === null) {
@@ -95,9 +97,15 @@ export function LockControls({
           kind="locked"
           title={`Wallet locked (${session.selectedWallet})`}
           description={
-            gates.sampleInteractionsAllowed
-              ? 'Private details and prior drafts are hidden. Unlock retrieves the current backend state without restoring old forms.'
-              : 'Private details are hidden. Sample unlock is disabled in this build.'
+            gates.protectedInteractionsAllowed && walletError?.code === 'declined'
+              ? 'Protected unlock was declined. The wallet remains locked and no private details were loaded.'
+              : gates.protectedInteractionsAllowed && walletError?.code === 'interrupted'
+                ? 'Protected unlock was interrupted. The wallet remains locked; retry the service interaction when ready.'
+                : gates.sampleInteractionsAllowed
+                  ? 'Private details and prior drafts are hidden. Unlock retrieves the current backend state without restoring old forms.'
+                  : gates.protectedInteractionsAllowed
+                    ? 'Private details and prior drafts are hidden. Unlock uses a service-managed protected interaction.'
+                    : 'Private details are hidden. Unlock is unavailable until the service declares a supported interaction mode.'
           }
           safeError={walletError}
           actions={[
@@ -110,7 +118,16 @@ export function LockControls({
                     disabled: unlockPending,
                   },
                 ]
-              : []),
+              : gates.protectedInteractionsAllowed
+                ? [
+                    {
+                      label: unlockPending ? 'Waiting for protected unlock…' : 'Unlock wallet with service',
+                      onClick: onUnlockProtected,
+                      primary: true,
+                      disabled: unlockPending,
+                    },
+                  ]
+                : []),
             {
               label: 'Check lock state',
               onClick: onReconcileLock,

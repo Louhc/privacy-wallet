@@ -2,11 +2,10 @@
 
 [Contract](contracts/ipc-schema.json) · [Message semantics](contracts/README.md) · [User scenarios](spec.md)
 
-This document defines relationships and invariants. Through T080 the field table
-describes IPC 0.2.0. [Compatibility changes](#railgun-compatibility-after-t080)
-take priority for the next migration. Field names and serialized
-shapes come from the schema. The simulated service owns its records in memory.
-The UI keeps only the current session's view. Native ownership belongs to Rust Core.
+This document defines relationships and invariants for IPC `0.3.0`. Field names and
+serialized shapes come from the single authoritative schema. The simulated service
+owns its records in memory. The UI keeps only the current session's view. Native
+ownership belongs to Rust Core.
 
 ## Field references
 
@@ -14,202 +13,121 @@ The schema defines serialized types, required fields and union branches. The
 paths below link implementation tasks to their invariants. `[]` selects an array
 element. Session, WriteReceipt and Reservation are internal records only.
 Use the [discovery rules](contracts/README.md#discovery-before-review) to obtain
-network parameters. Never source them from a UI default.
+network and deployment parameters. Never source them from a UI default.
 
 | Field paths | Invariant |
 | --- | --- |
 | `Page.cursor`, `Page.limit` | Require limit 1–50. Omit the initial cursor and bind subsequent opaque cursors to caller, scope, filters and order. |
 | `Session.generation`, `Session.selectedWallet`, `Session.chainId` | UI only. Advance generation on invalidation. Accept private replies only for the selected wallet, chain and generation. |
-| `Scope.walletId`, `Scope.chainId` | Require both IDs. Check ownership for every read, write and replay. |
+| `Scope.walletId`, `Scope.chainId` | Require both IDs. Check ownership for every read, write, recovery reference and replay. |
 | `Progress.stage`, `Progress.sequence`, `Progress.percent` | Order sequences within one channel only. Show stage alone when percent is absent. Otherwise require an integer from 0 to 100. |
-| `WriteReceipt.scope`, `WriteReceipt.idempotencyKey`, `WriteReceipt.command`, `WriteReceipt.normalizedRequest`, `WriteReceipt.outcome` | Service only. Scope includes caller and applicable wallet/network. Bind key to command, normalized arguments and logical outcome atomically. Exclude delivery ID and channel. Retain until demo reset or service loss. |
+| `WriteReceipt.scope`, `WriteReceipt.idempotencyKey`, `WriteReceipt.command`, `WriteReceipt.normalizedRequest`, `WriteReceipt.outcome` | Service only. Scope includes caller and applicable wallet/network across all 18 writes. Bind key to command, normalized arguments and logical outcome atomically. Exclude delivery ID and channel. |
+| `Capabilities.contractVersion`, `Capabilities.profile`, `Capabilities.interactions`, `Capabilities.publicSigning`, `Capabilities.privateSpending`, `Capabilities.shieldPreparation`, `Capabilities.createProtected`, `Capabilities.restoreProtected` | Require exact `0.3.0` match. Keep `interactions`, `publicSigning` and `privateSpending` independent (`simulated`, `protected`, `unavailable`). Reject simulated authority in desktop builds and never infer private spending from a linked public signer. |
 | `WalletSummary.walletId`, `WalletSummary.locked`, `WalletSummary.revision` | Boolean lock indicator for selection only. |
-| `Wallet.kind`, `Wallet.walletId`, `Wallet.walletType`, `Wallet.allowed`, `Wallet.addresses`, `Wallet.accountId`, `Wallet.revision` | Use the locked/unlocked tag. Locked returns only tag, ID and revision. The optional account link and permissions are available only in the unlocked branch. |
-| `Sample.sampleId`, `Sample.walletType` | Only the schema’s fictitious choices and wallet types. No credential or wallet name. |
-| `Onboarded.walletId`, `Onboarded.next` | Use the indicated next action and reload the wallet before dependent actions. |
+| `Wallet.kind`, `Wallet.walletId`, `Wallet.walletType`, `Wallet.allowed`, `Wallet.addresses`, `Wallet.accountId`, `Wallet.revision` | Use the locked/unlocked tag. Locked returns only tag, ID and revision. The optional account link, receive addresses and permissions are available only in the unlocked branch. |
+| `Sample.kind`, `Sample.sampleId`, `Sample.walletType`, `WalletSetup`, `ImportChoice`, `UnlockInteraction` | Closed `sample` versus `protected` interaction tags with explicit `purpose` and optional opaque `interactionRef`. Protected create accepts only `full`; protected restore accepts `full` or `viewOnly`. Never carry credentials or phrases. |
+| `Onboarded.status`, `Onboarded.walletId`, `Onboarded.next`, `Onboarded.purpose`, `Onboarded.interactionRef` | `completed` requires `walletId` and `next`; `pending` and `interrupted` require `purpose` and `interactionRef`; `declined` carries `purpose` without fabricating a wallet. |
 | `Network.chainId`, `Network.label` | Use chain identity, never a display label, to select a network. |
-| `Asset.chainId`, `Asset.assetId`, `Asset.symbol`, `Asset.decimals` | Key by chain and asset. Limit the UI to 0–18 fractional digits inclusive before scaling. Reject unsupported values without rounding. |
-| `NetworkStatus.chainId`, `NetworkStatus.available`, `NetworkStatus.height`, `NetworkStatus.shieldSpender`, `NetworkStatus.proofResources` | Match requested chain. Unavailable returns no configuration. Available requires common proof requirements. Height and public spender are optional. Without a matching spender disable Shield and allowance reads. |
+| `GasAsset.chainId`, `GasAsset.assetId`, `GasAsset.symbol`, `GasAsset.decimals`, `Asset.chainId`, `Asset.assetId`, `Asset.contract`, `Asset.symbol`, `Asset.decimals` | Map each ERC-20 `Asset` to its chain, token `contract` (`Public`) and precision while keeping native `GasAsset` distinct. Support equal symbols on distinct contracts. Limit the UI to 0–18 fractional digits inclusive before scaling. |
+| `NetworkStatus.chainId`, `NetworkStatus.available`, `NetworkStatus.deploymentId`, `NetworkStatus.protocolVersion`, `NetworkStatus.gasAsset`, `NetworkStatus.height`, `NetworkStatus.shieldSpender`, `NetworkStatus.proofResources`, `NetworkStatus.methods`, `NetworkStatus.feeAssets`, `NetworkStatus.senderVisibility`, `NetworkStatus.limits` | Match requested chain. Unavailable returns no configuration. Available requires deployment, protocol version, native gas asset, common proof requirements, methods and fee assets. Detect changed `deploymentId` even when `chainId` and symbols match. Omitted `shieldSpender` disables only Shield and allowance paths. |
 | `ProofRequirement.resourceId`, `ProofRequirement.version` | Pair each ID with the exact version. Bind to current scope to construct a Resource. An empty list means no common requirements. |
-| `Account.kind`, `Account.accountId`, `Account.address`, `Account.signerAvailable` | Only the linked variant carries the ID, public address and signer availability. Absence disables dependent actions. |
-| `PublicBalances.scope`, `PublicBalances.accountId`, `PublicBalances.spender`, `PublicBalances.gas`, `PublicBalances.tokens`, `PublicBalances.tokens[].balance`, `PublicBalances.tokens[].allowance`, `PublicBalances.revision` | Match scope, linked account, spender and token. Keep gas separate. Allowances belong to individual token rows. |
-| `Value.chainId`, `Value.assetId`, `Value.units` | Use unsigned decimal strings for units and chain. Always preserve asset identity, including for fees and reservations. |
-| `PrivateBalances.scope`, `PrivateBalances.assets`, `PrivateBalances.assets[].assetId`, `PrivateBalances.assets[].spendable`, `PrivateBalances.assets[].incoming`, `PrivateBalances.assets[].pendingDeposit`, `PrivateBalances.assets[].reserved`, `PrivateBalances.revision` | One row per scoped asset. Normalize into four exclusive buckets. Never add the reservation breakdown again. |
-| `Reservation.operationId`, `Reservation.assetId`, `Reservation.units` | Service only. The parent operation supplies its ID and scope. Map each amount to a Value in Operation.reserved using the scoped chain. Reserve atomically. |
-| `Sync.scope`, `Sync.origin`, `Sync.current`, `Sync.target`, `Sync.stage`, `Sync.updatedAt`, `Sync.canRetry`, `Sync.revision` | Only ready satisfies the prerequisite. Use UTC update time, numeric height and revision ordering and service retry permission. |
-| `Resource.scope`, `Resource.resourceId`, `Resource.version` | Require selected scope and exact ID/version. A private quote includes common and operation-specific requirements. |
-| `Artifact.resourceRef`, `Artifact.stage`, `Artifact.canRetry`, `Artifact.revision` | Require verified stage on the exact reference. Respect retry permission and reject stale revisions. |
-| `Intent.kind`, `Intent.scope`, `Intent.assetId`, `Intent.units`, `Intent.destination`, `Intent.accountId`, `Intent.spender`, `Intent.method` | Positive base units. Shield binds account, public spender and private destination. Transfer and Unshield bind method and private or public destination respectively. |
-| `Quote.quoteId`, `Quote.intent`, `Quote.expiresAt`, `Quote.fees`, `Quote.fees[].category`, `Quote.fees[].value`, `Quote.net`, `Quote.approval`, `Quote.resources` | Bind full intent and UTC expiry. Review each fee and net asset. Approval terms are conditional. Recheck resources and stored terms before execution. |
-| `Approval.accountId`, `Approval.spender`, `Approval.assetId`, `Approval.units` | Require the confirmed account, spender, asset and necessary positive units. Bind to the intent chain. |
-| `Public.kind`, `Public.chainId`, `Public.value` | Require the public tag and matching chain. Use invented address forms in the demo. |
-| `Private.kind`, `Private.chainId`, `Private.value` | Require the private tag and matching chain. Never reinterpret a public address. |
-| `Operation.operationId`, `Operation.quote`, `Operation.revision`, `Operation.state`, `Operation.allowedNext`, `Operation.authorization`, `Operation.reserved`, `Operation.progress`, `Operation.updatedAt`, `Operation.transactionIds` | Use only service transitions and allowed actions. Progress is optional. Zero or more transaction IDs. Compare revisions numerically and timestamps in UTC. |
-| `Transaction.transactionId`, `Transaction.operationId`, `Transaction.scope`, `Transaction.role`, `Transaction.state`, `Transaction.hash`, `Transaction.confirmations`, `Transaction.replacementId`, `Transaction.revision` | Belongs to one scoped operation. Hash and confirmations may be absent. Link a replacement to its successor. Preserve independent state and revision. |
-| `Lookup.kind`, `Lookup.operation` | A found result requires an operation. Unresolved and notAccepted carry only the tag. Only definitive rejection permits a new attempt. |
-| `Contact.contactId`, `Contact.label`, `Contact.destinations`, `Contact.revision` | Require nonblank label, at least one typed destination, no duplicates and current revision on edit. Enforce wallet ownership through context. |
+| `Account.kind`, `Account.accountId`, `Account.address`, `Account.signerAvailable`, `Account.shieldPreparation`, `AccountSelectionInteraction`, `ShieldPreparation` | Only the `linked` variant carries `accountId`, `address`, `signerAvailable` and `shieldPreparation` (`notRequired`, `required`, `ready`). `select_public_account` supports selection or `disconnect`. `prepare_shield` returns `ShieldPreparation` status only, never a Shield secret. |
+| `PublicBalances.scope`, `PublicBalances.accountId`, `PublicBalances.spender`, `PublicBalances.gas`, `PublicBalances.tokens`, `PublicBalances.tokens[].balance`, `PublicBalances.tokens[].allowance`, `PublicBalances.revision` | Pair `spender` strictly with per-token `allowance`: when `spender` is omitted, return gas and token balances with no `allowance` fields; when `spender` is present, require `allowance` on every token row. |
+| `Value.chainId`, `Value.assetId`, `Value.units` | Use unsigned decimal strings for units and chain. Always preserve asset identity, including for fees, debits, change and reservations. |
+| `PrivateBalances.scope`, `PrivateBalances.eligibilityStatus`, `PrivateBalances.assets`, `PrivateBalances.assets[].assetId`, `PrivateBalances.assets[].spendable`, `PrivateBalances.assets[].incoming`, `PrivateBalances.assets[].pendingDeposit`, `PrivateBalances.assets[].reserved`, `PrivateBalances.assets[].ineligible`, `PrivateBalances.assets[].eligibility`, `EligibilityEntry` | One row per scoped asset across five disjoint buckets (`spendable`, `incoming`, `pendingDeposit`, `reserved`, `ineligible`). `EligibilityEntry` items (`shieldPending`, `shieldBlocked`, `proofSubmitted`, `missingInternalProof`, `missingExternalProof`, `unknown`) explain `incoming`, `pendingDeposit` or `ineligible` buckets with optional `recoveryAction` or `unavailableReason` and never add to totals. |
+| `Reservation.operationId`, `Reservation.assetId`, `Reservation.units` | Service only. Reserve complete eligible inputs including fee inputs atomically while keeping note data, Merkle paths and nullifiers internal. Aggregate holds in `Operation.reserved` may exceed actual debits. |
+| `Sync.scope`, `Sync.origin`, `Sync.current`, `Sync.target`, `Sync.stage`, `Sync.eligibilityStage`, `Sync.supportedActions`, `Sync.updatedAt`, `Sync.canRetry`, `Sync.unavailableReason`, `Sync.revision` | Track scan `stage` separately from PPOI `eligibilityStage`. Offer only service-declared `supportedActions` (`scan`, `refreshEligibility`, `retryProofs`) via `start_sync(scope, action?)` and report `unavailableReason` when retry is blocked. |
+| `Resource.scope`, `Resource.resourceId`, `Resource.version`, `Artifact.resourceRef`, `Artifact.stage`, `Artifact.canRetry`, `Artifact.unavailableReason`, `Artifact.revision` | Require selected scope and exact verified ID/version. Respect retry permission, expose safe `unavailableReason` when blocked, and reject stale revisions. |
+| `Public.kind`, `Public.chainId`, `Public.value`, `Private.kind`, `Private.applicability`, `Private.chainId`, `Private.value` | Distinguish `Public` addresses from `Private` destinations with `universal` (no `chainId`) or `restricted` (required matching `chainId`) applicability. Validate full encoding in the service. |
+| `Intent.kind`, `Intent.scope`, `Intent.assetId`, `Intent.units`, `Intent.amountMode`, `Intent.destination`, `Intent.accountId`, `Intent.spender`, `Intent.method`, `Intent.feeAssetId`, `Intent.senderVisibility` | Positive base units. Shield binds payer `accountId`, `spender` and `Private` beneficiary. Transfer binds `Method`, `Private` destination and optional `feeAssetId`, `accountId` and `senderVisibility`. Unshield binds `Method`, `Public` destination and optional `feeAssetId` and `accountId`. |
+| `Quote.quoteId`, `Quote.deploymentId`, `Quote.intent`, `Quote.amountMode`, `Quote.beneficiary`, `Quote.senderVisibility`, `Quote.broadcaster`, `Quote.gasTerms`, `Quote.expiresAt`, `Quote.fees`, `Quote.debits`, `Quote.expectedChange`, `Quote.estimatedHolds`, `Quote.net`, `Quote.approval`, `Quote.resources` | Bind full intent, deployment, amount convention (`fundingTotal` vs `recipientNet`), self/external beneficiary, optional sender disclosure, broadcaster/fee-recipient/fee-token terms, gas estimate vs ceiling, each fee's payer and `included`/`additional` treatment, per-source `debits`, expected change, net proceeds, conditional approval, resources and UTC expiry. |
+| `Approval.accountId`, `Approval.spender`, `Approval.assetId`, `Approval.units` | Require the confirmed account, spender, asset and necessary positive units. Approval increases allowance only; its gas is never charged again at deposit. |
+| `Operation.operationId`, `Operation.quote`, `Operation.revision`, `Operation.state`, `Operation.allowedNext`, `Operation.authorization`, `Operation.reserved`, `Operation.expectedChange`, `Operation.proofCount`, `Operation.progress`, `Operation.updatedAt`, `Operation.transactionIds` | Use only service transitions and allowed actions. `OperationAuthorization` tracks `privateSpend` and `publicSign` separately with optional `nextPurpose` and `interactionRef`. `reserved` reports whole-input holds separately from debits and `expectedChange`. |
+| `Transaction.transactionId`, `Transaction.operationId`, `Transaction.attributionId`, `Transaction.scope`, `Transaction.role`, `Transaction.source`, `Transaction.value`, `Transaction.fee`, `Transaction.change`, `Transaction.state`, `Transaction.hash`, `Transaction.confirmations`, `Transaction.replacementId`, `Transaction.updatedAt`, `Transaction.revision` | `operationId` is optional so `scanned` `receive`, `change` and `reversed` records exist without fabricating a local operation. Deduplicate self-deposits via `attributionId` and never count `change` as income. |
+| `Lookup.kind`, `Lookup.operation`, `PendingRequestContext`, `PendingRequest`, `BlockedScope`, `ResultReference` | `list_operations` matches `browse` to `page` and `creationKey`/`recoveryRef` to `Lookup`. `list_pending_requests` exposes caller-authorized `recoveryRef`, `category`, write `command`, optional `purpose`, safe `state`, `blockedScope` (including pre-ID `reserved` holds), `nextAction` and known `resultRef`. |
+| `Contact.contactId`, `Contact.label`, `Contact.destinations`, `Contact.revision` | Require nonblank label, at least one unique typed destination (`Public`, `universal` `Private` or `restricted` `Private`) and current revision on edit. Enforce wallet ownership through context. |
 | `Settings.network`, `Settings.autoLockSeconds`, `Settings.preferredMethod`, `Settings.revision` | Full replacement at current revision. Require supported network and positive lock interval. Omitted method clears the preference. |
 
 ## Identity, scope and visibility
 
 | Record | Identity and relationships | Required behavior |
 | --- | --- | --- |
-| Network and asset | `chainId`, then `assetId` within that chain | Use metadata for symbol and decimals. Never merge equal symbols across chains. Reject unsupported precision before computing powers of ten. |
-| Wallet | Opaque `walletId`, type, lock state, revision, allowed actions, private addresses, optional account link | A locked response contains only identity, lock tag and revision. Only sample choices are accepted for onboarding. A type label grants nothing. |
+| Network, deployment and asset | `chainId` and `deploymentId`, then ERC-20 `assetId` + `contract` or distinct `gasAsset` | Never merge equal symbols across chains or distinct token contracts. Detect changed `deploymentId` on the same chain and invalidate stale state. Reject unsupported precision before computing powers of ten. |
+| Wallet | Opaque `walletId`, type, lock state, revision, allowed actions, universal/restricted private receive addresses, optional account link | A locked response contains only identity, lock tag and revision. Accept `sample` onboarding only in demo mode and `protected` interactions only when declared. A type label grants nothing. |
 | Session | UI-only generation plus selected wallet and chain | Invalidate on switch, lock, disconnect or resume before accepting private reads. Reject older generations even after switching back to the same wallet. |
-| Public account | Associated `accountId` and public address under a wallet/network scope | Explicit absence disables dependent actions. Verify association, signer availability and chain again on every applicable write. |
-| Contact | Wallet and `contactId`, label, revision and one or more tagged destinations | Require a nonblank label. Reject duplicate destinations within a record. Match chain and address kind. Copy a destination into the intent, never resolve it again through a mutable contact. |
+| Public account | Associated `accountId`, public address, `signerAvailable` and `shieldPreparation` under a scope | Explicit absence disables dependent actions. Keep public signing authority separate from private spending authority. Verify association, signer availability, preparation status and chain on every applicable write. |
+| Contact | Wallet and `contactId`, label, revision and unique tagged destinations | Require a nonblank label. Match destination kind and universal or chain-restricted applicability. Copy a destination into the intent; never resolve it again through a mutable contact. |
 | Settings | Wallet, revision, supported network, auto-lock interval and optional submission preference | Validate against available choices. Clear an omitted preference on full replacement. Rebind on network change and invalidate old drafts. Preserve the last confirmed value on rejection. |
 
 Each wallet has its own contacts and settings for the demo lifetime. The service
-enforces auto-lock with its own clock. The demo clock can be advanced in tests.
-On a manual lock request, hide private views immediately, including progress, drafts,
-quotes, errors and cached queries. An ambiguous reply leaves them hidden pending
-a fresh lock read. On a backend lock notification, mask first and read again.
-After unlocking, reload permissions and records without restoring old forms. Dispose
-subscriptions and invalidate in-flight reads. Clearing references cannot guarantee
-physical erasure of JavaScript memory.
+enforces auto-lock with its own clock. On a manual lock request or lock notice,
+hide private views immediately, including receive addresses, progress, drafts,
+quotes, errors and cached queries. After unlocking, reload permissions, pending
+requests and records without restoring old forms. Clearing references cannot
+guarantee physical erasure of JavaScript memory.
 
 ## Holdings and readiness
 
 | Record | Fields and invariants |
 | --- | --- |
-| Public balances | Key by scope, account and asset. Keep gas separate. Key allowance additionally by public spender. A changed account, chain, asset or spender invalidates prior allowance checks. |
-| Private balances | One row per scoped asset at a revision. `spendable`, `incoming`, `pendingDeposit` and `reserved` are mutually exclusive. The service must normalize overlaps before reporting. Unknown data stays unavailable. |
-| Reservation | Each entry belongs to one operation and asset. The service atomically removes eligible value from spendable funds when reserving it. Its operation breakdown explains the balance bucket and must never be added to that bucket again. |
-| Sync | Scope, origin, current and target heights, stage, update time and retry permission. Only a ready service state satisfies a sync prerequisite. Progress ratios alone cannot do so. |
-| Proof resource | Scope, resource ID and version, stage, retry permission. Only verified required versions count. Fetch when supported and requested. After interruption read status again. |
-
-Example for a six-decimal token, expressed here in display units. Six spendable,
-two incoming, one pending deposit and one reserved sum to ten tracked. A transfer
-of seven must fail even if the associated public account has ample funds.
-Reject zero payment amounts, signs, exponential notation and excess fractional
-digits. Parse whole and fractional digits as integers using the declared precision,
-then serialize canonical unsigned base units. Never convert balances via floating point.
-A fee in a different asset is reviewed separately. Use the quoted net value.
+| Public balances | Key by scope, account and asset. Keep gas separate. Pair allowance strictly with an explicit `spender`; omitting `spender` returns gas and token balances with no allowance fields. |
+| Private balances | One row per scoped asset at a revision across five disjoint buckets: `spendable`, `incoming`, `pendingDeposit`, `reserved` and `ineligible`. Preserve the original 6 + 2 + 1 + 1 = 10 example when `ineligible` is `0`. Exclude spent inputs. Per-reason `eligibility` entries explain non-spendable buckets without adding to totals. |
+| Whole-input reservation | Reserve complete eligible inputs including separate fee inputs atomically before proof. Keep note identities, Merkle paths and nullifiers internal. Held value can exceed actual debits (e.g., one 10-unit input paying 3 holds 10, leaves 0 spendable and reports 7 expected change until recognized and eligible). |
+| Sync and PPOI eligibility | Track scan height/stage separately from `eligibilityStage` (`ready`, `checking`, `degraded`, `unavailable`) and `supportedActions`. Ready scan height alone never establishes PPOI eligibility. |
+| Proof resource | Scope, resource ID and version, stage, retry permission and optional `unavailableReason`. Only verified required versions satisfy proving prerequisites. |
 
 ## Review and execution records
 
-- **Intent** binds kind, wallet, network, asset, amount and destination. Shield binds
-  the linked public account, spender and private destination. Transfer requires a
-  private destination and Unshield a public one. Both specify a submission method.
-- **Quote** binds a quote ID, full intent, UTC expiry, itemized fees with asset units,
-  net proceeds, required resources and any approval terms. The service checks its
-  own stored terms at creation and before submission. A quote alone has no effect.
-- **Operation** identifies one accepted intention. Its snapshot contains the quote,
-  revision, state, allowed next actions, authorization, reservations, optional progress,
-  update time and zero or more transaction IDs. Each ID belongs to this operation.
-- **Transaction** identifies a distinct approval, deposit, transfer or withdrawal.
-  Hash and confirmation count may be absent. A replacement links to its successor.
-  Preserve the original record even after replacement or reversal.
-- **Write receipt** is a service record binding one scoped idempotency key to one
-  command, normalized request and outcome. Its lifetime and lookup are defined in
-  the [recovery contract](contracts/README.md#reconciliation).
+- **Intent** binds kind, scope, asset, exact positive units, optional `amountMode`
+  and destination. Shield binds payer `accountId`, `spender` and `Private`
+  destination. Transfer and Unshield bind `Method`, destination, optional
+  broadcaster `feeAssetId`, optional gas `accountId`, and optional Transfer
+  `senderVisibility`.
+- **Quote** binds `quoteId`, `deploymentId`, full `intent`, `amountMode`,
+  `beneficiary` (`self` or `external`), optional `senderVisibility`, optional
+  `broadcaster` (`broadcasterId`, `feeRecipient`, `feeAssetId`), optional
+  `gasTerms` (estimate vs `maxGasCeiling` and separate approval gas), itemized
+  `fees` (`payer`, `included`/`additional` `treatment`, `value`, optional
+  `maxValue` and `recipient`), per-source `debits`, optional `expectedChange`
+  and `estimatedHolds`, `net`, conditional `approval`, `resources` and UTC
+  `expiresAt`. Quoting alone has no effect.
+- **Operation** identifies one accepted intention with monotonic numeric
+  `revision`, `state`, `allowedNext`, per-purpose `OperationAuthorization`
+  (`privateSpend`, `publicSign`, optional `nextPurpose` and `interactionRef`),
+  whole-input `reserved` values, optional `expectedChange` and `proofCount`,
+  optional `progress`, `updatedAt` and zero or more `transactionIds`.
+- **Transaction** identifies an independent `local` or `scanned` record (`approval`,
+  `deposit`, `transfer`, `unshield`, `receive`, `change`) with required `value`,
+  optional `operationId`, `attributionId`, `fee`, `change`, `hash`,
+  `confirmations` and `replacementId`.
+- **Pending request** (`PendingRequest`) exposes caller-authorized unresolved
+  writes and outstanding protected interactions across restarts via opaque
+  `recoveryRef`, `blockedScope` (including pre-ID holds), `nextAction` and known
+  `resultRef`, without echoing `idempotencyKey` or private payloads.
 
 ## State transitions
 
-The following paths describe the simulated scenarios. Each transition requires
-a newer authoritative snapshot. The UI may request only actions allowed by both
-current capabilities and the snapshot. A progress message never changes balances.
-
 | Situation | Service transition and guard |
 | --- | --- |
-| Confirm | Valid consent creates one `created` operation with no transactions. Permissions, balances, fees, destination, quote and readiness must still match. |
-| Shield | If allowance suffices, skip approval. Otherwise enter `approvalRequired`, then `approving` after explicit consent to the required amount. Await confirmed approval and a fresh sufficient allowance. Decline, failure or uncertainty blocks deposit. |
-| Private spend | Reserve eligible funds atomically before accepting `proving`. Reject a competing spend if the remainder cannot cover it. Verify current sync and resource versions. |
-| Authorization | When required, `awaitingAuthorization` precedes `ready`. A declined authorization never enables submission. Preserve the reviewed intent and require a new review after any change. |
-| Submission | From `ready`, check binding, authorization, current permissions, prerequisites and expiry again. Move through `submitting` to `pending`, or `uncertain` if acceptance cannot be established. Preserve reservations while unresolved. |
-| Completion | Only the service marks `completed` and updates balance categories. Deposit inclusion alone cannot make a private balance spendable. A definitive failure may enter `failed` with an explicit reservation outcome. |
-| Expiry | Before creation discard approval of the quote. After creation block further execution and show `reviewRequired` for known unbroadcast work. Follow the cancellation and replacement rules before creating another operation. |
-| Cancellation | Only if offered, request `cancelling`. Mark `cancelled` and release only when stopped without broadcasting the payment. A separate approval already sent remains tracked. A missing reply or progress channel proves nothing. |
-| Reversal | A newer authoritative `reversed` snapshot supersedes even `completed`. Refresh all related transactions, allowances and balances. Re-entry to pending or a new confirmed outcome requires another authoritative update. |
-
-Transaction state is independent. A pending transaction may become included,
-confirmed, failed, dropped, replaced or unknown. A later reversal can supersede
-prior confirmation. An approval and a deposit have separate histories. Never
-infer settlement from a transaction count, hash, inclusion or local timer.
+| Shield preparation | When `Account.shieldPreparation === "required"`, require explicit `prepare_shield` (`purpose = shieldPreparation`) before quoting. Refusal approves no payment. |
+| Confirm | Valid consent creates one `created` (or `approvalRequired`) operation with zero transactions. Deployment, permissions, balances, debits, fees, destination, quote and readiness must still match. |
+| Shield | If allowance suffices, skip approval. Otherwise require explicit consent to `approve_operation_token`, confirmed approval and refreshed sufficient allowance before `publicSign` authorization and deposit submission. Credit `pendingDeposit` only when the wallet owns the destination (`beneficiary = self`), deduplicated with scanned receipts by `attributionId`; third-party Shield debits only the public payer. |
+| Private spend authorization and proof | Review and consent precede `privateSpend` authorization. Only after `privateSpend` is `granted` may `start_proving` reserve whole eligible inputs (including fee inputs) and run proof generation. |
+| Submission signing and broadcast | After proof reaches `ready` (or `awaitingAuthorization` for `selfRelay` `publicSign`), recheck quote binding, deployment, expiry, readiness, holds and required authorizations. Broadcaster payments never request `publicSign`. Retain whole-input holds while `uncertain`. |
+| Expiry, change, cancellation and reversal | Changes to deployment, payer, beneficiary, sender visibility, broadcaster, fee recipient, fee asset or spender invalidate consent and authorization. Release holds on `cancel_operation` only after confirmed stop without broadcast. Newer `reversed` snapshots or scanned receipt reversals supersede prior confirmation. |
 
 ## Ordering and interruption
 
 Compare revisions numerically within one record and generation. Discard older
-snapshots, ignore duplicates and refetch on conflicting equal revisions. For
-unversioned reads use a per-query generation to reject superseded replies. Order
-progress only within its current channel, resetting on a new subscription. Use
-a stage label when percent is absent. On sleep, loss of focus that suspends the
-session, window close or navigation, detach observation without cancelling work.
-On return, check compatibility, lock and scope before refreshing operations, holdings,
-sync and resources. Closing the demo destroys the in-memory service and its examples.
-A desktop restart cannot claim recovery without a compatible durable service.
+snapshots, ignore duplicates and refetch on conflicting equal revisions. Order
+progress only within its current channel. On suspend or navigation, detach
+observation without cancelling work. On return or restart, check compatibility,
+lock, scope and `list_pending_requests` before enabling conflicting writes.
 
 ## RAILGUN compatibility after T080
 
-These are semantic requirements for the replacement of the sample-only rules
-above. Incorporate them into the field table and transitions when the schema
-migrates. Only the schema defines wire names. Use fictitious records in tests.
-
-### Identity and capability
-
-- Scope the active wallet by network and deployment revision. Map each asset
-  to its network, token contract and precision. Keep native gas distinct. Detect
-  a changed deployment even if its chain ID and token symbols are unchanged.
-- Keep address applicability separate from transaction scope. A universal
-  `0zk` address can be used on supported networks. An encoded network restriction
-  must match the selected network. The service validates the full address.
-  An explicit copy action may copy the visible receive address only.
-- Offer the intersection of service, network, unlocked wallet, funding account
-  and operation permissions. Check public authority separately from private
-  spending authority. A view-only wallet cannot spend. A broadcaster does not
-  require the user to supply a public gas account for that private payment.
-- Protected interactions expose purpose, pending/declined/completed/interrupted
-  status and an opaque reference when needed. Bind replies to caller, scope,
-  generation and the exact action. Clear stale views on lock or switch. Requery
-  before enabling another request. Never retain credentials or wallet requests
-  in the WebView across restart.
-
-### Balances, eligibility and receipt ownership
-
-1. Apply the service's network policy. Track Shield pending, Shield blocked,
-   proof submitted, missing internal proof, missing external proof and unknown
-   status independently of scan height and artifact availability. Show the
-   reason and service-provided recovery action. Unknown eligibility cannot
-   establish spendability. A blocked deposit must not appear merely in transit.
-2. Count each owned unspent value once. Keep spendable, incoming, pending
-   deposit, reserved and any additional ineligible amounts disjoint. Reason
-   breakdowns explain totals and never add to them. Preserve the original
-   four-category example when all extra amounts are zero. Exclude spent inputs.
-3. A pending self-deposit and a scanned receipt for it share one attribution.
-   A third-party Shield debits the public payer only. Never credit its private
-   balance or disclose the recipient's status to that payer. Deduplicate by
-   service identity, including after reorgs, repeated scans and rediscovery.
-4. Reserve whole eligible input identities including any separate fee inputs
-   atomically before proof. Keep their identities, note data, Merkle paths and
-   nullifiers internal. Return aggregate holds by asset. The held amount can
-   exceed the debit. For one input of 10, paying 3 with no fees holds 10 and
-   leaves 0 available. Only count the 7 change once recognized and eligible.
-   Do not add expected change to holdings or classify it as incoming payment.
-
-### Review, authorization and recovery
-
-- State whether the entered amount is the total funding amount or desired
-  recipient amount. Display each fee's asset and payer, whether included or
-  additional, total debits per source and asset, recipient net and any authorized
-  gas ceiling. Do not subtract fees solely because token IDs match or sum
-  different assets. Check funds separately for each debit. Approval increases
-  allowance only. Its gas must not be charged again at deposit.
-- Bind review to the service quote and terms in the [inventory](backend-functions.md#planned-railgun-service-contract).
-  Changes to deployment, approved payer, beneficiary, sender address disclosure,
-  broadcaster, fee recipient, fee asset or bound terms invalidate consent.
-  A refresh never changes the method
-  silently. Preserve the original uncertain operation while reconciling.
-- Shield uses public authority for any declared preparation, conditional approval
-  and deposit. A required protected preparation must be explicit before quoting
-  and cannot authorize spending. For private spending, review and consent precede
-  spending authorization. Only then may proof generation use the authorized
-  inputs. Self-relay can subsequently request a distinct public signature.
-  Broadcaster submission cannot replace private authorization. Reject out-of-order
-  actions in the service, even when the UI is bypassed.
-- Recover service-owned requests after authentication before enabling conflicting
-  writes. Reattach known operations and unresolved pre-ID requests. A missing
-  key, empty page or detached observer cannot release inputs. Preserve independent
-  transaction statuses, scanned history without a local operation, and corrections
-  after a newer reversal. Never infer private eligibility from public confirmation.
+**Status: Folded into IPC `0.3.0` above.** All identity, capability, universal/restricted
+addressing, PPOI eligibility, self/third-party Shield attribution, whole-input
+reservation, per-source debit/fee binding, separate authorization purpose and
+authenticated cold-restart recovery invariants are active in the `0.3.0` wire
+schema and field reference table above.

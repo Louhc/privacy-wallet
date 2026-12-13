@@ -11,12 +11,16 @@ import { createMockRuntime } from '../../src/backend/mock/runtime'
 import { createMockClient, createMockService } from '../../src/backend/mock/service'
 import {
   SAMPLE_ASSET_SUSD,
+  SAMPLE_AVAILABLE_NETWORK_STATUS,
   SAMPLE_CHAIN_ID,
   SAMPLE_GAS_ASSET_ID,
   SAMPLE_SHIELD_SPENDER,
   spenderAllowanceKey,
 } from '../../src/backend/mock/fixtures/holdings'
-import { SAMPLE_FULL_WALLET_ID } from '../../src/backend/mock/fixtures/wallets'
+import {
+  SAMPLE_FULL_WALLET_ID,
+  SAMPLE_VIEW_ONLY_WALLET_ID,
+} from '../../src/backend/mock/fixtures/wallets'
 
 const SCOPE: Scope = { walletId: SAMPLE_FULL_WALLET_ID, chainId: SAMPLE_CHAIN_ID }
 const ASSET_ID = SAMPLE_ASSET_SUSD.assetId
@@ -33,7 +37,7 @@ function makeIntent(units: string): Extract<Intent, { kind: 'shield' }> {
     assetId: ASSET_ID,
     units,
     accountId: ACCOUNT_ID,
-    destination: { kind: 'private', chainId: SCOPE.chainId, value: 'sample-priv-addr-a' },
+    destination: { kind: 'private', applicability: 'restricted', chainId: SCOPE.chainId, value: 'sample-priv-addr-a' },
     spender: { ...SAMPLE_SHIELD_SPENDER },
   }
 }
@@ -73,7 +77,7 @@ function setup() {
   }
 
   function authorize(operationId: string) {
-    return client.authorizeOperation({ operationId, authorizationInteraction: 'sample' }, key())
+    return client.authorizeOperation({ operationId, authorizationInteraction: { kind: 'sample', purpose: 'publicSign' } }, key())
   }
 
   function submit(operationId: string) {
@@ -92,8 +96,12 @@ function setup() {
       accountId: ACCOUNT_ID,
       spender: SAMPLE_SHIELD_SPENDER,
     })
-    if (!balances.ok) throw new Error('Expected public balances')
-    return balances.result.tokens.find(token => token.balance.assetId === ASSET_ID)!.allowance
+    if (!balances.ok || !('spender' in balances.result)) {
+      throw new Error('Expected spender public balances')
+    }
+    const token = balances.result.tokens.find(token => token.balance.assetId === ASSET_ID)
+    if (!token || !('allowance' in token)) throw new Error('Expected token allowance')
+    return token.allowance
   }
 
   async function transactions(operationId: string): Promise<Transaction[]> {
@@ -410,7 +418,7 @@ describe('Shield allowance gating and separate approval/deposit transitions (T07
     const operation = await create('15000000')
 
     service.setNetworkStatus(SCOPE.chainId, {
-      chainId: SCOPE.chainId,
+      ...SAMPLE_AVAILABLE_NETWORK_STATUS,
       available: true,
       height: '1005',
       shieldSpender: ROTATED_SPENDER,
@@ -490,7 +498,7 @@ describe('Shield allowance gating and separate approval/deposit transitions (T07
       kind: 'linked',
       accountId: ACCOUNT_ID,
       address: { kind: 'public', chainId: SCOPE.chainId, value: 'sample-pub-addr-a' },
-      signerAvailable: false,
+      signerAvailable: false, shieldPreparation: 'notRequired',
     })
     const noSigner = await client.estimateOperation({ intent: makeIntent('5000000') })
     expect(noSigner.ok).toBe(false)
@@ -500,5 +508,343 @@ describe('Shield allowance gating and separate approval/deposit transitions (T07
     const denied = await client.estimateOperation({ intent: makeIntent('5000000') })
     expect(denied.ok).toBe(false)
     if (!denied.ok) expect(denied.error.code).toBe('denied')
+  })
+})
+
+describe('RAILGUN Shield convergence: attribution, deduplication, and protected preparation (T132)', () => {
+  it('distinguishes self vs third-party Shield, never credits the payer for external deposits, and leaks no recipient state', async () => {
+    const { service, client, estimate, authorize, submit, transactions, depositRow } = setup()
+    const recipientScope: Scope = { walletId: SAMPLE_VIEW_ONLY_WALLET_ID, chainId: SAMPLE_CHAIN_ID }
+
+    // Even when the external recipient's private balances and eligibility are unavailable/degraded,
+    // the payer's Shield succeeds and never learns anything about the recipient's private state.
+    service.setPrivateBalances({
+      walletId: SAMPLE_VIEW_ONLY_WALLET_ID,
+      chainId: SAMPLE_CHAIN_ID,
+      eligibilityStatus: 'unavailable',
+      unavailable: true,
+      assets: [],
+      reservations: [],
+      revision: 9n,
+    })
+
+    const externalIntent: Extract<Intent, { kind: 'shield' }> = {
+      ...makeIntent('5000000'),
+      destination: {
+        kind: 'private',
+        applicability: 'universal',
+        value: 'sample-priv-addr-b',
+      },
+    }
+    const externalQuote = await estimate(externalIntent)
+    expect(externalQuote.beneficiary).toBe('external')
+
+    const created = await client.createOperation(
+      { intent: externalIntent, confirmedQuote: externalQuote },
+      { idempotencyKey: 't132-ext-create' },
+    )
+    expect(created.ok).toBe(true)
+    if (!created.ok) throw new Error('Expected external Shield creation')
+    expect(created.result.authorization.privateSpend).toBe('notRequired')
+    expect(created.result.authorization.nextPurpose).toBe('publicSign')
+
+    // Wrong authorization purpose must be denied on Shield.
+    const wrongPurpose = await client.authorizeOperation(
+      {
+        operationId: created.result.operationId,
+        authorizationInteraction: { kind: 'sample', purpose: 'privateSpend' },
+      },
+      { idempotencyKey: 't132-ext-wrong-purpose' },
+    )
+    expect(wrongPurpose.ok).toBe(false)
+    if (!wrongPurpose.ok) expect(wrongPurpose.error.code).toBe('denied')
+
+    const authorized = await authorize(created.result.operationId)
+    expect(authorized.ok).toBe(true)
+
+    const beforePayerRow = await depositRow()
+    const submitted = await submit(created.result.operationId)
+    expect(submitted.ok).toBe(true)
+    if (!submitted.ok) throw new Error('Expected external Shield submission')
+
+    // Payer sees outgoing deposit operation with zero recipient state leaked and zero private credit.
+    expect(JSON.stringify(submitted.result)).not.toContain(SAMPLE_VIEW_ONLY_WALLET_ID)
+    expect(JSON.stringify(submitted.result)).not.toContain('eligibilityStatus')
+    const afterPayerRow = await depositRow()
+    expect(afterPayerRow.pendingDeposit).toBe(beforePayerRow.pendingDeposit)
+    expect(afterPayerRow.incoming).toBe(beforePayerRow.incoming)
+    expect(afterPayerRow.spendable).toBe(beforePayerRow.spendable)
+
+    const payerTxs = await transactions(created.result.operationId)
+    expect(payerTxs).toHaveLength(1)
+    expect(payerTxs[0]!.role).toBe('deposit')
+    expect(payerTxs[0]!.attributionId).toBeDefined()
+
+    // Now restore B's wallet storage and scan: B learns of the receipt through B's own wallet
+    // as a scanned receive transaction without a local operationId.
+    service.setPrivateBalances({
+      walletId: SAMPLE_VIEW_ONLY_WALLET_ID,
+      chainId: SAMPLE_CHAIN_ID,
+      eligibilityStatus: 'ready',
+      assets: [{
+        assetId: ASSET_ID,
+        spendable: '0',
+        incoming: '500000',
+        pendingDeposit: '0',
+        reserved: '0',
+        ineligible: '0',
+        eligibility: [],
+      }],
+      reservations: [],
+      revision: 10n,
+    })
+    service.completeSync(recipientScope)
+
+    const recipientBalances = await client.getPrivateBalances({ scope: recipientScope })
+    expect(recipientBalances.ok).toBe(true)
+    if (!recipientBalances.ok) throw new Error('Expected recipient balances')
+    const recipientRow = recipientBalances.result.assets.find(row => row.assetId === ASSET_ID)!
+    expect(BigInt(recipientRow.pendingDeposit) + BigInt(recipientRow.incoming)).toBe(
+      500000n + BigInt(externalQuote.net.units),
+    )
+
+    const recipientTxs = await client.listTransactions({ scope: recipientScope, page: { limit: 10 } })
+    expect(recipientTxs.ok).toBe(true)
+    if (!recipientTxs.ok) throw new Error('Expected recipient transactions')
+    const scannedReceipt = recipientTxs.result.items.find(
+      tx => tx.source === 'scanned' && tx.role === 'receive' && tx.attributionId === payerTxs[0]!.attributionId,
+    )
+    expect(scannedReceipt).toBeDefined()
+    expect(scannedReceipt?.operationId).toBeUndefined()
+  })
+
+  it('deduplicates self-Shield deposits across duplicate and reordered scanned receipts', async () => {
+    const { service, client, create, authorize, submit, depositRow } = setup()
+    const before = await depositRow()
+
+    const operation = await create('5000000')
+    expect(operation.quote.beneficiary).toBe('self')
+    const attributionId = `attr-shield-${operation.operationId}`
+
+    // Reordered arrival: scanned receipt arrives BEFORE local submit_operation completes.
+    service.recordTransaction(
+      {
+        transactionId: 'tx-scan-early-1',
+        attributionId,
+        scope: SCOPE,
+        role: 'receive',
+        source: 'scanned',
+        value: structuredClone(operation.quote.net),
+        state: 'included',
+        revision: '2',
+      },
+      { attachToOperation: false },
+    )
+
+    const afterEarlyScan = await depositRow()
+    expect(afterEarlyScan.incoming).toBe(
+      (BigInt(before.incoming) + BigInt(operation.quote.net.units)).toString(),
+    )
+    expect(afterEarlyScan.pendingDeposit).toBe(before.pendingDeposit)
+
+    // Local Shield submission completes afterwards with the same attributionId: must NOT double-count
+    // or regress incoming back to pendingDeposit.
+    expect((await authorize(operation.operationId)).ok).toBe(true)
+    expect((await submit(operation.operationId)).ok).toBe(true)
+
+    const afterLocalSubmit = await depositRow()
+    expect(afterLocalSubmit.incoming).toBe(afterEarlyScan.incoming)
+    expect(afterLocalSubmit.pendingDeposit).toBe(before.pendingDeposit)
+
+    // Duplicate scanned receipt and out-of-order stale pending receipt must never double-count.
+    service.recordTransaction(
+      {
+        transactionId: 'tx-scan-dup-2',
+        attributionId,
+        scope: SCOPE,
+        role: 'receive',
+        source: 'scanned',
+        value: structuredClone(operation.quote.net),
+        state: 'included',
+        revision: '2',
+      },
+      { attachToOperation: false },
+    )
+    service.recordTransaction(
+      {
+        transactionId: 'tx-scan-stale-3',
+        attributionId,
+        scope: SCOPE,
+        role: 'receive',
+        source: 'scanned',
+        value: structuredClone(operation.quote.net),
+        state: 'pending',
+        revision: '1',
+      },
+      { attachToOperation: false },
+    )
+
+    const afterDuplicates = await depositRow()
+    expect(afterDuplicates.incoming).toBe(afterEarlyScan.incoming)
+    expect(afterDuplicates.pendingDeposit).toBe(before.pendingDeposit)
+
+    // Final confirmation moves those exact units from incoming -> spendable once.
+    service.recordTransaction(
+      {
+        transactionId: 'tx-scan-confirmed-4',
+        attributionId,
+        scope: SCOPE,
+        role: 'receive',
+        source: 'scanned',
+        value: structuredClone(operation.quote.net),
+        state: 'confirmed',
+        revision: '3',
+      },
+      { attachToOperation: false },
+    )
+
+    const afterConfirm = await depositRow()
+    expect(afterConfirm.incoming).toBe(before.incoming)
+    expect(afterConfirm.pendingDeposit).toBe(before.pendingDeposit)
+    expect(afterConfirm.spendable).toBe(
+      (BigInt(before.spendable) + BigInt(operation.quote.net.units)).toString(),
+    )
+    const txList = await client.listTransactions({ scope: SCOPE, page: { limit: 50 } })
+    expect(txList.ok).toBe(true)
+    if (txList.ok) {
+      const scannedMatches = txList.result.items.filter(
+        tx => tx.source === 'scanned' && tx.attributionId === attributionId,
+      )
+      expect(scannedMatches).toHaveLength(1)
+    }
+  })
+
+  it('requires explicit protected Shield preparation before quoting and enforces mode boundaries', async () => {
+    const { service, client } = setup()
+    service.setCapabilities({
+      ...service.getCapabilitiesSnapshot(),
+      interactions: 'protected',
+      publicSigning: 'protected',
+      privateSpending: 'protected',
+      shieldPreparation: true,
+      createSample: false,
+      importSample: false,
+      createProtected: true,
+      restoreProtected: true,
+    })
+    service.setPublicAccount(SCOPE.walletId, SCOPE.chainId, {
+      kind: 'linked',
+      accountId: ACCOUNT_ID,
+      address: { kind: 'public', chainId: SCOPE.chainId, value: 'sample-pub-addr-a' },
+      signerAvailable: true,
+      shieldPreparation: 'required',
+    })
+
+    // Quoting is blocked until explicit prepare_shield completes.
+    const blockedEstimate = await client.estimateOperation({ intent: makeIntent('5000000') })
+    expect(blockedEstimate.ok).toBe(false)
+    if (!blockedEstimate.ok) expect(blockedEstimate.error.code).toBe('notReady')
+
+    // Sample prepare_shield is denied/unsupported in protected mode.
+    const wrongModePrep = await client.prepareShield(
+      {
+        scope: SCOPE,
+        accountId: ACCOUNT_ID,
+        interaction: { kind: 'sample', purpose: 'shieldPreparation' },
+      },
+      { idempotencyKey: 't132-prep-wrong-mode' },
+    )
+    expect(wrongModePrep.ok).toBe(false)
+    if (!wrongModePrep.ok) expect(['unsupported', 'denied']).toContain(wrongModePrep.error.code)
+
+    // Declined protected prepare_shield leaves shieldPreparation required and creates no operation.
+    service.setNextShieldPreparationOutcome('declined')
+    const declinedPrep = await client.prepareShield(
+      {
+        scope: SCOPE,
+        accountId: ACCOUNT_ID,
+        interaction: { kind: 'protected', purpose: 'shieldPreparation' },
+      },
+      { idempotencyKey: 't132-prep-declined' },
+    )
+    expect(declinedPrep.ok).toBe(true)
+    if (declinedPrep.ok) expect(declinedPrep.result.status).toBe('declined')
+    expect((await client.estimateOperation({ intent: makeIntent('5000000') })).ok).toBe(false)
+
+    // Interrupted protected prepare_shield returns an opaque interactionRef and keeps quoting blocked.
+    service.setNextShieldPreparationOutcome('interrupted', { interactionRef: 'iref-mock-prep-1' })
+    const interruptedPrep = await client.prepareShield(
+      {
+        scope: SCOPE,
+        accountId: ACCOUNT_ID,
+        interaction: { kind: 'protected', purpose: 'shieldPreparation' },
+      },
+      { idempotencyKey: 't132-prep-interrupted' },
+    )
+    expect(interruptedPrep.ok).toBe(true)
+    if (interruptedPrep.ok) {
+      expect(interruptedPrep.result.status).toBe('interrupted')
+      expect(interruptedPrep.result.interactionRef).toBe('iref-mock-prep-1')
+    }
+    expect((await client.estimateOperation({ intent: makeIntent('5000000') })).ok).toBe(false)
+
+    // Resuming protected prepare_shield succeeds with zero secret material and creates no payment/approval.
+    const prepared = await client.prepareShield(
+      {
+        scope: SCOPE,
+        accountId: ACCOUNT_ID,
+        interaction: {
+          kind: 'protected',
+          purpose: 'shieldPreparation',
+          interactionRef: 'iref-mock-prep-1',
+        },
+      },
+      { idempotencyKey: 't132-prep-protected' },
+    )
+    expect(prepared.ok).toBe(true)
+    if (!prepared.ok) throw new Error('Expected protected shield preparation to succeed')
+    expect(prepared.result.purpose).toBe('shieldPreparation')
+    expect(prepared.result.status).toBe('ready')
+    expect(JSON.stringify(prepared.result)).not.toMatch(/secret|privateKey|signature/i)
+
+    // Account now reports shieldPreparation: 'ready' and allows quoting + protected publicSign.
+    const accountAfter = await client.getPublicAccount({ scope: SCOPE })
+    expect(accountAfter.ok).toBe(true)
+    if (accountAfter.ok && accountAfter.result.kind === 'linked') {
+      expect(accountAfter.result.shieldPreparation).toBe('ready')
+    }
+
+    const quote = await client.estimateOperation({ intent: makeIntent('5000000') })
+    expect(quote.ok).toBe(true)
+    if (!quote.ok) throw new Error('Expected estimate after Shield preparation')
+    const created = await client.createOperation(
+      { intent: makeIntent('5000000'), confirmedQuote: quote.result },
+      { idempotencyKey: 't132-prep-create' },
+    )
+    expect(created.ok).toBe(true)
+    if (!created.ok) throw new Error('Expected create after Shield preparation')
+
+    // Sample authorization must be rejected in protected mode; protected publicSign succeeds.
+    const sampleAuth = await client.authorizeOperation(
+      {
+        operationId: created.result.operationId,
+        authorizationInteraction: { kind: 'sample', purpose: 'publicSign' },
+      },
+      { idempotencyKey: 't132-prep-sample-auth' },
+    )
+    expect(sampleAuth.ok).toBe(false)
+
+    const protectedAuth = await client.authorizeOperation(
+      {
+        operationId: created.result.operationId,
+        authorizationInteraction: { kind: 'protected', purpose: 'publicSign' },
+      },
+      { idempotencyKey: 't132-prep-protected-auth' },
+    )
+    expect(protectedAuth.ok).toBe(true)
+    if (protectedAuth.ok) {
+      expect(protectedAuth.result.state).toBe('ready')
+      expect(protectedAuth.result.authorization.publicSign).toBe('granted')
+    }
   })
 })

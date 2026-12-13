@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { App } from '../../src/app/App'
+import { DemoApp } from '../../src/app/DemoApp'
 import { AppShell } from '../../src/ui/AppShell'
 import { ReviewDialog } from '../../src/ui/ReviewDialog'
 import { StatusView, type StatusKind } from '../../src/ui/StatusView'
@@ -129,7 +130,7 @@ describe('Shared accessible UI shell, status views, and dialog focus (T027/T023)
   it('renders ready demo state with mock client and unavailable state with missing native runtime', async () => {
     const mockClient = createMockClient(createMockService())
     const { unmount } = render(
-      <App
+      <DemoApp
         client={mockClient}
         environment={{
           label: 'Demo Preview',

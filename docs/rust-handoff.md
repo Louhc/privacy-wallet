@@ -9,7 +9,7 @@ Keep dated entries in chronological order.
 ## Command reference
 
 <!-- BEGIN GENERATED IPC REFERENCE -->
-IPC `0.2.0` covers 35 commands. A trailing `?` marks an optional field.
+IPC `0.3.0` covers 38 commands. A trailing `?` marks an optional field.
 Writes require an envelope `idempotencyKey`. Any command can return `Failure`.
 
 | Access | Command and arguments | Success result |
@@ -26,12 +26,14 @@ Writes require an envelope `idempotencyKey`. Any command can return `Failure`.
 | Write | `unlock_wallet(walletId, unlockInteraction)` | `Wallet` |
 | Write | `lock_wallet(walletId)` | `kind, walletId, revision` |
 | Read | `get_public_account(scope)` | `Account` |
-| Read | `get_public_balances(scope, accountId, spender)` | `PublicBalances` |
+| Write | `select_public_account(scope, interaction)` | `Account` |
+| Read | `get_public_balances(scope, accountId, spender?)` | `PublicBalances` |
 | Read | `get_private_balances(scope)` | `PrivateBalances` |
-| Write | `start_sync(scope)` | `Sync` |
+| Write | `start_sync(scope, action?)` | `Sync` |
 | Read | `get_sync_status(scope)` | `Sync` |
 | Read | `get_artifact_status(resourceRef)` | `Artifact` |
 | Write | `ensure_artifacts(resourceRef)` | `Artifact` |
+| Write | `prepare_shield(scope, accountId, interaction)` | `ShieldPreparation` |
 | Read | `estimate_operation(intent)` | `Quote` |
 | Write | `create_operation(intent, confirmedQuote)` | `Operation` |
 | Write | `approve_operation_token(operationId, approvalConsent)` | `Operation` |
@@ -43,6 +45,7 @@ Writes require an envelope `idempotencyKey`. Any command can return `Failure`.
 | Read | `get_operation(operationId)` | `Operation` |
 | Read | `list_transactions(scope, operationId?, page)` | `Page<Transaction>` |
 | Read | `get_transaction(transactionId)` | `Transaction` |
+| Read | `list_pending_requests(context, page)` | `Page<PendingRequest>` |
 | Read | `list_contacts(context, page)` | `Page<Contact>` |
 | Write | `create_contact(context, contact)` | `Contact` |
 | Write | `update_contact(context, contactId, changes)` | `Contact` |
@@ -408,3 +411,160 @@ No interface changes. IPC `0.2.0` and the generated 35-command reference block r
 - Approval and deposit are distinct transactions. Inclusion, pending, declined, failed and unknown approval states never authorize a deposit. A deposit requires a confirmed approval followed by a fresh sufficient allowance for the same wallet/chain/account/asset/spender, then the shared authorization and explicit submission guards. Submission rechecks those terms and current allowance again.
 - Unknown outcomes retain conflicting-write blocks and no inferred allowance or private deposit. The client rereads the known operation without repeating the write. Operation revisions are stored and monotonic; an unchanged read must not fabricate a newer revision. Unavailable balance reads may render an operation with unavailable holdings, but cannot complete reconciliation until authoritative balance reads finish.
 - Future Rust handlers must preserve pending versus spendable private balances and independent approval/deposit histories. Sample authorization and all demo fixtures remain outside production. All 35 real native service handlers remain unverified. Real service, cryptography and on-chain evidence remain Out of Scope. Phase 6A owns the planned IPC and RAILGUN compatibility migration.
+
+
+## 2026-12-13 — Phase 6A contract migration and transport alignment (T125–T127)
+
+T125 and T126 artifacts were already present from other agents when T127 resumed.
+Their final migrated state was verified; their pre-migration failing runs were
+not reproduced. IPC `0.3.0` is aligned across the authoritative schema, shared
+corpus, typed client, both adapters and closed Rust serde mappings. The generated
+38-command reference above has zero drift and its earlier history is preserved.
+T128–T134 remain open.
+
+- **T125 shared corpus**: `messages.json` contains 120 accepted and 76 rejected
+  messages covering protected/sample interactions, separate signing authorities,
+  universal/restricted addresses, account selection, Shield preparation,
+  eligibility, whole-input holds, fee/debit terms, scanned receipts and pre-ID
+  recovery. TypeScript schema/adapter tests and Rust fixture tests use the same
+  corpus. Old versions, cross-mode calls, malformed messages and secret-bearing
+  fields are rejected. The initial pre-migration red run was Not Run in this session.
+- **T126 authoritative migration**: The single schema, service inventory, message
+  guide, data model and PowerShell checker now define 38 commands (20 reads and
+  18 keyed writes). Generated TypeScript types, standalone Ajv validators and the
+  generated handoff reference derive from that schema with zero drift. No parallel
+  schema or new native permission was introduced.
+- **T127 client boundary**: `BackendClient` includes `select_public_account`,
+  `prepare_shield` and `list_pending_requests`. Request/result correlation covers
+  `recoveryRef`, and optional-spender public balances preserve omitted allowance
+  fields. Sample interactions are tagged explicitly; protected and sample modes
+  cannot be substituted.
+- **T127 Rust mappings**: `src-tauri/src/contract.rs` maps every IPC `0.3.0`
+  branch with explicit tags, denied unknown fields, omitted absent fields and null
+  rejection. All 120 accepted shared fixtures round-trip to exactly the same JSON
+  value. Boxing large enum payloads changes only Rust memory layout, not serialization.
+- Probe versions are `0.3.0`. The shell still registers only `get_app_health`
+  and `get_capabilities`; their responses remain unavailable and command grants
+  are unchanged. No native wallet handler or live permission was added.
+- Verification: Pass for `npm run contracts:check`, `npm run test:contract`,
+  `npm run test:setup`, `npm test`, `npm run lint`, `npm run typecheck`, both
+  frontend builds, `cargo fmt -- --check`, locked MSVC Clippy with warnings denied,
+  and locked `cargo test`. Browser E2E and interactive WebView2 launch were Not Run.
+- All native wallet service handlers beyond the two compatibility probes remain
+  unverified. Real service, cryptography and on-chain evidence remain Out of Scope.
+
+
+## 2026-12-13 — Phase 6A protected lifecycle and receiving (T128–T129)
+
+No interface changes. IPC `0.3.0`, the generated 38-command reference, both
+adapters, Rust serde mappings, shell probes and command grants are unchanged.
+The work adds frontend session/UI behavior and fictitious mock counterparts only.
+
+- **Protected interactions**: Native capability gates expose create, full/view-only
+  restore, unlock and public account selection only when the corresponding protected
+  service capabilities and wallet permissions exist. Protected create is full-only.
+  Pending/interrupted onboarding retains only the opaque interaction reference for
+  explicit resume; declined/interrupted unlock leaves the wallet locked. No credential
+  or recovery-material field is introduced. Simulated demo signing remains separate
+  and does not enable the existing sample execution controls in native builds.
+- **Fresh state and stale callbacks**: Onboarding completions are bound to the current
+  onboarding query. Wallet, account and selection callbacks are bound to the current
+  wallet/chain generation. Lock, switch, disconnect and resume invalidate them and
+  clear account/private views. Account selection and disconnect are followed by fresh
+  wallet-list, wallet and public-account reads; the returned association alone is not
+  treated as the refreshed UI state.
+- **Receive and authority separation**: Universal and chain-restricted private receive
+  addresses are displayed in full with their applicability. Copy is explicit and gated
+  by current receive permission. Public signer availability is displayed independently
+  of private-spending permission; a linked signer grants neither wallet permission nor
+  private-spending authority.
+- **Rust service obligations**: Real handlers must own every protected dialog and all
+  secret material, validate mode/capability/wallet permissions on each call, return
+  minimized locked snapshots, preserve interaction-reference correlation without
+  treating it as authority, and supply authoritative wallet/account revisions for the
+  frontend's fresh reads. These obligations were already present in IPC 0.3.0 and the
+  service inventory; no new handler is claimed here.
+- **Verification**: Pass for all 23 Vitest files, lint, typecheck, setup/import checks,
+  generated drift, both frontend builds and all 26 Chromium tests. The new independent
+  native lifecycle responder passed 8/8 scenarios at both viewports. Native bundle
+  inspection found no demo-onboarding or mock markers. Rust checks and interactive
+  WebView2 launch were Not Run because no Rust/shell files changed in this increment.
+  Every real native wallet handler beyond the two unavailable compatibility probes
+  remains unverified. Real service, cryptography and on-chain evidence remain Out of Scope.
+
+
+## 2026-12-13 — Phase 6A eligibility and holdings convergence (T130–T131)
+
+No interface changes. IPC `0.3.0`, the generated 38-command reference, both
+adapters, Rust serde mappings, shell probes and command grants are unchanged.
+This increment implements the existing eligibility and optional-spender contract
+in the fictitious service, session and shared holdings controls.
+
+- **Eligibility authority**: Rust Core must report disjoint `spendable`,
+  `incoming`, `pendingDeposit`, `reserved` and `ineligible` buckets. Per-reason
+  entries explain non-spendable value without adding to totals. Unknown,
+  unavailable, checking or degraded eligibility cannot authorize reservations or
+  private spending, regardless of scan height or verified artifacts.
+- **Recovery**: `start_sync(scope, action?)` must accept only currently declared
+  `supportedActions` and current retry permission. Scan recovery, eligibility
+  refresh and proof retry are independent. Accepted eligibility recovery reports
+  `checking`; it does not fabricate readiness or change scan height.
+- **Identity and stale consent**: Equal token symbols remain scoped by chain,
+  asset ID and token contract. A changed `deploymentId` invalidates Shield and
+  private-spend consent even when chain, spender and resource versions are
+  unchanged. Native handlers must recheck deployment independently at execution.
+- **Public reads without Shield configuration**: Omitting `spender` returns gas
+  and public token balances with no allowance fields. A missing Shield spender
+  disables only spender-dependent paths and does not make gas unavailable.
+- **Verification**: Pass for the three focused holdings/discovery suites, all 23
+  Vitest files, lint, typecheck, setup/generated-drift checks, both frontend
+  builds and all 26 Chromium tests. Rust checks and interactive WebView2 launch
+  were Not Run because no Rust or shell files changed. Every real native wallet
+  handler beyond the two unavailable compatibility probes remains unverified.
+  Real service, cryptography and on-chain evidence remain Out of Scope.
+
+
+## 2026-12-13 — Phase 6A shared execution, quote terms, and Shield convergence (T132–T134)
+
+**Interface changes**: None. No wire schema, generated TypeScript message/validator,
+command inventory, Rust `serde` mapping, command registration or window capability grant
+changed in T132–T134. This checkpoint implements the existing IPC `0.3.0` quote, debit,
+authorization, Shield preparation, attribution and receipt-deduplication rules in the
+fictitious mock service and shared frontend controls.
+
+- **Quote terms, per-source debits and ceilings**: Rust Core must bind `deploymentId`,
+  `amountMode` (`fundingTotal` vs `recipientNet`), `broadcaster` (`broadcasterId`,
+  `feeRecipient`, `feeAssetId`), `gasTerms` (estimate vs `maxGasCeiling`, plus separate
+  approval gas terms never charged again at deposit), `fees` (`payer`, `treatment`,
+  optional `maxValue` and `recipient`), `debits` by funding source and asset, and
+  optional `senderVisibility`, `estimatedHolds` and `expectedChange`. Never subtract
+  `additional` fees from `net` by token equality, never assume fees are gas-only, and
+  never double-charge `included` fees. Validate every funding source and asset against
+  its ceiling and invalidate consent/authorization on changed deployment, broadcaster,
+  fee recipient, fee asset, spender, payer or expiry.
+- **Whole-input holds and purpose-specific authorization**: Private spending holds in
+  `Operation.reserved` represent whole eligible inputs (including separate fee inputs)
+  and may exceed the exact debit. `authorize_operation` must enforce `nextPurpose`
+  (`privateSpend` vs `publicSign`) and strict `protected` vs `sample` mode matching:
+  Shield requires `publicSign` only (`privateSpend: "notRequired"`), Broadcaster requires
+  `privateSpend` only (`publicSign: "notRequired"`), and Self-Relay requires both
+  `privateSpend` and a separate `publicSign`.
+- **Shield preparation and attribution**: When `Account.shieldPreparation === "required"`,
+  Rust Core must block Shield quoting/execution until explicit `prepare_shield`
+  (`purpose: "shieldPreparation"`) succeeds, returning status and optional opaque
+  `interactionRef` with zero secret material; refusal (`declined`) or interruption
+  (`pending`/`interrupted`) must leave preparation required and approve no payment.
+  Shield must classify `beneficiary` (`self` vs `external`) from wallet address ownership:
+  only destination-owning wallets credit deposits, external third-party Shield must never
+  increase the payer's private balances or expose recipient balances/eligibility, and
+  `attributionId` must deduplicate duplicate and reordered local vs scanned receipts
+  without double-counting or regressing newer stages.
+- **Verification**: Pass for all 23 Vitest files (including T132/T133/T134 unit,
+  component and contract suites), `lint`, `typecheck`, `test:setup`, `contracts:check`,
+  `test:contract`, both frontend builds, `dist/native` isolation scan, and all 30
+  Playwright Chromium checks (including all five original Shield cases, third-party
+  Shield and independent native protected Shield preparation + `publicSign`). Rust
+  mappings and interactive WebView2 launch were Not Run (no Rust or shell files changed).
+  Every real native wallet handler beyond the two unavailable compatibility probes
+  remains unverified; private spend execution (`start_proving`) stays blocked until
+  Phase 7; real service, cryptography and on-chain evidence remain Out of Scope.

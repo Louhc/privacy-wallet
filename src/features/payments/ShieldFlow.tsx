@@ -4,15 +4,20 @@ import type {
   Account,
   Action,
   Approval,
+  AuthorizationInteraction,
   BackendClient,
+  GasAsset,
+  Id,
   Intent,
   Network,
   Operation,
+  OperationAuthPurpose,
   Private,
   Public,
   PublicBalances,
   SafeError,
   Scope,
+  ShieldPrepInteraction,
   WriteCoordinator,
 } from '../../backend/client'
 import type { DiscoveredAsset } from '../../session/discovery'
@@ -33,6 +38,8 @@ export interface ShieldFlowProps {
   readonly generation: number
   readonly network: Network
   readonly assets: readonly DiscoveredAsset[]
+  readonly gasAsset?: GasAsset | null
+  readonly deploymentId?: Id | null
   readonly spender: Public | null
   readonly walletAddresses: readonly Private[]
   readonly permissions: ReadonlySet<Action>
@@ -50,7 +57,7 @@ const IDLE_INTENT: ShieldIntent = {
   assetId: '',
   units: '1',
   accountId: '',
-  destination: { kind: 'private', chainId: '', value: '' },
+  destination: { kind: 'private', applicability: 'restricted', chainId: '', value: '' },
   spender: { kind: 'public', chainId: '', value: '' },
 }
 
@@ -83,6 +90,8 @@ export function ShieldFlow({
   generation,
   network,
   assets,
+  gasAsset = null,
+  deploymentId = null,
   spender,
   walletAddresses,
   permissions,
@@ -96,13 +105,19 @@ export function ShieldFlow({
   const [publicBalances, setPublicBalances] = useState<PublicBalances | null>(null)
   const [publicBalancesError, setPublicBalancesError] = useState<SafeError | null>(null)
   const [configEpoch, setConfigEpoch] = useState(0)
+  const [accountRefreshVersion, setAccountRefreshVersion] = useState(0)
   const [reviewConsent, setReviewConsent] = useState(false)
   const [approvalConsent, setApprovalConsent] = useState(false)
   const [approvalPending, setApprovalPending] = useState(false)
+  const [prepPending, setPrepPending] = useState(false)
+  const [prepInteractionRef, setPrepInteractionRef] = useState<Id | null>(null)
+  const [prepNotice, setPrepNotice] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [, forceUpdate] = useState(0)
   const readToken = useRef(0)
   const approvalPendingRef = useRef(false)
+  const prepPendingRef = useRef(false)
+  const lastDeploymentRef = useRef<Id | null>(deploymentId)
 
   const isCurrent = useCallback(() => generation > 0 && !locked, [generation, locked])
 
@@ -127,7 +142,8 @@ export function ShieldFlow({
   const snapshot = quoteHook.snapshot
   const operation: Operation | null = snapshot?.operation ?? null
   const quote = quoteHook.quote
-  const blocked = quoteHook.blocked || locked || approvalPending
+  const blocked = quoteHook.blocked || locked || approvalPending || prepPending
+  const preparationRequired = account?.kind === 'linked' && account.shieldPreparation === 'required'
 
   // Any change to the reviewed draft, the current configuration or the session
   // invalidates every prior consent.
@@ -136,6 +152,22 @@ export function ShieldFlow({
     setApprovalConsent(false)
     setNotice(null)
   }, [draft, configEpoch, generation])
+
+  // Clear transient preparation references on lock, scope change, or generation advance.
+  useEffect(() => {
+    if (locked) {
+      setPrepInteractionRef(null)
+      setPrepNotice(null)
+    }
+  }, [locked, generation, scope.walletId, scope.chainId])
+
+  // A changed deployment invalidates prior quotes and consent even on the same chain.
+  useEffect(() => {
+    if (lastDeploymentRef.current !== null && deploymentId !== lastDeploymentRef.current) {
+      setConfigEpoch(epoch => epoch + 1)
+    }
+    lastDeploymentRef.current = deploymentId
+  }, [deploymentId])
 
   // Current account and spender-specific public balances, read through the client only.
   useEffect(() => {
@@ -161,7 +193,7 @@ export function ShieldFlow({
     return () => {
       active = false
     }
-  }, [client, scope.walletId, scope.chainId, spender, configEpoch, generation])
+  }, [client, scope.walletId, scope.chainId, spender, configEpoch, accountRefreshVersion, generation])
 
   // A changed service spender invalidates the reviewed allowance and every prior consent.
   useEffect(() => {
@@ -190,7 +222,10 @@ export function ShieldFlow({
     readinessReasons.push('Current service capabilities do not support shielding.')
   }
   if (!gates.canSign()) {
-    readinessReasons.push('Explicit sample authorization is unavailable for this build.')
+    readinessReasons.push('Public signing authority is unavailable for this build.')
+  }
+  if (preparationRequired) {
+    readinessReasons.push('Shield account preparation is required before continuing.')
   }
   if (operation?.state === 'approvalRequired') {
     readinessReasons.push('A confirmed token approval and a refreshed sufficient allowance are required first.')
@@ -253,7 +288,86 @@ export function ShieldFlow({
     forceUpdate(value => value + 1)
   }
 
-  const estimateDisabled = blocked || intent === null || !recovery.canEstimate()
+  async function prepareShieldAccount(): Promise<void> {
+    if (
+      !account ||
+      account.kind !== 'linked' ||
+      account.shieldPreparation !== 'required' ||
+      prepPendingRef.current ||
+      locked ||
+      !permissions.has('prepareShield') ||
+      !gates.canPrepareShield()
+    ) {
+      return
+    }
+    const interaction: ShieldPrepInteraction = gates.protectedInteractionsAllowed
+      ? {
+          kind: 'protected',
+          purpose: 'shieldPreparation',
+          ...(prepInteractionRef !== null ? { interactionRef: prepInteractionRef } : {}),
+        }
+      : {
+          kind: 'sample',
+          purpose: 'shieldPreparation',
+        }
+    prepPendingRef.current = true
+    setPrepPending(true)
+    setPrepNotice(null)
+    try {
+      const key = coordinator.generateIdempotencyKey()
+      const conflictKey = JSON.stringify(['payments', scope.walletId, scope.chainId])
+      const outcome = await coordinator.execute(
+        'prepare_shield',
+        { scope, accountId: account.accountId, interaction },
+        {
+          idempotencyKey: key,
+          actionKey: `${conflictKey}:prepare_shield`,
+          conflictKeys: [conflictKey],
+        },
+      )
+      if (!isCurrent()) return
+      if (outcome.status === 'completed') {
+        const result = outcome.result
+        if (result.status === 'ready') {
+          setPrepInteractionRef(null)
+          setPrepNotice(null)
+          setNotice('Shield account preparation completed. No payment or approval was authorized.')
+          setAccountRefreshVersion(version => version + 1)
+        } else if (result.status === 'declined') {
+          setPrepInteractionRef(null)
+          setPrepNotice('Shield preparation was declined. No payment or approval was authorized.')
+        } else {
+          setPrepInteractionRef(result.interactionRef ?? null)
+          setPrepNotice(
+            `Shield preparation ${result.status}. Resume preparation explicitly when ready; no payment or approval was authorized.`,
+          )
+        }
+      } else if (outcome.status === 'rejected' || outcome.status === 'unresolved') {
+        const safe = formatSafeErrorForDisplay(outcome.error)
+        setPrepNotice(`${safe.title}. ${safe.guidance} ${safe.retryGuidance}`)
+      }
+    } finally {
+      prepPendingRef.current = false
+      setPrepPending(false)
+      forceUpdate(value => value + 1)
+    }
+  }
+
+  function refuseShieldPreparation(): void {
+    setPrepInteractionRef(null)
+    setPrepNotice(
+      'Shield preparation was refused. No payment or approval was authorized; quoting remains blocked until preparation is completed.',
+    )
+  }
+
+  const estimateDisabled = blocked || preparationRequired || intent === null || !recovery.canEstimate()
+  const prepDisabled =
+    blocked ||
+    !account ||
+    account.kind !== 'linked' ||
+    !account.signerAvailable ||
+    !permissions.has('prepareShield') ||
+    !gates.canPrepareShield()
 
   return (
     <section className="pw-panel" aria-label="Shield public tokens">
@@ -263,8 +377,50 @@ export function ShieldFlow({
         separate transaction and never deposits funds on its own.
       </p>
 
+      {preparationRequired && account.kind === 'linked' ? (
+        <section
+          className="pw-panel"
+          aria-label="Shield account preparation"
+          data-testid="shield-preparation-panel"
+        >
+          <h3 className="pw-subsection-title">Shield account preparation required</h3>
+          <p className="pw-hint">
+            Purpose: <code>shieldPreparation</code> for linked public account{' '}
+            <code>{account.accountId}</code>. Completing preparation enables Shield quotes without
+            exposing secrets, approving a token spend, or authorizing a deposit. You may refuse
+            preparation without approving any payment.
+          </p>
+          <div className="pw-actions">
+            <button
+              type="button"
+              className="pw-button pw-button-primary"
+              disabled={prepDisabled}
+              onClick={() => void prepareShieldAccount()}
+            >
+              {prepPending
+                ? 'Preparing account…'
+                : prepInteractionRef
+                  ? 'Resume Shield preparation'
+                  : 'Prepare account for Shield'}
+            </button>
+            <button
+              type="button"
+              className="pw-button"
+              disabled={prepPending}
+              onClick={refuseShieldPreparation}
+            >
+              Refuse preparation
+            </button>
+          </div>
+          {prepNotice ? (
+            <p className="pw-hint" role="status">{prepNotice}</p>
+          ) : null}
+        </section>
+      ) : null}
+
       <ShieldForm
         assets={assets}
+        gasAsset={gasAsset}
         network={network}
         account={account}
         publicBalances={publicBalances}
@@ -326,14 +482,23 @@ export function ShieldFlow({
             quote={quote}
             network={network}
             assets={assetList}
+            gasAsset={gasAsset}
             consentAccepted={reviewConsent}
             onConsentChange={setReviewConsent}
             materialChange={null}
           >
-            <p>
-              Shielding moves funds from the linked public account into the private balance.
-              A pending deposit is not spendable until the service reports it spendable.
-            </p>
+            {quote.beneficiary === 'external' ? (
+              <p>
+                This Shield sends funds from the linked public account to an external private
+                recipient. It will not increase this wallet&apos;s private holdings, and no
+                recipient balance or eligibility is exposed to the payer.
+              </p>
+            ) : (
+              <p>
+                Shielding moves funds from the linked public account into the private balance.
+                A pending deposit is not spendable until the service reports it spendable.
+              </p>
+            )}
           </PaymentReview>
           <button
             type="button"
@@ -404,8 +569,11 @@ export function ShieldFlow({
         <>
           <OperationStatus
             operation={operation}
-            privateBalances={snapshot?.privateBalances ?? null}
+            privateBalances={
+              operation.quote.beneficiary === 'external' ? null : (snapshot?.privateBalances ?? null)
+            }
             assets={assetList}
+            gasAsset={gasAsset}
             transactions={snapshot?.transactions ?? []}
           />
           <ExecutionControls
@@ -417,9 +585,19 @@ export function ShieldFlow({
             ready={readinessReasons.length === 0}
             {...(readinessReasons[0] !== undefined ? { readinessReason: readinessReasons[0] } : {})}
             blocked={blocked}
+            expectedDeploymentId={deploymentId}
             nowMs={nowMs}
-            onAuthorize={async () => {
-              await quoteHook.authorize()
+            onAuthorize={async (purpose: OperationAuthPurpose) => {
+              const interaction: AuthorizationInteraction = gates.protectedInteractionsAllowed
+                ? {
+                    kind: 'protected',
+                    purpose,
+                    ...(operation.authorization.interactionRef !== undefined
+                      ? { interactionRef: operation.authorization.interactionRef }
+                      : {}),
+                  }
+                : { kind: 'sample', purpose }
+              await quoteHook.authorize(interaction)
               forceUpdate(value => value + 1)
             }}
             onSubmit={async () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { App } from '../../src/app/App'
+import { DemoApp as App } from '../../src/app/DemoApp'
 import { CONTRACT_VERSION, type Scope } from '../../src/backend/client'
 import { createMockRuntime } from '../../src/backend/mock/runtime'
 import { createMockClient, createMockService } from '../../src/backend/mock/service'

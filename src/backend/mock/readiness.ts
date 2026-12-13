@@ -2,6 +2,7 @@ import type {
   Action,
   Artifact,
   Capabilities,
+  EligibilityStatus,
   NetworkStatus,
   Progress,
   ProofRequirement,
@@ -22,6 +23,7 @@ export interface ReadinessStoreContext {
   enforceAutoLocks(): void
   getCapabilities(): Capabilities
   getNetworkStatus(chainId: UInt): NetworkStatus | undefined
+  getPrivateEligibilityStatus(scope: Scope): EligibilityStatus | null
   nowUtc(): string
   emitProgress(channelId: string, progress: Progress): boolean
   emitRefresh(topic: 'sync' | 'resources'): void
@@ -72,6 +74,8 @@ function defaultSyncSnapshot(
     current: origin,
     target,
     stage: 'idle',
+    eligibilityStage: 'ready',
+    supportedActions: ['scan'],
     updatedAt: store.nowUtc(),
     canRetry,
     revision: '0',
@@ -84,10 +88,11 @@ function projectSyncSnapshot(
   wallet: MockWalletRecord,
 ): Sync {
   const syncPermitted = caps.actions.includes('sync') && wallet.allowed.includes('sync')
-  const effectiveCanRetry =
-    sync.stage === 'syncing' || sync.stage === 'ready'
-      ? false
-      : sync.canRetry && syncPermitted
+  const recoveryInProgress = sync.stage === 'syncing' || sync.eligibilityStage === 'checking'
+  const fullyReady = sync.stage === 'ready' && sync.eligibilityStage === 'ready'
+  const effectiveCanRetry = recoveryInProgress || fullyReady
+    ? false
+    : sync.canRetry && syncPermitted
   return {
     ...structuredClone(sync),
     canRetry: effectiveCanRetry,
@@ -169,10 +174,29 @@ export function handleStartSync(
 
   const key = syncStateKey(scope)
   const existing = store.syncStates.get(key) ?? defaultSyncSnapshot(store, scope, wallet)
+  const action = request.args.action ?? 'scan'
 
-  // Respect service retry permission when previously failed.
-  if (existing.stage === 'failed' && !existing.canRetry) {
+  if (!existing.supportedActions.includes(action)) {
+    return { code: 'unsupported', message: 'unavailable', retry: 'never' }
+  }
+  if (action === 'scan' && existing.stage === 'failed' && !existing.canRetry) {
     return { code: 'denied', message: 'refresh', retry: 'never' }
+  }
+  if (action !== 'scan' && !existing.canRetry) {
+    return { code: 'denied', message: 'refresh', retry: 'never' }
+  }
+
+  if (action !== 'scan') {
+    const nextSnapshot: Sync = {
+      ...structuredClone(existing),
+      eligibilityStage: 'checking',
+      updatedAt: store.nowUtc(),
+      canRetry: false,
+      revision: (BigInt(existing.revision) + 1n).toString(),
+    }
+    store.syncStates.set(key, nextSnapshot)
+    store.emitRefresh('sync')
+    return projectSyncSnapshot(nextSnapshot, store.getCapabilities(), wallet)
   }
 
   const target = networkStatus.height ?? existing.target
@@ -188,6 +212,8 @@ export function handleStartSync(
     current: existing.current,
     target,
     stage: 'syncing',
+    eligibilityStage: existing.eligibilityStage,
+    supportedActions: [...existing.supportedActions],
     updatedAt: store.nowUtc(),
     canRetry: false,
     revision: (BigInt(existing.revision) + 1n).toString(),
@@ -331,7 +357,10 @@ export function isScopeReadyForPrivateSpend(
     return false
   }
   const sync = store.syncStates.get(syncStateKey(scope))
-  if (!isSyncReady(sync)) {
+  if (sync === undefined || !isSyncReady(sync) || sync.eligibilityStage !== 'ready') {
+    return false
+  }
+  if (store.getPrivateEligibilityStatus(scope) !== 'ready') {
     return false
   }
   const allRequirements: ProofRequirement[] = [
@@ -355,12 +384,16 @@ export function setSyncStateInStore(
       : prev
         ? (BigInt(prev.revision) + 1n).toString()
         : '1'
+  const unavailableReason = patch.unavailableReason ?? prev?.unavailableReason
   const next: Sync = {
     scope: structuredClone(scope),
     origin: patch.origin ?? prev?.origin ?? '0',
     current: patch.current ?? prev?.current ?? '0',
     target: patch.target ?? prev?.target ?? '1000',
     stage: patch.stage ?? prev?.stage ?? 'idle',
+    eligibilityStage: patch.eligibilityStage ?? prev?.eligibilityStage ?? 'ready',
+    supportedActions: [...(patch.supportedActions ?? prev?.supportedActions ?? ['scan'])],
+    ...(unavailableReason !== undefined ? { unavailableReason } : {}),
     updatedAt: patch.updatedAt ?? store.nowUtc(),
     canRetry: patch.canRetry ?? prev?.canRetry ?? true,
     revision: nextRev,

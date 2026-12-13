@@ -31,6 +31,7 @@ function makeShieldIntent(units: string): Extract<Intent, { kind: 'shield' }> {
     accountId: 'sample-acct-a',
     destination: {
       kind: 'private',
+      applicability: 'restricted',
       chainId: SAMPLE_CHAIN_ID,
       value: 'sample-priv-addr-a',
     },

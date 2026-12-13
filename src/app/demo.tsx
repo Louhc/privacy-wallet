@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import type { Action } from '../backend/client'
 import type { MockDeliveryFault } from '../backend/mock/runtime'
 import { createMockClient, createMockService } from '../backend/mock/service'
-import { App } from './App'
+import { DemoApp } from './DemoApp'
 
 const rootElement = document.getElementById('root')
 if (!rootElement) {
@@ -48,7 +48,12 @@ service.runtime.emitRawChannelFrame = (channelId, raw) => {
   setWalletPrivateAddress(walletId: string, address: string) {
     const rec = service.getWalletRecord(walletId)
     if (!rec) return
-    rec.addresses = [{ kind: 'private', chainId: '1001', value: address }]
+    rec.addresses = [{
+      kind: 'private',
+      applicability: 'restricted',
+      chainId: '1001',
+      value: address,
+    }]
     rec.revision += 1n
     service.setWalletRecord(rec)
   },
@@ -86,7 +91,7 @@ service.runtime.emitRawChannelFrame = (channelId, raw) => {
 
 createRoot(rootElement).render(
   <StrictMode>
-    <App
+    <DemoApp
       client={client}
       nowMs={() => service.runtime.nowMs()}
       environment={{

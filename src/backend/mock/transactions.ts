@@ -63,13 +63,19 @@ function isSafeError(value: unknown): value is SafeError {
 export function normalizeTransaction(tx: Transaction): Transaction {
   return {
     transactionId: tx.transactionId,
-    operationId: tx.operationId,
+    ...(tx.operationId !== undefined ? { operationId: tx.operationId } : {}),
+    ...(tx.attributionId !== undefined ? { attributionId: tx.attributionId } : {}),
     scope: { walletId: tx.scope.walletId, chainId: tx.scope.chainId },
     role: tx.role,
+    source: tx.source,
+    value: structuredClone(tx.value),
+    ...(tx.fee !== undefined ? { fee: structuredClone(tx.fee) } : {}),
+    ...(tx.change !== undefined ? { change: structuredClone(tx.change) } : {}),
     state: tx.state,
     ...(tx.hash !== undefined ? { hash: tx.hash } : {}),
     ...(tx.confirmations !== undefined ? { confirmations: tx.confirmations } : {}),
     ...(tx.replacementId !== undefined ? { replacementId: tx.replacementId } : {}),
+    ...(tx.updatedAt !== undefined ? { updatedAt: tx.updatedAt } : {}),
     revision: tx.revision,
   }
 }
@@ -140,15 +146,75 @@ export function handleGetTransaction(
   return normalizeTransaction(tx)
 }
 
+const SCANNED_RECEIPT_STATE_RANK: Record<Transaction['state'], number> = {
+  unknown: 0,
+  pending: 1,
+  included: 2,
+  confirmed: 3,
+  failed: 4,
+  dropped: 4,
+  replaced: 4,
+  reversed: 5,
+}
+
 export function recordTransactionInStore(
   store: TransactionStoreContext,
   tx: Transaction,
   options?: { attachToOperation?: boolean; emitRefresh?: boolean },
 ): Transaction {
   const normalized = normalizeTransaction(tx)
+
+  // Deduplicate scanned receive receipts by (scope, attributionId) so duplicate or
+  // out-of-order scans never create multiple receipt rows or regress newer states.
+  if (
+    normalized.source === 'scanned' &&
+    normalized.role === 'receive' &&
+    normalized.attributionId !== undefined
+  ) {
+    let existing: Transaction | undefined
+    for (const candidate of store.transactions.values()) {
+      if (
+        candidate.source === 'scanned' &&
+        candidate.role === 'receive' &&
+        candidate.attributionId === normalized.attributionId &&
+        candidate.scope.walletId === normalized.scope.walletId &&
+        candidate.scope.chainId === normalized.scope.chainId
+      ) {
+        existing = candidate
+        break
+      }
+    }
+    if (existing) {
+      const existingRank = SCANNED_RECEIPT_STATE_RANK[existing.state]
+      const nextRank = SCANNED_RECEIPT_STATE_RANK[normalized.state]
+      const existingRev = isCanonicalUInt(existing.revision) ? BigInt(existing.revision) : 0n
+      const nextRev = isCanonicalUInt(normalized.revision) ? BigInt(normalized.revision) : 0n
+      const shouldAdvance =
+        nextRank > existingRank ||
+        (nextRank === existingRank && nextRev > existingRev)
+      if (!shouldAdvance) {
+        return normalizeTransaction(existing)
+      }
+      const merged: Transaction = normalizeTransaction({
+        ...existing,
+        state: normalized.state,
+        ...(normalized.hash !== undefined ? { hash: normalized.hash } : {}),
+        ...(normalized.confirmations !== undefined ? { confirmations: normalized.confirmations } : {}),
+        ...(normalized.replacementId !== undefined ? { replacementId: normalized.replacementId } : {}),
+        ...(normalized.updatedAt !== undefined ? { updatedAt: normalized.updatedAt } : {}),
+        revision: (nextRev > existingRev ? nextRev : existingRev + 1n).toString(),
+      })
+      store.transactions.set(existing.transactionId, merged)
+      if (options?.emitRefresh) {
+        store.emitRefresh('operations')
+      }
+      return normalizeTransaction(merged)
+    }
+  }
+
   store.transactions.set(normalized.transactionId, normalized)
 
-  if (options?.attachToOperation !== false) {
+  if (options?.attachToOperation !== false && normalized.operationId !== undefined) {
     const parentOp = store.operations.get(normalized.operationId)
     if (parentOp) {
       const updatedOp = attachTransactionToOperation(
@@ -227,11 +293,14 @@ export function replaceTransactionInStore(
   )
   if (!updatedOriginal) return undefined
 
+  const operationId = replacement.operationId ?? original.operationId
   const successor: Transaction = normalizeTransaction({
     transactionId: replacement.transactionId,
-    operationId: replacement.operationId ?? original.operationId,
+    ...(operationId !== undefined ? { operationId } : {}),
     scope: replacement.scope ?? original.scope,
     role: replacement.role ?? original.role,
+    source: replacement.source ?? original.source,
+    value: structuredClone(replacement.value ?? original.value),
     state: replacement.state,
     ...(replacement.hash !== undefined ? { hash: replacement.hash } : {}),
     ...(replacement.confirmations !== undefined

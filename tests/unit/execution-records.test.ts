@@ -5,6 +5,7 @@ import { createMockClient, createMockService } from '../../src/backend/mock/serv
 import {
   SAMPLE_ASSET_SETH,
   SAMPLE_ASSET_SUSD,
+  SAMPLE_AVAILABLE_NETWORK_STATUS,
   SAMPLE_CHAIN_ID,
   SAMPLE_COMMON_PROOF_RESOURCES,
   SAMPLE_GAS_ASSET_ID,
@@ -58,7 +59,7 @@ describe('Quote records, operation snapshots, prepared fixtures, transactions, a
       assetId: SAMPLE_ASSET_SUSD.assetId,
       units: '5000000',
       accountId: 'sample-acct-a',
-      destination: { kind: 'private', chainId: SAMPLE_CHAIN_ID, value: 'sample-priv-addr-a' },
+      destination: { kind: 'private', applicability: 'restricted', chainId: SAMPLE_CHAIN_ID, value: 'sample-priv-addr-a' },
       spender: { ...SAMPLE_SHIELD_SPENDER },
     }
     const shieldNoApproval = createQuoteRecord({
@@ -81,6 +82,8 @@ describe('Quote records, operation snapshots, prepared fixtures, transactions, a
       {
         category: 'gas',
         value: { chainId: SAMPLE_CHAIN_ID, assetId: SAMPLE_GAS_ASSET_ID, units: '210000000000000' },
+        payer: { kind: 'publicAccount', accountId: 'sample-acct-a' },
+        treatment: 'additional',
       },
     ])
     expect(isQuoteExpired(shieldNoApproval.quote, nowMs)).toBe(false)
@@ -109,7 +112,7 @@ describe('Quote records, operation snapshots, prepared fixtures, transactions, a
       scope: FULL_SCOPE,
       assetId: SAMPLE_ASSET_SETH.assetId,
       units: '9007199254740993',
-      destination: { kind: 'private', chainId: SAMPLE_CHAIN_ID, value: 'sample-priv-addr-b' },
+      destination: { kind: 'private', applicability: 'restricted', chainId: SAMPLE_CHAIN_ID, value: 'sample-priv-addr-b' },
       method: 'broadcaster',
     }
     const transferQuote = createQuoteRecord({
@@ -176,13 +179,13 @@ describe('Quote records, operation snapshots, prepared fixtures, transactions, a
     ).toBe(false)
 
     const fpA = buildNetworkConfigFingerprint({
-      chainId: SAMPLE_CHAIN_ID,
+      ...SAMPLE_AVAILABLE_NETWORK_STATUS,
       available: true,
       shieldSpender: SAMPLE_SHIELD_SPENDER,
       proofResources: [...SAMPLE_COMMON_PROOF_RESOURCES],
     })
     const fpB = buildNetworkConfigFingerprint({
-      chainId: SAMPLE_CHAIN_ID,
+      ...SAMPLE_AVAILABLE_NETWORK_STATUS,
       available: true,
       shieldSpender: { kind: 'public', chainId: SAMPLE_CHAIN_ID, value: 'other-spender' },
       proofResources: [...SAMPLE_COMMON_PROOF_RESOURCES],
@@ -200,7 +203,7 @@ describe('Quote records, operation snapshots, prepared fixtures, transactions, a
         scope: FULL_SCOPE,
         assetId: SAMPLE_ASSET_SUSD.assetId,
         units: '1000000',
-        destination: { kind: 'private', chainId: SAMPLE_CHAIN_ID, value: 'sample-priv-addr-b' },
+        destination: { kind: 'private', applicability: 'restricted', chainId: SAMPLE_CHAIN_ID, value: 'sample-priv-addr-b' },
         method: 'broadcaster',
       },
       nowMs,
@@ -325,6 +328,8 @@ describe('Quote records, operation snapshots, prepared fixtures, transactions, a
     // Dynamic replacement + reversal helpers preserve originals and advance numeric revisions
     const replaced = service.replaceTransaction(txIds.multiDeposit, {
       transactionId: 'tx-deposit-repl-2',
+      source: 'local',
+      value: { chainId: SAMPLE_CHAIN_ID, assetId: SAMPLE_ASSET_SUSD.assetId, units: '12000000' },
       state: 'confirmed',
       hash: 'sample-hash-deposit-repl-2',
       confirmations: '3',

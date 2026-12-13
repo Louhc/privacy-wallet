@@ -120,6 +120,10 @@ export function handleListOperations(
     return { code: 'invalid', message: 'checkInput', retry: 'never' }
   }
 
+  if (filters.kind === 'recoveryRef') {
+    return { kind: 'unresolved' }
+  }
+
   const receipt = store.receipts.findByCreationKey(callerId, scope, filters.key)
   if (!receipt) {
     return { kind: 'unresolved' }

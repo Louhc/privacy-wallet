@@ -67,7 +67,8 @@ export function createOperationRefresh(client: BackendClient, scope: Scope, isCu
         const { accountId } = account.result
         const pub = await client.getPublicBalances({ scope, accountId, spender })
         if (!current() || !pub.ok || pub.result.accountId !== accountId ||
-            !canonicalValueEqual(pub.result.scope, scope) || !canonicalValueEqual(pub.result.spender, spender) ||
+            !canonicalValueEqual(pub.result.scope, scope) ||
+            !('spender' in pub.result) || !canonicalValueEqual(pub.result.spender, spender) ||
             pub.result.gas.chainId !== scope.chainId ||
             pub.result.tokens.some(token => token.balance.chainId !== scope.chainId) ||
             (intent.kind === 'shield' && !pub.result.tokens.some(t => t.balance.assetId === intent.assetId))) {

@@ -31,7 +31,7 @@ describe('Bootstrap compatibility and capability gates (T024)', () => {
 
     const demoState = await runBootstrapCheck(client, { allowSampleInteractions: true })
     expect(demoState.phase).toBe('ready')
-    expect(demoState.gates.contractVersion).toBe('0.2.0')
+    expect(demoState.gates.contractVersion).toBe('0.3.0')
     expect(demoState.gates.canUseNetwork('1001')).toBe(true)
     expect(demoState.gates.canUseNetwork('9999')).toBe(false)
     expect(demoState.gates.canPerformAction('shield')).toBe(true)
@@ -141,7 +141,7 @@ describe('Session reducer and monotonic invalidation (T025)', () => {
     walletId: 'w-a',
     walletType: 'full',
     allowed: ['view', 'transfer'],
-    addresses: [{ kind: 'private', chainId: '1001', value: 'sample-priv-a' }],
+    addresses: [{ kind: 'private', applicability: 'restricted', chainId: '1001', value: 'sample-priv-a' }],
     revision: '5',
   }
 

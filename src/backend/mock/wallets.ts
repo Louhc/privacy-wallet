@@ -23,7 +23,7 @@ const UINT_PATTERN = /^(0|[1-9][0-9]*)$/
 const VALID_SAMPLE_IDS = new Set<Sample['sampleId']>(['sampleA', 'sampleB'])
 const VALID_WALLET_TYPES = new Set<Sample['walletType']>(['full', 'viewOnly'])
 
-export type UnlockPolicyMode = 'allow' | 'decline'
+export type UnlockPolicyMode = 'allow' | 'decline' | 'interrupted'
 
 export interface WalletStoreContext {
   readonly wallets: Map<string, MockWalletRecord>
@@ -62,7 +62,11 @@ function isSafeError(value: unknown): value is SafeError {
 }
 
 function isValidSampleChoice(choice: Sample): boolean {
-  return VALID_SAMPLE_IDS.has(choice.sampleId) && VALID_WALLET_TYPES.has(choice.walletType)
+  return (
+    choice.kind === 'sample' &&
+    VALID_SAMPLE_IDS.has(choice.sampleId) &&
+    VALID_WALLET_TYPES.has(choice.walletType)
+  )
 }
 
 function allocateSampleWalletId(
@@ -78,6 +82,37 @@ function allocateSampleWalletId(
     counter += 1
   }
   return { walletId: `${baseId}-${counter}`, suffix: `-${counter}` }
+}
+
+function allocateProtectedWalletId(wallets: Map<string, MockWalletRecord>): string {
+  let counter = 1
+  while (wallets.has(`protected-wallet-${counter}`)) counter += 1
+  return `protected-wallet-${counter}`
+}
+
+function createProtectedWalletRecord(
+  walletType: 'full' | 'viewOnly',
+  walletId: string,
+  callerId: string,
+  nowMs: number,
+  scanOrigin?: { chainId: UInt; height: UInt },
+): MockWalletRecord {
+  return createSampleWalletFromChoice(
+    {
+      kind: 'sample',
+      sampleId: walletType === 'full' ? 'sampleA' : 'sampleB',
+      walletType,
+    },
+    {
+      walletId,
+      ownerCallerId: callerId,
+      locked: false,
+      revision: 1n,
+      nowMs,
+      suffix: `-${walletId}`,
+      ...(scanOrigin !== undefined ? { scanOrigin } : {}),
+    },
+  )
 }
 
 /**
@@ -171,11 +206,21 @@ export function handleCreateWallet(
   enforceWalletAutoLocks(store)
 
   const caps = store.getCapabilities()
-  if (!caps.createSample) {
+  const { setup } = request.args
+  if (setup.kind === 'protected') {
+    if (caps.interactions !== 'protected' || !caps.createProtected) {
+      return { code: 'unsupported', message: 'unavailable', retry: 'never' }
+    }
+    const walletId = allocateProtectedWalletId(store.wallets)
+    store.wallets.set(
+      walletId,
+      createProtectedWalletRecord('full', walletId, callerId, store.nowMs()),
+    )
+    return { status: 'completed', walletId, next: 'refresh' }
+  }
+  if (caps.interactions !== 'simulated' || !caps.createSample) {
     return { code: 'unsupported', message: 'unavailable', retry: 'never' }
   }
-
-  const { setup } = request.args
   if (!isValidSampleChoice(setup)) {
     return { code: 'invalid', message: 'checkInput', retry: 'never' }
   }
@@ -192,6 +237,7 @@ export function handleCreateWallet(
   store.wallets.set(walletId, record)
 
   return {
+    status: 'completed',
     walletId,
     next: 'refresh',
   }
@@ -205,13 +251,18 @@ export function handleImportWallet(
   enforceWalletAutoLocks(store)
 
   const caps = store.getCapabilities()
-  if (!caps.importSample) {
-    return { code: 'unsupported', message: 'unavailable', retry: 'never' }
-  }
-
   const { importChoice, scanOrigin } = request.args
-  if (!isValidSampleChoice(importChoice)) {
-    return { code: 'invalid', message: 'checkInput', retry: 'never' }
+  if (importChoice.kind === 'protected') {
+    if (caps.interactions !== 'protected' || !caps.restoreProtected) {
+      return { code: 'unsupported', message: 'unavailable', retry: 'never' }
+    }
+  } else {
+    if (caps.interactions !== 'simulated' || !caps.importSample) {
+      return { code: 'unsupported', message: 'unavailable', retry: 'never' }
+    }
+    if (!isValidSampleChoice(importChoice)) {
+      return { code: 'invalid', message: 'checkInput', retry: 'never' }
+    }
   }
 
   if (scanOrigin !== undefined) {
@@ -232,6 +283,25 @@ export function handleImportWallet(
     }
   }
 
+  if (importChoice.kind === 'protected') {
+    const walletId = allocateProtectedWalletId(store.wallets)
+    store.wallets.set(
+      walletId,
+      createProtectedWalletRecord(
+        importChoice.walletType,
+        walletId,
+        callerId,
+        store.nowMs(),
+        scanOrigin,
+      ),
+    )
+    return {
+      status: 'completed',
+      walletId,
+      next: scanOrigin !== undefined ? 'sync' : 'refresh',
+    }
+  }
+
   const { walletId, suffix } = allocateSampleWalletId(store.wallets, importChoice.sampleId)
   const record = createSampleWalletFromChoice(importChoice, {
     walletId,
@@ -245,6 +315,7 @@ export function handleImportWallet(
   store.wallets.set(walletId, record)
 
   return {
+    status: 'completed',
     walletId,
     next: scanOrigin !== undefined ? 'sync' : 'refresh',
   }
@@ -271,9 +342,10 @@ export function handleUnlockWallet(
   enforceWalletAutoLocks(store)
 
   const caps = store.getCapabilities()
+  const interactionKind = request.args.unlockInteraction.kind
   if (
-    request.args.unlockInteraction !== 'sample' ||
-    (caps.signing !== 'simulated' && !caps.createSample && !caps.importSample)
+    (interactionKind === 'protected' && caps.interactions !== 'protected') ||
+    (interactionKind === 'sample' && caps.interactions !== 'simulated')
   ) {
     return { code: 'unsupported', message: 'unavailable', retry: 'never' }
   }
@@ -284,6 +356,9 @@ export function handleUnlockWallet(
   const policy = store.unlockPolicies.get(wallet.walletId) ?? 'allow'
   if (policy === 'decline') {
     return { code: 'declined', message: 'unlock', retry: 'never' }
+  }
+  if (policy === 'interrupted') {
+    return { code: 'interrupted', message: 'refresh', retry: 'readAgain' }
   }
 
   if (wallet.locked) {
