@@ -7,6 +7,7 @@ import {
   type Operation,
   type OperationAuthPurpose,
   type PendingRequest,
+  type ProgressObserver,
   type Quote,
   type SafeError,
   type Scope,
@@ -21,7 +22,7 @@ export type RecoveryRefOutcome =
   | { readonly kind: 'notAccepted' }
   | { readonly kind: 'error'; readonly error: SafeError }
 
-type PaymentAction = 'create' | 'approve' | 'authorize' | 'submit' | 'cancel'
+type PaymentAction = 'create' | 'approve' | 'authorize' | 'prove' | 'submit' | 'cancel'
 
 interface PendingPayment {
   key: string
@@ -34,6 +35,7 @@ interface PendingPayment {
 export interface PaymentExecutePayload {
   approvalConsent?: Approval
   authorizationInteraction?: AuthorizationInteraction
+  onProgress?: ProgressObserver
 }
 
 function isApprovalPayload(value: Approval | PaymentExecutePayload | undefined): value is Approval {
@@ -110,6 +112,8 @@ export function createPaymentRecovery(
     if (work.action === 'submit' && !['pending', 'completed', 'reversed', 'failed'].includes(op.state)) return
     if (work.action === 'approve' && op.state === 'approvalRequired' &&
         !fresh.transactions.some(tx => tx.role === 'approval')) return
+    if (work.action === 'prove' && op.state === 'created' &&
+        op.progress === undefined && op.proofCount === undefined) return
     if (work.action === 'cancel' && (op.state !== 'cancelled' || op.reserved.length ||
         fresh.transactions.some(tx => tx.role !== 'approval'))) return
     if (work.action === 'authorize') {
@@ -179,6 +183,9 @@ export function createPaymentRecovery(
     const options = {
       idempotencyKey: key, actionKey: conflictKeys[0] + ':' + action, conflictKeys,
       holdForReconciliation: true,
+      ...(action === 'prove' && payload && !isApprovalPayload(payload) && payload.onProgress
+        ? { onProgress: payload.onProgress }
+        : {}),
     }
     try {
       const operationId = operation?.operationId
@@ -192,6 +199,7 @@ export function createPaymentRecovery(
             ? coordinator.execute('approve_operation_token', { operationId, approvalConsent }, options)
             : undefined
           case 'cancel': return coordinator.execute('cancel_operation', { operationId }, options)
+          case 'prove': return coordinator.execute('start_proving', { operationId }, options)
           case 'authorize': return resolvedAuth
             ? coordinator.execute('authorize_operation', {
                 operationId,
@@ -222,7 +230,7 @@ export function createPaymentRecovery(
         lastKnown = null
       }
       if (outcome.status === 'unresolved') {
-        if (action === 'approve') await reload()
+        if (action === 'approve' || action === 'prove') await reload()
         return outcome.error
       }
       const result = outcome.result
@@ -295,5 +303,14 @@ export function createPaymentRecovery(
     /** The last authoritative operation identity, kept while a refreshed read is unavailable. */
     known: () => isCurrent() ? lastKnown : null,
     rejected: (quote: Quote) => rejectedId === quote.quoteId,
+    resetResolved() {
+      if (busy || pending || coordinator.isBlocked(conflictKeys) || (!snapshot && !lastKnown && !rejectedId)) {
+        return false
+      }
+      snapshot = null
+      lastKnown = null
+      rejectedId = null
+      return true
+    },
   }
 }

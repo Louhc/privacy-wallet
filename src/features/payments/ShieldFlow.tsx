@@ -199,12 +199,23 @@ export function ShieldFlow({
     }
   }, [client, scope.walletId, scope.chainId, spender, configEpoch, accountRefreshVersion, generation])
 
-  // A changed service spender invalidates the reviewed allowance and every prior consent.
+  // A changed or removed service spender invalidates the reviewed allowance and every prior consent.
   useEffect(() => {
-    if (!spender || !draft || canonicalValueEqual(draft.spender, spender)) return
+    if (!draft) return
+    if (!spender) {
+      setConfigEpoch(epoch => epoch + 1)
+      return
+    }
+    if (canonicalValueEqual(draft.spender, spender)) return
     setDraft(current => current ? { ...current, spender: structuredClone(spender) } : current)
     setConfigEpoch(epoch => epoch + 1)
   }, [spender, draft])
+
+  useEffect(() => client.onRefresh(notice => {
+    if (notice.topic === 'balances' || notice.topic === 'wallet') {
+      setAccountRefreshVersion(version => version + 1)
+    }
+  }), [client])
 
   const assetList = useMemo(
     () => assets.filter(item => item.asset.chainId === network.chainId).map(item => item.asset),
@@ -249,6 +260,16 @@ export function ShieldFlow({
   if (!gates.canPerformAction('approve')) {
     approvalReasons.push('Current service capabilities do not support a token approval.')
   }
+  if (operation) {
+    if (!quote || !canonicalValueEqual(quote, operation.quote)) {
+      approvalReasons.push('A current quote matching the operation is required before token approval.')
+    } else if (!(Date.parse(quote.expiresAt) > nowMs())) {
+      approvalReasons.push('The current quote has expired; review a new quote before token approval.')
+    }
+    if (deploymentId === null || operation.quote.deploymentId !== deploymentId) {
+      approvalReasons.push('The network deployment changed or is unavailable; review a new quote before token approval.')
+    }
+  }
 
   function editShield(): void {
     setDraft(null)
@@ -274,7 +295,18 @@ export function ShieldFlow({
   }
 
   async function approveExactAmount(): Promise<void> {
-    if (!operation || !approvalTerms || !approvalConsent || approvalPendingRef.current) return
+    if (
+      !operation ||
+      !approvalTerms ||
+      !approvalConsent ||
+      approvalPendingRef.current ||
+      !quote ||
+      !canonicalValueEqual(quote, operation.quote) ||
+      !(Date.parse(quote.expiresAt) > nowMs()) ||
+      deploymentId === null ||
+      operation.quote.deploymentId !== deploymentId ||
+      approvalReasons.length > 0
+    ) return
     approvalPendingRef.current = true
     setApprovalPending(true)
     setNotice(null)

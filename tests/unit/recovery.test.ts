@@ -7,6 +7,7 @@ import {
   type Transaction,
 } from '../../src/backend/client'
 import { createMockRuntime } from '../../src/backend/mock/runtime'
+import { preparedOperationIds } from '../../src/backend/mock/fixtures/operations'
 import { createMockClient, createMockService } from '../../src/backend/mock/service'
 import {
   SAMPLE_ASSET_SETH,
@@ -375,6 +376,41 @@ describe('US5 Scanned records, change vs income, pre-ID holds, and denied cross-
     expect(BigInt(susdAfterReversal.spendable)).toBe(BigInt(susdBefore.spendable))
   })
 
+  it('clears pending and incoming scanned-receipt buckets when receipts drop or fail (T162)', async () => {
+    for (const [initialState, bucket] of [['pending', 'pendingDeposit'], ['included', 'incoming']] as const) {
+      for (const terminalState of ['dropped', 'failed'] as const) {
+        const service = createMockService()
+        const client = createMockClient(service)
+        const before = await client.getPrivateBalances({ scope: FULL_SCOPE })
+        if (!before.ok) throw new Error('expected balances before scanned receipt')
+        const beforeRow = before.result.assets.find(row => row.assetId === SAMPLE_ASSET_SUSD.assetId)!
+        const transactionId = `tx-t162-${initialState}-${terminalState}`
+        service.recordTransaction({
+          transactionId,
+          attributionId: `attr-t162-${initialState}-${terminalState}`,
+          scope: FULL_SCOPE,
+          role: 'receive',
+          source: 'scanned',
+          value: { chainId: SAMPLE_CHAIN_ID, assetId: SAMPLE_ASSET_SUSD.assetId, units: '1000000' },
+          state: initialState,
+          updatedAt: '2026-12-13T10:00:00Z',
+          revision: '1',
+        }, { attachToOperation: false })
+
+        const attributed = await client.getPrivateBalances({ scope: FULL_SCOPE })
+        if (!attributed.ok) throw new Error('expected attributed balances')
+        const attributedRow = attributed.result.assets.find(row => row.assetId === SAMPLE_ASSET_SUSD.assetId)!
+        expect(BigInt(attributedRow[bucket])).toBe(BigInt(beforeRow[bucket]) + 1_000_000n)
+
+        expect(service.updateTransactionState(transactionId, { state: terminalState })?.state).toBe(terminalState)
+        const cleared = await client.getPrivateBalances({ scope: FULL_SCOPE })
+        if (!cleared.ok) throw new Error('expected cleared balances')
+        const clearedRow = cleared.result.assets.find(row => row.assetId === SAMPLE_ASSET_SUSD.assetId)!
+        expect(BigInt(clearedRow[bucket])).toBe(BigInt(beforeRow[bucket]))
+      }
+    }
+  })
+
   it('rediscovers pre-ID holds after restart without client keys, blocks competing writes, and denies cross-wallet resolution', async () => {
     const runtime = createMockRuntime()
     const service = createMockService({ runtime })
@@ -503,5 +539,18 @@ describe('US5 Scanned records, change vs income, pre-ID holds, and denied cross-
     if (resolved.kind === 'found') {
       expect(resolved.operation.operationId).toBe(targetOp.operationId)
     }
+  })
+})
+
+
+describe('Prepared operation authorization invariants (T154)', () => {
+  it('keeps proving and Shield authorization purposes aligned with the data model', () => {
+    const service = createMockService()
+    const ids = preparedOperationIds(FULL_SCOPE.walletId)
+    const operations = service.listOperationRecords(FULL_SCOPE)
+    const proving = operations.find(operation => operation.operationId === ids.proving)
+    const multi = operations.find(operation => operation.operationId === ids.multiTransaction)
+    expect(proving?.authorization).toEqual({ privateSpend: 'granted', publicSign: 'notRequired' })
+    expect(multi?.authorization).toEqual({ privateSpend: 'notRequired', publicSign: 'granted' })
   })
 })

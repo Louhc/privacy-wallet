@@ -18,6 +18,7 @@ export interface PreferencesState {
   readonly status: PreferencesStatus
   readonly error: SafeError | null
   readonly pending: boolean
+  readonly conflictReloaded: boolean
 }
 
 export interface PreferencesController {
@@ -44,6 +45,7 @@ export function createPreferencesController(
     status: 'idle',
     error: null,
     pending: false,
+    conflictReloaded: false,
   }
 
   function setState(patch: Partial<PreferencesState>): void {
@@ -59,7 +61,7 @@ export function createPreferencesController(
     },
     async load(walletId) {
       const current = ++token
-      setState({ walletId, settings: null, status: 'loading', error: null, pending: false })
+      setState({ walletId, settings: null, status: 'loading', error: null, pending: false, conflictReloaded: false })
       const reply = await client.getSettings({ context: { walletId } })
       if (current !== token) return false
       if (!reply.ok) {
@@ -71,7 +73,7 @@ export function createPreferencesController(
     },
     async save(walletId, changes, onNetworkChange) {
       const current = ++token
-      setState({ walletId, pending: true, error: null })
+      setState({ walletId, pending: true, error: null, conflictReloaded: false })
       const outcome = await coordinator.execute(
         'update_settings',
         { context: { walletId }, changes },
@@ -81,6 +83,22 @@ export function createPreferencesController(
         },
       )
       if (current !== token) return false
+      if (outcome.status === 'rejected' && outcome.error.code === 'conflict') {
+        const confirmed = await client.getSettings({ context: { walletId } })
+        if (current !== token) return false
+        if (confirmed.ok) {
+          setState({
+            settings: confirmed.result,
+            status: 'ready',
+            pending: false,
+            error: outcome.error,
+            conflictReloaded: true,
+          })
+        } else {
+          setState({ settings: null, status: 'unavailable', pending: false, error: outcome.error })
+        }
+        return false
+      }
       if (outcome.status !== 'completed') {
         if (outcome.status !== 'suppressed' && outcome.status !== 'blocked' && outcome.status !== 'masked') {
           setState({ pending: false, error: outcome.error })
@@ -90,7 +108,7 @@ export function createPreferencesController(
         return false
       }
       const previous = state.settings
-      setState({ settings: outcome.result, status: 'ready', pending: false, error: null })
+      setState({ settings: outcome.result, status: 'ready', pending: false, error: null, conflictReloaded: false })
       if (previous?.network !== outcome.result.network) {
         await onNetworkChange(outcome.result.network)
       }
@@ -98,7 +116,7 @@ export function createPreferencesController(
     },
     clear() {
       token += 1
-      setState({ walletId: null, settings: null, status: 'idle', error: null, pending: false })
+      setState({ walletId: null, settings: null, status: 'idle', error: null, pending: false, conflictReloaded: false })
     },
   }
 }

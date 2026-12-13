@@ -21,6 +21,7 @@ import {
   promoteChangeToEligibleInStore,
   releasePrivateReservationInStore,
   reserveWholePrivateInputsInStore,
+  reversePrivateSpendSettlementInStore,
 } from './private-balances'
 import { conflict, guardOperation, mayHaveBroadcast, requireReview } from './quote-guards'
 import { aggregateDebitsBySource } from './quotes'
@@ -335,12 +336,21 @@ export function settlePrivateSpendInStore(
   }
 
   if (state === 'reversed') {
+    if (paymentTx.state === 'included' || paymentTx.state === 'confirmed') {
+      const restored = reversePrivateSpendSettlementInStore(store.privateStore, scope, op.operationId)
+      if (!restored) {
+        store.transactions.set(paymentTx.transactionId, paymentTx)
+        return conflict
+      }
+    }
     const updated = updateOperationRecord(
       op,
       {
         state: 'reversed',
         allowedNext: ['refresh'],
         broadcastAttempted: true,
+        reserved: [],
+        clearExpectedChange: true,
         clearProgress: true,
       },
       store.nowUtc(),

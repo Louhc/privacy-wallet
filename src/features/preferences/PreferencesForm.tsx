@@ -8,6 +8,7 @@ export interface PreferencesFormProps {
   readonly status: 'idle' | 'loading' | 'ready' | 'unavailable'
   readonly error: SafeError | null
   readonly pending: boolean
+  readonly conflictReloaded?: boolean
   readonly networks: readonly Network[]
   readonly gates: CapabilityGates
   readonly onSave: (changes: Settings) => Promise<boolean>
@@ -18,6 +19,7 @@ export function PreferencesForm({
   status,
   error,
   pending,
+  conflictReloaded = false,
   networks,
   gates,
   onSave,
@@ -92,7 +94,11 @@ export function PreferencesForm({
           {message ? <p role="status">{message}</p> : null}
           {rejected || formattedError ? (
             <div className="pw-review-change" role="alert">
-              <strong>Preference update rejected or unavailable. Confirmed values are preserved.</strong>
+              <strong>
+                {conflictReloaded
+                  ? 'Preference conflict detected. Confirmed values were reloaded for review.'
+                  : 'Preference update rejected or unavailable. Confirmed values are preserved.'}
+              </strong>
               {formattedError ? <p>{formattedError.guidance} {formattedError.retryGuidance}</p> : null}
             </div>
           ) : null}

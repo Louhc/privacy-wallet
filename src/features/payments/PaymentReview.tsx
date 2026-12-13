@@ -86,13 +86,15 @@ export function PaymentReview({
             </dd>
           </div>
         ) : null}
-        {quote.senderVisibility ? (
+        {intent.kind === 'transfer' ? (
           <div className="pw-meta-item" data-testid="payment-sender-visibility">
             <dt>Sender address visibility</dt>
             <dd>
-              {quote.senderVisibility === 'disclosed'
+              {(quote.senderVisibility ?? intent.senderVisibility) === 'disclosed'
                 ? 'Disclosed to recipient'
-                : 'Hidden from recipient'}
+                : (quote.senderVisibility ?? intent.senderVisibility) === 'hidden'
+                  ? 'Hidden from recipient'
+                  : 'Not reported by the service; do not assume the sender address is hidden.'}
             </dd>
           </div>
         ) : null}

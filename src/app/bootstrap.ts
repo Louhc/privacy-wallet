@@ -52,6 +52,7 @@ export interface BootstrapState {
   readonly capabilities: Capabilities | null
   readonly gates: CapabilityGates
   readonly error: SafeError | null
+  readonly incompatibilityReason?: 'contractVersion' | 'sampleAuthority'
   readonly checkedCount: number
 }
 
@@ -235,6 +236,7 @@ export async function runBootstrapCheck(
       capabilities: null,
       gates: DISABLED_GATES,
       error: { code: 'incompatible', message: 'unavailable', retry: 'never' },
+      incompatibilityReason: 'contractVersion',
       checkedCount,
     }
   }
@@ -245,6 +247,7 @@ export async function runBootstrapCheck(
       capabilities: null,
       gates: DISABLED_GATES,
       error: { code: 'incompatible', message: 'unavailable', retry: 'never' },
+      incompatibilityReason: 'sampleAuthority',
       checkedCount,
     }
   }

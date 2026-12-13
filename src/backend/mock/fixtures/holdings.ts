@@ -160,6 +160,7 @@ export interface MockPrivateBalancesRecord {
   attributions?: Record<string, MockReceiptAttributionRecord>
   /** Unavailable change outputs awaiting service eligibility promotion, keyed by operationId */
   pendingChange?: Record<string, MockPendingChangeRecord[]>
+  settledReservations?: Record<string, MockReservationRecord[]>
   revision: bigint
   unavailable?: boolean
 }

@@ -18,7 +18,7 @@ import {
 } from '../../backend/client'
 import { formatSafeErrorForDisplay } from '../../session/privacy'
 import { canonicalValueEqual, compareRevisions } from '../../session/records'
-import { createPaymentRecovery } from '../../session/recovery'
+import { createPaymentRecovery, type PaymentRecovery } from '../../session/recovery'
 import {
   ActivityList,
   mergeOperationsByRevision,
@@ -30,6 +30,7 @@ import { useOperationProgress } from './useOperationProgress'
 export interface ActivityProps {
   readonly client: BackendClient
   readonly coordinator: WriteCoordinator
+  readonly recovery?: PaymentRecovery
   readonly scope: Scope
   readonly generation: number
   readonly assets: readonly Asset[]
@@ -47,6 +48,7 @@ export interface ActivityProps {
 export function Activity({
   client,
   coordinator,
+  recovery: providedRecovery,
   scope,
   generation,
   assets,
@@ -91,10 +93,11 @@ export function Activity({
   const scopeKeyRef = useRef(`${scope.walletId}:${scope.chainId}:${generation}`)
 
   const isCurrent = useCallback(() => generation > 0 && !locked, [generation, locked])
-  const recovery = useMemo(
+  const ownedRecovery = useMemo(
     () => createPaymentRecovery(client, coordinator, scope, isCurrent),
     [client, coordinator, scope.walletId, scope.chainId, isCurrent],
   )
+  const recovery = providedRecovery ?? ownedRecovery
 
   useEffect(() => coordinator.subscribe(() => forceCoordinatorUpdate(v => v + 1)), [coordinator])
 
@@ -146,7 +149,12 @@ export function Activity({
       const validOps = opsReply.result.page.items.filter(op =>
         canonicalValueEqual(op.quote.intent.scope, scope),
       )
-      setOperations(validOps)
+      setOperations(previous => validOps.map(operation => {
+        const existing = previous.find(item => item.operationId === operation.operationId)
+        return existing && compareRevisions(existing.revision, operation.revision) > 0
+          ? existing
+          : operation
+      }))
       setOperationsCursor(opsReply.result.page.nextCursor)
       setOperationsError(null)
     } else if (!opsReply.ok) {
@@ -161,7 +169,12 @@ export function Activity({
 
     if (txReply.ok) {
       const validTxs = txReply.result.items.filter(tx => canonicalValueEqual(tx.scope, scope))
-      setTransactions(validTxs)
+      setTransactions(previous => validTxs.map(transaction => {
+        const existing = previous.find(item => item.transactionId === transaction.transactionId)
+        return existing && compareRevisions(existing.revision, transaction.revision) > 0
+          ? existing
+          : transaction
+      }))
       setTransactionsCursor(txReply.result.nextCursor)
       setTransactionsError(null)
     } else {
@@ -178,6 +191,10 @@ export function Activity({
   useEffect(() => {
     void loadActivityPages()
   }, [loadActivityPages, refreshVersion, localRefreshTick])
+
+  useEffect(() => {
+    if (!locked) void recovery.reconcile()
+  }, [recovery, locked])
 
   useEffect(() => {
     if (locked) return
@@ -228,16 +245,40 @@ export function Activity({
       })
       setOperations(prev => mergeOperationsByRevision(prev, [freshOp]))
 
-      if (txsReply.ok) {
-        const valid = txsReply.result.items.filter(
-          tx => tx.operationId === operationId && canonicalValueEqual(tx.scope, scope),
-        )
-        setSelectedOperationTxs(valid)
-        setTransactions(prev => mergeTransactionsByRevision(prev, valid))
+      const validTxs = txsReply.ok
+        ? txsReply.result.items.filter(
+            tx => tx.operationId === operationId && canonicalValueEqual(tx.scope, scope),
+          )
+        : null
+      if (validTxs) {
+        setSelectedOperationTxs(previous => validTxs.map(transaction => {
+          const existing = previous.find(item => item.transactionId === transaction.transactionId)
+          return existing && compareRevisions(existing.revision, transaction.revision) > 0
+            ? existing
+            : transaction
+        }))
+        setTransactions(prev => mergeTransactionsByRevision(prev, validTxs))
       }
 
-      if (balReply.ok && canonicalValueEqual(balReply.result.scope, scope)) {
+      const balancesCurrent = balReply.ok && canonicalValueEqual(balReply.result.scope, scope)
+      if (balancesCurrent) {
         setPrivateBalances(balReply.result)
+      }
+      if (
+        freshOp.state === 'cancelled' &&
+        freshOp.reserved.length === 0 &&
+        validTxs !== null &&
+        !validTxs.some(tx => tx.state === 'unknown') &&
+        balancesCurrent
+      ) {
+        const actionKey = `${paymentConflictKey(scope)}:cancel:${operationId}`
+        let reconciled = false
+        for (const tracked of coordinator.listTrackedWrites()) {
+          if (tracked.command === 'cancel_operation' && tracked.actionKey === actionKey) {
+            reconciled = coordinator.markReconciled(tracked.idempotencyKey) || reconciled
+          }
+        }
+        if (reconciled) onRefreshBalances?.()
       }
 
       if (triggerBalanceCallback) {
@@ -389,9 +430,6 @@ export function Activity({
       await loadOperationDetail(selectedOperation.operationId, true)
       await loadActivityPages()
       await onRefreshPendingRequests?.()
-      if (outcome.status === 'completed' && outcome.result.state === 'cancelled') {
-        coordinator.markReconciled(idempotencyKey)
-      }
     } finally {
       setActionPending(false)
     }

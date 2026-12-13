@@ -12,7 +12,7 @@ import type {
   SafeError,
 } from '../../backend/client'
 import type { DiscoveredAsset } from '../../session/discovery'
-import { compareExactUnits, parseExactPaymentAmount } from '../holdings/amounts'
+import { compareExactUnits, parseExactPaymentAmount, validateAssetDecimals } from '../holdings/amounts'
 import { combineDisplayAssets, formatPaymentValue } from './payment-values'
 
 export interface ShieldDraft {
@@ -159,6 +159,9 @@ export function ShieldForm({
   }
   if (!gates.canSign()) {
     reasons.push('Public signing authority is unavailable for this build.')
+  }
+  if (!gasAsset || gasAsset.chainId !== network.chainId || !validateAssetDecimals(gasAsset.decimals).ok) {
+    reasons.push('Network gas asset precision or network identity is invalid; Shield review is blocked.')
   }
   if (!spender || spender.kind !== 'public' || spender.chainId !== network.chainId) {
     reasons.push('No current service-provided Shield spender is available for this network.')

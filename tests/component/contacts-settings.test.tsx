@@ -2,11 +2,17 @@ import { describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { App } from '../../src/app/App'
-import type { Contact } from '../../src/backend/client'
+import { createWriteCoordinator, type Contact } from '../../src/backend/client'
+import { ContactsPanel } from '../../src/features/contacts/ContactsPanel'
 import { ContactForm } from '../../src/features/contacts/ContactForm'
 import { createMockClient, createMockService } from '../../src/backend/mock/service'
 import { createMockRuntime } from '../../src/backend/mock/runtime'
 import { SAMPLE_FULL_WALLET_ID } from '../../src/backend/mock/fixtures/wallets'
+import {
+  SAMPLE_ASSET_SUSD,
+  SAMPLE_AVAILABLE_NETWORK_STATUS,
+  SAMPLE_NETWORK,
+} from '../../src/backend/mock/fixtures/holdings'
 
 async function renderWallet(service = createMockService()) {
   const client = createMockClient(service)
@@ -247,5 +253,132 @@ describe('Chain-scoped ContactForm editing (T145)', () => {
     expect(screen.getByLabelText(/^public address/i)).toHaveValue('0xOtherChainPublic')
     expect(screen.getByLabelText(/private restricted address/i)).toHaveValue('0zk1OtherChainRestricted')
     expect(screen.getByLabelText(/private universal address/i)).toHaveValue('0zk1SharedUniversal')
+  })
+})
+
+
+describe('Confirmed network preferences and settings refresh (T152)', () => {
+  it('applies the confirmed network on wallet selection and reloads settings notices', async () => {
+    const service = createMockService()
+    service.setNetworkRecord({
+      network: { ...SAMPLE_NETWORK, chainId: '2002', label: 'Second sample network' },
+      status: {
+        ...SAMPLE_AVAILABLE_NETWORK_STATUS,
+        chainId: '2002',
+        deploymentId: 'sample-railgun-deployment-2002',
+        gasAsset: { ...SAMPLE_AVAILABLE_NETWORK_STATUS.gasAsset, chainId: '2002' },
+        shieldSpender: { kind: 'public', chainId: '2002', value: 'sample-spender-2002' },
+      },
+      assets: [{
+        ...SAMPLE_ASSET_SUSD,
+        chainId: '2002',
+        contract: { kind: 'public', chainId: '2002', value: 'sample-contract-2002' },
+      }],
+    })
+    service.setCapabilities({
+      ...service.getCapabilitiesSnapshot(),
+      networks: ['1001', '2002'],
+    })
+    const client = createMockClient(service)
+    const current = await client.getSettings({ context: { walletId: SAMPLE_FULL_WALLET_ID } })
+    expect(current.ok).toBe(true)
+    if (!current.ok) return
+    const updated = await client.updateSettings({
+      context: { walletId: SAMPLE_FULL_WALLET_ID },
+      changes: { ...current.result, network: '2002' },
+    }, { idempotencyKey: 'settings-confirmed-network-2002' })
+    expect(updated.ok).toBe(true)
+
+    const rendered = await renderWallet(service)
+    await rendered.user.click(screen.getByRole('button', { name: 'Preferences' }))
+    await waitFor(() => expect(screen.getByLabelText('Network')).toHaveValue('2002'))
+
+    const latest = await client.getSettings({ context: { walletId: SAMPLE_FULL_WALLET_ID } })
+    expect(latest.ok).toBe(true)
+    if (!latest.ok) return
+    await client.updateSettings({
+      context: { walletId: SAMPLE_FULL_WALLET_ID },
+      changes: { ...latest.result, autoLockSeconds: '902' },
+    }, { idempotencyKey: 'settings-refresh-notice-902' })
+    await waitFor(() => expect(screen.getByLabelText(/automatic lock/i)).toHaveValue('902'))
+  })
+})
+
+
+describe('Contacts pagination and availability convergence (T153)', () => {
+  it('disables creation while contacts are unavailable', async () => {
+    const runtime = createMockRuntime()
+    const service = createMockService({ runtime })
+    const client = createMockClient(service)
+    runtime.scheduleFault({ command: 'list_contacts', kind: 'drop' })
+    render(
+      <ContactsPanel
+        client={client}
+        coordinator={createWriteCoordinator(client)}
+        walletId={SAMPLE_FULL_WALLET_ID}
+        chainId="1001"
+      />,
+    )
+    await screen.findByText('Contacts unavailable')
+    expect(screen.getByRole('button', { name: 'Create contact' })).toBeDisabled()
+  })
+
+  it('reloads an edited contact beyond page one without corrupting the remaining cursor', async () => {
+    const user = userEvent.setup()
+    const service = createMockService()
+    const client = createMockClient(service)
+    let target: Contact | null = null
+    for (let index = 0; index < 51; index += 1) {
+      const reply = await client.createContact({
+        context: { walletId: SAMPLE_FULL_WALLET_ID },
+        contact: {
+          label: `Contact ${String(index).padStart(2, '0')}`,
+          destinations: [{ kind: 'public', chainId: '1001', value: `sample-pub-addr-contact-${index}` }],
+        },
+      }, { idempotencyKey: `contact-page-${index}` })
+      expect(reply.ok).toBe(true)
+      if (reply.ok && index === 20) target = reply.result
+    }
+    expect(target).not.toBeNull()
+    if (!target) return
+    const stale: Contact = target
+
+    render(
+      <ContactsPanel
+        client={client}
+        coordinator={createWriteCoordinator(client)}
+        walletId={SAMPLE_FULL_WALLET_ID}
+        chainId="1001"
+      />,
+    )
+    await screen.findByText('Contact 00')
+    await user.click(screen.getByRole('button', { name: 'Load more contacts' }))
+    await screen.findByText('Contact 20')
+
+    const external = await client.updateContact({
+      context: { walletId: SAMPLE_FULL_WALLET_ID },
+      contactId: stale.contactId,
+      changes: {
+        label: 'Contact 20 externally updated',
+        destinations: stale.destinations,
+        revision: stale.revision,
+      },
+    }, { idempotencyKey: 'contact-page-external-update' })
+    expect(external.ok).toBe(true)
+
+    await user.click(screen.getByRole('button', { name: 'Edit Contact 20' }))
+    const dialog = screen.getByRole('dialog', { name: 'Edit contact' })
+    await user.clear(within(dialog).getByLabelText(/contact label/i))
+    await user.type(within(dialog).getByLabelText(/contact label/i), 'Stale local edit')
+    await user.click(within(dialog).getByRole('button', { name: 'Save contact' }))
+    await user.click(await within(dialog).findByRole('button', { name: 'Reload contact' }))
+    await waitFor(() => {
+      expect(within(dialog).getByLabelText(/contact label/i)).toHaveValue('Contact 20 externally updated')
+    })
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+
+    await user.click(screen.getByRole('button', { name: 'Load more contacts' }))
+    await screen.findByText('Contact 50')
+    expect(screen.queryByRole('button', { name: 'Load more contacts' })).toBeNull()
   })
 })

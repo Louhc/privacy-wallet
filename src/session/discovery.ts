@@ -426,6 +426,8 @@ export function createDiscoveryController(
     }
 
     // Available chain: evaluate optional shieldSpender and required common proofResources.
+    const gasPrecision = validateAssetDecimals(status.gasAsset.decimals)
+    const gasAssetValid = gasPrecision.ok && status.gasAsset.chainId === chainId
     let spenderState: SpenderState = 'missing'
     let shieldSpender: Public | null = null
     if (status.shieldSpender !== undefined) {
@@ -465,7 +467,7 @@ export function createDiscoveryController(
       assets: collectedAssets,
       assetsError,
       canReadAllowances: spenderState === 'valid' && shieldSpender !== null,
-      canShield: spenderState === 'valid' && shieldSpender !== null,
+      canShield: gasAssetValid && spenderState === 'valid' && shieldSpender !== null,
       canCheckProofResources: true,
       canPrivateSpend: true,
       configEpoch: state.configEpoch + 1,

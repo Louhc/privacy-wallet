@@ -1,4 +1,4 @@
-import { expect, openNativeServicePage, test } from './fixtures'
+import { expect, openNativeServicePage, test, type Locator } from './fixtures'
 
 interface DemoRuntimeHook {
   scheduleFault(fault: {
@@ -9,6 +9,21 @@ interface DemoRuntimeHook {
   }): void
   releaseNextDelayed(): boolean
   preparePrivateSpend(walletId: string, chainId: string): void
+}
+
+async function expectVisibleFocus(locator: Locator): Promise<void> {
+  await expect(locator).toBeFocused()
+  const indicator = await locator.evaluate(el => {
+    const style = window.getComputedStyle(el)
+    return {
+      outlineStyle: style.outlineStyle,
+      outlineWidth: Number.parseFloat(style.outlineWidth),
+      boxShadow: style.boxShadow,
+    }
+  })
+  const hasOutline = indicator.outlineStyle !== 'none' && indicator.outlineWidth > 0
+  const hasShadow = indicator.boxShadow !== 'none' && indicator.boxShadow !== ''
+  expect(hasOutline || hasShadow).toBe(true)
 }
 
 test.describe('T107 Cross-story keyboard accessibility, dialog focus, scroll access, and UI states', () => {
@@ -42,6 +57,7 @@ test.describe('T107 Cross-story keyboard accessibility, dialog focus, scroll acc
     })
     expect(focusInfo).not.toBeNull()
     expect(focusInfo?.tag).not.toBe('BODY')
+    await expectVisibleFocus(page.locator(':focus'))
 
     // 2. US1: Create full sample wallet via keyboard, verify loading, error, and locked states
     const createRegion = page.getByRole('region', { name: /create sample wallet/i })
@@ -111,6 +127,25 @@ test.describe('T107 Cross-story keyboard accessibility, dialog focus, scroll acc
     await paymentsNav.scrollIntoViewIfNeeded()
     await paymentsNav.focus()
     await page.keyboard.press('Enter')
+
+    // US3: Shield review by keyboard with computed visible focus indicators
+    const shieldFlow = page.getByRole('region', { name: /shield public tokens/i })
+    await expect(shieldFlow).toBeVisible()
+    const shieldAmount = shieldFlow.getByLabel('Amount', { exact: true })
+    await shieldAmount.scrollIntoViewIfNeeded()
+    await shieldAmount.focus()
+    await expectVisibleFocus(shieldAmount)
+    await page.keyboard.type('1')
+    const shieldContinue = shieldFlow.getByRole('button', { name: /continue to review/i })
+    await expect(shieldContinue).toBeEnabled()
+    await shieldContinue.focus()
+    await expectVisibleFocus(shieldContinue)
+    await page.keyboard.press('Enter')
+    const shieldEstimate = shieldFlow.getByRole('button', { name: /request estimate/i })
+    await shieldEstimate.focus()
+    await expectVisibleFocus(shieldEstimate)
+    await page.keyboard.press('Enter')
+    await expect(shieldFlow.getByRole('region', { name: /payment review/i })).toBeVisible()
 
     const transferTab = page.getByRole('button', { name: 'Private transfer', exact: true })
     await transferTab.scrollIntoViewIfNeeded()

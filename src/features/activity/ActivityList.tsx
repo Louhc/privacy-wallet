@@ -177,7 +177,12 @@ export function ActivityList({
     )
   }
 
-  if (operationsError && dedupedOperations.length === 0) {
+  if (
+    operationsError &&
+    dedupedOperations.length === 0 &&
+    independentTransactions.length === 0 &&
+    pendingRequests.length === 0
+  ) {
     const formatted = formatSafeErrorForDisplay(operationsError)
     return (
       <StatusView

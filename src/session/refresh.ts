@@ -51,31 +51,40 @@ export function createOperationRefresh(client: BackendClient, scope: Scope, isCu
       if (!current() || !network.ok || !network.result.available || network.result.chainId !== scope.chainId ||
           !account.ok || (!balances.ok && balances.error.code !== 'unavailable')) return null
       const privateBalances = balances.ok ? balances.result : null
-      if (privateBalances && (!canonicalValueEqual(privateBalances.scope, scope) ||
-          (privateBalances.assets.length > 0 &&
-            !privateBalances.assets.some(asset => asset.assetId === intent.assetId)))) return null
+      if (privateBalances && !canonicalValueEqual(privateBalances.scope, scope)) return null
 
       const updates: [string, Versioned][] = [['op:' + operationId, operation]]
       if (privateBalances) updates.push(['private', privateBalances])
       let publicBalances: PublicBalances | null = null
       const spender = network.result.shieldSpender
       if (spender && spender.chainId !== scope.chainId) return null
-      if (intent.kind === 'shield' && (!spender || account.result.kind !== 'linked' ||
-          account.result.accountId !== intent.accountId)) return null
-      if (account.result.kind === 'linked' && spender) {
-        if (account.result.address.chainId !== scope.chainId) return null
-        const { accountId } = account.result
-        const pub = await client.getPublicBalances({ scope, accountId, spender })
-        if (!current() || !pub.ok || pub.result.accountId !== accountId ||
-            !canonicalValueEqual(pub.result.scope, scope) ||
-            !('spender' in pub.result) || !canonicalValueEqual(pub.result.spender, spender) ||
-            pub.result.gas.chainId !== scope.chainId ||
-            pub.result.tokens.some(token => token.balance.chainId !== scope.chainId) ||
-            (intent.kind === 'shield' && !pub.result.tokens.some(t => t.balance.assetId === intent.assetId))) {
-          return null
+      if (account.result.kind === 'linked') {
+        const shieldRead = intent.kind === 'shield' && spender !== undefined &&
+          account.result.accountId === intent.accountId
+        const selfRelayRead = intent.kind !== 'shield' && intent.method === 'selfRelay'
+        if (shieldRead || selfRelayRead) {
+          if (account.result.address.chainId !== scope.chainId) return null
+          const { accountId } = account.result
+          const pub = await client.getPublicBalances({
+            scope,
+            accountId,
+            ...(shieldRead ? { spender: spender! } : {}),
+          })
+          if (!current() || !pub.ok || pub.result.accountId !== accountId ||
+              !canonicalValueEqual(pub.result.scope, scope) ||
+              (shieldRead && (!('spender' in pub.result) ||
+                !canonicalValueEqual(pub.result.spender, spender) ||
+                !pub.result.tokens.some(t => t.balance.assetId === intent.assetId))) ||
+              pub.result.gas.chainId !== scope.chainId ||
+              pub.result.tokens.some(token => token.balance.chainId !== scope.chainId)) {
+            return null
+          }
+          publicBalances = pub.result
+          updates.push([
+            JSON.stringify(['public', accountId, shieldRead ? spender!.value : null]),
+            publicBalances,
+          ])
         }
-        publicBalances = pub.result
-        updates.push([JSON.stringify(['public', accountId, spender.value]), publicBalances])
       }
 
       const transactions: Transaction[] = []

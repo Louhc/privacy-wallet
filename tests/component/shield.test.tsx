@@ -95,6 +95,7 @@ describe('Shield amount and private destination entry (T076)', () => {
     const view = (props: Partial<Parameters<typeof ShieldForm>[0]> = {}) => (
       <ShieldForm
         assets={assets}
+        gasAsset={{ ...SAMPLE_AVAILABLE_NETWORK_STATUS.gasAsset }}
         network={{ ...SAMPLE_NETWORK }}
         account={linkedAccount}
         publicBalances={publicBalances()}
@@ -143,6 +144,16 @@ describe('Shield amount and private destination entry (T076)', () => {
       destination: { kind: 'private', applicability: 'restricted', chainId: SAMPLE_CHAIN_ID, value: 'sample-priv-addr-a' },
     })
 
+    rerender(view({
+      gasAsset: { ...SAMPLE_AVAILABLE_NETWORK_STATUS.gasAsset, decimals: '19' },
+    }))
+    expect(status).toHaveAttribute('data-blocked', 'true')
+    expect(within(status).getByText(/gas asset precision/i)).toBeInTheDocument()
+    rerender(view({
+      gasAsset: { ...SAMPLE_AVAILABLE_NETWORK_STATUS.gasAsset, chainId: '2002' },
+    }))
+    expect(within(status).getByText(/gas asset precision or network identity/i)).toBeInTheDocument()
+
     // Zero network gas blocks review instead of being treated as sufficient.
     rerender(view({ publicBalances: publicBalances({ gasUnits: '0' }) }))
     expect(status).toHaveAttribute('data-blocked', 'true')
@@ -182,6 +193,7 @@ describe('Shield amount and private destination entry (T076)', () => {
     render(
       <ShieldForm
         assets={assets}
+        gasAsset={{ ...SAMPLE_AVAILABLE_NETWORK_STATUS.gasAsset }}
         network={{ ...SAMPLE_NETWORK }}
         account={linkedAccount}
         publicBalances={publicBalances()}
@@ -237,13 +249,15 @@ function renderFlow(service = createMockService()) {
   const permissions = new Set([
     'view', 'shield', 'approve', 'authorize', 'submit', 'cancel',
   ] as const)
-  const utils = render(
+  const view = (deploymentId = SAMPLE_AVAILABLE_NETWORK_STATUS.deploymentId) => (
     <ShieldFlow
       client={client}
       coordinator={coordinator}
       scope={SCOPE}
       generation={1}
       network={{ ...SAMPLE_NETWORK }}
+      gasAsset={{ ...SAMPLE_AVAILABLE_NETWORK_STATUS.gasAsset }}
+      deploymentId={deploymentId}
       assets={assets}
       spender={{ ...SAMPLE_SHIELD_SPENDER }}
       walletAddresses={[{ kind: 'private', applicability: 'restricted', chainId: SAMPLE_CHAIN_ID, value: 'sample-priv-addr-a' }]}
@@ -251,9 +265,10 @@ function renderFlow(service = createMockService()) {
       gates={gatesFor(service)}
       locked={false}
       nowMs={() => service.runtime.nowMs()}
-    />,
+    />
   )
-  return { ...utils, service, client, coordinator }
+  const utils = render(view())
+  return { ...utils, view, service, client, coordinator }
 }
 
 async function startFlow(
@@ -534,6 +549,50 @@ describe('Shield spender and allowance binding (T076)', () => {
   })
 })
 
+describe('Shield approval quote guards (T161)', () => {
+  async function prepareApproval(user: ReturnType<typeof userEvent.setup>) {
+    const rendered = renderFlow()
+    const flow = await startFlow(user, '15')
+    const review = await within(flow).findByRole('region', { name: /payment review/i })
+    await user.click(within(review).getByLabelText(/i consent to this exact quote/i))
+    await user.click(within(flow).getByRole('button', { name: /confirm and create operation/i }))
+    const approval = await within(flow).findByRole('region', { name: /token approval consent/i })
+    await user.click(within(approval).getByLabelText(/i consent to this exact token approval/i))
+    return { ...rendered, flow, approval }
+  }
+
+  it('blocks approval locally when the matching quote expires', async () => {
+    const user = userEvent.setup()
+    const { service, client, approval } = await prepareApproval(user)
+    const write = vi.spyOn(client, 'write')
+
+    service.runtime.advanceSeconds(24 * 60 * 60)
+    await user.click(within(approval).getByRole('button', { name: /approve exact amount/i }))
+    expect(write).not.toHaveBeenCalledWith(
+      'approve_operation_token',
+      expect.anything(),
+      expect.anything(),
+    )
+  })
+
+  it('blocks approval locally when the current deployment no longer matches the operation quote', async () => {
+    const user = userEvent.setup()
+    const { client, view, rerender, approval } = await prepareApproval(user)
+    const write = vi.spyOn(client, 'write')
+
+    rerender(view('deployment-t161-changed'))
+    await waitFor(() => {
+      expect(within(approval).getByRole('button', { name: /approve exact amount/i })).toBeDisabled()
+    })
+    await user.click(within(approval).getByRole('button', { name: /approve exact amount/i }))
+    expect(write).not.toHaveBeenCalledWith(
+      'approve_operation_token',
+      expect.anything(),
+      expect.anything(),
+    )
+  })
+})
+
 describe('Shield public balance keying (T076)', () => {
   it('reads the allowance for the current spender only', () => {
     const balances = publicBalances()
@@ -577,6 +636,7 @@ describe('ShieldFlow protected preparation and third-party attribution (T134)', 
         scope={SCOPE}
         generation={1}
         network={{ ...SAMPLE_NETWORK }}
+        gasAsset={{ ...SAMPLE_AVAILABLE_NETWORK_STATUS.gasAsset }}
         assets={assets}
         spender={{ ...SAMPLE_SHIELD_SPENDER }}
         walletAddresses={[{ kind: 'private', applicability: 'universal', value: 'sample-priv-addr-a' }]}
@@ -623,6 +683,7 @@ describe('Shield manual private destination scope and contact selection (T142)',
     render(
       <ShieldForm
         assets={assets}
+        gasAsset={{ ...SAMPLE_AVAILABLE_NETWORK_STATUS.gasAsset }}
         network={{ ...SAMPLE_NETWORK }}
         account={linkedAccount}
         publicBalances={publicBalances()}
@@ -699,6 +760,7 @@ describe('Shield manual private destination scope and contact selection (T142)',
         scope={SCOPE}
         generation={1}
         network={{ ...SAMPLE_NETWORK }}
+        gasAsset={{ ...SAMPLE_AVAILABLE_NETWORK_STATUS.gasAsset }}
         assets={assets}
         spender={{ ...SAMPLE_SHIELD_SPENDER }}
         walletAddresses={[{ kind: 'private', applicability: 'restricted', chainId: SAMPLE_CHAIN_ID, value: 'sample-priv-addr-a' }]}

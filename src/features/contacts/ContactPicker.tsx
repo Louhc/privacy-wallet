@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { BackendClient, Contact, Destination, Id } from '../../backend/client'
 
 export interface ContactPickerProps {
@@ -32,8 +32,10 @@ export function ContactPicker({ client, walletId, chainId, kind, onSelect }: Con
   const [selectedContactId, setSelectedContactId] = useState('')
   const [selectedDestination, setSelectedDestination] = useState('')
   const [loading, setLoading] = useState(true)
+  const requestRef = useRef(0)
 
   const load = useCallback(async () => {
+    const request = ++requestRef.current
     setLoading(true)
     const collected: Contact[] = []
     let cursor: Id | undefined
@@ -42,6 +44,7 @@ export function ContactPicker({ client, walletId, chainId, kind, onSelect }: Con
         context: { walletId },
         page: { limit: 50, ...(cursor ? { cursor } : {}) },
       })
+      if (request !== requestRef.current) return
       if (!reply.ok) {
         setContacts([])
         setLoading(false)
@@ -51,12 +54,16 @@ export function ContactPicker({ client, walletId, chainId, kind, onSelect }: Con
       if (!reply.result.nextCursor) break
       cursor = reply.result.nextCursor
     }
+    if (request !== requestRef.current) return
     setContacts(collected)
     setLoading(false)
   }, [client, walletId])
 
   useEffect(() => {
     void load()
+    return () => {
+      requestRef.current += 1
+    }
   }, [load, chainId])
 
   useEffect(() => client.onRefresh(notice => {

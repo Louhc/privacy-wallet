@@ -1,4 +1,4 @@
-import { test as base, expect, type Browser, type BrowserContext, type Page } from 'playwright/test'
+import { test as base, expect, type Browser, type BrowserContext, type Locator, type Page } from 'playwright/test'
 
 export interface NativeTestRequest {
   readonly kind: 'request'
@@ -228,3 +228,4 @@ export const test = base.extend({
 })
 
 export { expect }
+export type { Locator, Page }

@@ -99,6 +99,9 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
         ...state,
         generation: state.generation + 1,
         selectedWallet: nextWallet,
+        chainId: state.selectedWallet !== null && nextWallet !== state.selectedWallet
+          ? null
+          : state.chainId,
         masked: true,
         lockState: 'unknown',
         wallet: null,

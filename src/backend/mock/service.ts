@@ -1418,7 +1418,7 @@ export class MockWalletService {
 
   setArtifactState(
     resourceRef: Resource,
-    patch: { stage: Artifact['stage']; canRetry?: boolean; revision?: UInt },
+    patch: { stage: Artifact['stage']; canRetry?: boolean; unavailableReason?: Artifact['unavailableReason']; revision?: UInt },
     options?: { emitRefresh?: boolean },
   ): Artifact {
     return setArtifactStateInStore(this.readinessStore, resourceRef, patch, options)
@@ -1885,7 +1885,7 @@ export class MockWalletService {
           this.publicAccounts.set(key, { kind: 'absent' })
           delete wallet.accountId
           wallet.revision += 1n
-          this.runtime.emitRefresh('wallet')
+          setTimeout(() => this.runtime.emitRefresh('wallet'), 0)
           this.runtime.emitRefresh('balances')
           return { kind: 'absent' }
         }

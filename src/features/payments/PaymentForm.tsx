@@ -18,7 +18,7 @@ import type {
   Sync,
 } from '../../backend/client'
 import type { DiscoveredAsset } from '../../session/discovery'
-import { compareExactUnits, parseExactPaymentAmount } from '../holdings/amounts'
+import { compareExactUnits, parseExactPaymentAmount, validateAssetDecimals } from '../holdings/amounts'
 import { formatPaymentValue } from './payment-values'
 import { SubmissionMethod, type SubmissionSelection } from './SubmissionMethod'
 
@@ -237,6 +237,12 @@ export function PaymentForm({
     }
   }
   if (submission.method === 'selfRelay') {
+    if (
+      networkStatus.gasAsset.chainId !== network.chainId ||
+      !validateAssetDecimals(networkStatus.gasAsset.decimals).ok
+    ) {
+      reasons.push('Network gas asset precision or network identity is invalid; Self-Relay review is blocked.')
+    }
     if (publicBalancesError || !publicBalances) {
       reasons.push('Public payer gas is unavailable for Self-Relay.')
     } else if (!/^[1-9][0-9]*$/.test(publicBalances.gas.units)) {
@@ -249,6 +255,13 @@ export function PaymentForm({
     ) {
       reasons.push('The public payer balances do not match the linked Self-Relay account.')
     }
+  }
+  if (
+    kind === 'transfer' &&
+    networkStatus.senderVisibility !== undefined &&
+    !networkStatus.senderVisibility.includes(senderVisibility)
+  ) {
+    reasons.push('The selected sender address visibility is no longer supported; choose a currently supported option.')
   }
   if (!destinationValue.trim()) {
     reasons.push(kind === 'transfer'
@@ -407,6 +420,11 @@ export function PaymentForm({
               setSenderVisibility(event.target.value as SenderVisibility)
             }}
           >
+            {!networkStatus.senderVisibility.includes(senderVisibility) ? (
+              <option value={senderVisibility} disabled>
+                Unsupported previous choice: {senderVisibility === 'hidden' ? 'Hidden from recipient' : 'Disclosed to recipient'}
+              </option>
+            ) : null}
             {networkStatus.senderVisibility.map(choice => (
               <option key={choice} value={choice}>
                 {choice === 'hidden' ? 'Hidden from recipient' : 'Disclosed to recipient'}

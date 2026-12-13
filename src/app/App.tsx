@@ -34,6 +34,7 @@ import {
   createSensitiveCleanupRegistry,
 } from '../session/privacy'
 import { createObservationLifecycle } from '../session/records'
+import { createPaymentRecovery } from '../session/recovery'
 import {
   createPreferencesController,
   getPreferredSubmissionMethod,
@@ -77,6 +78,8 @@ export function App({ client, environment, nowMs, sampleOnboarding: SampleOnboar
   const cleanupRef = useRef(createSensitiveCleanupRegistry())
   const bootstrapControllerRef = useRef<ReturnType<typeof createBootstrapController> | null>(null)
   const writeCoordinator = useMemo(() => createWriteCoordinator(client), [client])
+  const bootstrapRef = useRef(bootstrap)
+  bootstrapRef.current = bootstrap
 
   const walletScope = useMemo<WalletScopeController>(() => {
     return createWalletScopeController({
@@ -87,9 +90,14 @@ export function App({ client, environment, nowMs, sampleOnboarding: SampleOnboar
     })
   }, [client, writeCoordinator])
 
-  const discovery = useMemo(() => createDiscoveryController({ client }), [client])
+  const discovery = useMemo(() => createDiscoveryController({
+    client,
+    getCapabilities: () => bootstrapRef.current.capabilities,
+  }), [client])
   const preferences = useMemo(() => createPreferencesController(client, writeCoordinator), [client, writeCoordinator])
   const [preferencesState, setPreferencesState] = useState(() => preferences.getState())
+  const preferencesStateRef = useRef(preferencesState)
+  preferencesStateRef.current = preferencesState
   const [discoveryState, setDiscoveryState] = useState<DiscoveryState>(() => discovery.getState())
   const [scopedRefreshVersion, setScopedRefreshVersion] = useState(0)
   const [scopeState, setScopeState] = useState<WalletScopeState>(() => walletScope.getState())
@@ -148,6 +156,18 @@ export function App({ client, environment, nowMs, sampleOnboarding: SampleOnboar
       } else if (notice.topic === 'wallet') {
         void walletScope.handleWalletRefreshNotice()
       } else {
+        if (notice.topic === 'settings') {
+          const current = walletScope.getState()
+          if (
+            current.session.selectedWallet !== null &&
+            current.session.lockState === 'unlocked' &&
+            current.session.wallet?.kind === 'unlocked' &&
+            current.session.wallet.allowed.includes('settings') &&
+            !preferencesStateRef.current.pending
+          ) {
+            void preferences.load(current.session.selectedWallet)
+          }
+        }
         if (notice.topic === 'network') {
           void discovery.handleNetworkRefresh(walletScope.getState().session.selectedWallet)
         }
@@ -184,7 +204,7 @@ export function App({ client, environment, nowMs, sampleOnboarding: SampleOnboar
       lifecycle.detachAll()
       cleanup.clearAll('unmount')
     }
-  }, [client, allowSample, discovery, runCheck, walletScope])
+  }, [client, allowSample, discovery, preferences, runCheck, walletScope])
 
   const effectivePermissions = useMemo(
     () =>
@@ -203,6 +223,33 @@ export function App({ client, environment, nowMs, sampleOnboarding: SampleOnboar
   const selectedWalletId = scopeState.session.selectedWallet
   const selectedChainId = scopeState.session.chainId
   const selectedGeneration = scopeState.session.generation
+  const paymentRecoveryScopeRef = useRef({
+    walletId: selectedWalletId,
+    chainId: selectedChainId,
+    generation: selectedGeneration,
+    unlocked: activeWalletUnlocked,
+  })
+  paymentRecoveryScopeRef.current = {
+    walletId: selectedWalletId,
+    chainId: selectedChainId,
+    generation: selectedGeneration,
+    unlocked: activeWalletUnlocked,
+  }
+  const paymentRecovery = useMemo(() => createPaymentRecovery(
+    client,
+    writeCoordinator,
+    {
+      walletId: selectedWalletId ?? 'no-wallet-selected',
+      chainId: selectedChainId ?? '0',
+    },
+    () => {
+      const current = paymentRecoveryScopeRef.current
+      return current.unlocked &&
+        current.walletId === selectedWalletId &&
+        current.chainId === selectedChainId &&
+        current.generation === selectedGeneration
+    },
+  ), [client, writeCoordinator, selectedWalletId, selectedChainId, selectedGeneration])
 
   useEffect(() => {
     if (activeWalletUnlocked && selectedWalletId && effectivePermissions.has('settings')) {
@@ -228,15 +275,38 @@ export function App({ client, environment, nowMs, sampleOnboarding: SampleOnboar
       }
     }
 
-    if (selectedChainId === null) {
-      const selectFirstNetwork = async () => {
+    const confirmedPreferences = effectivePermissions.has('settings') &&
+      preferencesState.walletId === selectedWalletId &&
+      preferencesState.status === 'ready' &&
+      preferencesState.settings !== null
+      ? preferencesState.settings
+      : null
+    const preferencesSettled = !effectivePermissions.has('settings') ||
+      (preferencesState.walletId === selectedWalletId &&
+        ['ready', 'unavailable'].includes(preferencesState.status))
+    if (
+      selectedChainId !== null &&
+      confirmedPreferences !== null &&
+      confirmedPreferences.network !== selectedChainId &&
+      bootstrap.gates.canUseNetwork(confirmedPreferences.network)
+    ) {
+      void walletScope.selectNetwork(confirmedPreferences.network)
+    } else if (selectedChainId === null) {
+      const selectDefaultNetwork = async () => {
+        if (!preferencesSettled) return
         const loaded = await discovery.loadNetworks()
-        const firstNetwork = discovery.getState().networks[0]
+        const available = discovery.getState().networks.filter(network =>
+          bootstrap.gates.canUseNetwork(network.chainId))
+        const preferred = confirmedPreferences !== null &&
+          available.some(network => network.chainId === confirmedPreferences.network)
+          ? confirmedPreferences.network
+          : null
+        const firstNetwork = preferred ?? available[0]?.chainId
         if (active && loaded && firstNetwork) {
-          await walletScope.selectNetwork(firstNetwork.chainId)
+          await walletScope.selectNetwork(firstNetwork)
         }
       }
-      void selectFirstNetwork()
+      void selectDefaultNetwork()
     } else {
       void discovery.handleScopeChange({
         walletId: selectedWalletId,
@@ -252,6 +322,10 @@ export function App({ client, environment, nowMs, sampleOnboarding: SampleOnboar
     bootstrap.phase,
     bootstrap.checkedCount,
     discovery,
+    effectivePermissions,
+    preferencesState.settings,
+    preferencesState.status,
+    preferencesState.walletId,
     selectedChainId,
     selectedGeneration,
     selectedWalletId,
@@ -340,20 +414,24 @@ export function App({ client, environment, nowMs, sampleOnboarding: SampleOnboar
   )
 
   const handleSelectPublicAccount = useCallback(() => {
-    if (bootstrap.gates.protectedInteractionsAllowed) {
-      void walletScope.selectPublicAccount({ kind: 'protected', purpose: 'selectAccount' })
-      setAnnouncement('Protected public account selection requested.')
-      return
-    }
-    const account = scopeState.account
-    if (bootstrap.gates.sampleInteractionsAllowed && account?.kind === 'linked') {
-      void walletScope.selectPublicAccount({ kind: 'sample', accountId: account.accountId })
-      setAnnouncement('Sample public account selection requested.')
-    }
+    const interaction = bootstrap.gates.protectedInteractionsAllowed
+      ? { kind: 'protected', purpose: 'selectAccount' } as const
+      : bootstrap.gates.sampleInteractionsAllowed && scopeState.account?.kind === 'linked'
+        ? { kind: 'sample', accountId: scopeState.account.accountId } as const
+        : null
+    if (!interaction) return
+    void walletScope.selectPublicAccount(interaction).then(selected => {
+      if (selected) setScopedRefreshVersion(version => version + 1)
+    })
+    setAnnouncement(bootstrap.gates.protectedInteractionsAllowed
+      ? 'Protected public account selection requested.'
+      : 'Sample public account selection requested.')
   }, [bootstrap.gates, scopeState.account, walletScope])
 
   const handleDisconnectPublicAccount = useCallback(() => {
-    void walletScope.selectPublicAccount({ kind: 'disconnect' })
+    void walletScope.selectPublicAccount({ kind: 'disconnect' }).then(disconnected => {
+      if (disconnected) setScopedRefreshVersion(version => version + 1)
+    })
     setAnnouncement('Public account disconnection requested. Refreshing wallet and account state.')
   }, [walletScope])
 
@@ -431,6 +509,7 @@ export function App({ client, environment, nowMs, sampleOnboarding: SampleOnboar
         <NativeUnavailable
           phase={bootstrap.phase}
           safeError={bootstrap.error}
+          incompatibilityReason={bootstrap.incompatibilityReason}
           onRetry={handleReconnect}
         />
       )
@@ -505,6 +584,7 @@ export function App({ client, environment, nowMs, sampleOnboarding: SampleOnboar
             <PaymentFlow
               key={`${selectedWalletId}:${selectedChainId}:${selectedGeneration}:${paymentKind}`}
               {...sharedProps}
+              recovery={paymentRecovery}
               kind={paymentKind}
               networkStatus={discoveryState.status}
               configEpoch={discoveryState.configEpoch}
@@ -527,6 +607,7 @@ export function App({ client, environment, nowMs, sampleOnboarding: SampleOnboar
           key={`${selectedWalletId}:${selectedChainId}:${selectedGeneration}:activity`}
           client={client}
           coordinator={writeCoordinator}
+          recovery={paymentRecovery}
           scope={{ walletId: selectedWalletId, chainId: selectedChainId }}
           generation={selectedGeneration}
           assets={discoveryState.assets.map(item => item.asset)}
@@ -566,6 +647,7 @@ export function App({ client, environment, nowMs, sampleOnboarding: SampleOnboar
           status={preferencesState.walletId === selectedWalletId ? preferencesState.status : 'loading'}
           error={preferencesState.error}
           pending={preferencesState.pending}
+          conflictReloaded={preferencesState.conflictReloaded}
           networks={discoveryState.networks}
           gates={gates}
           onSave={changes => preferences.save(selectedWalletId, changes, async chainId => {

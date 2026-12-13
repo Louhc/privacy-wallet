@@ -5,6 +5,7 @@ import {
   test,
   type NativeServiceOutcome,
   type NativeTestRequest,
+  type Page,
 } from './fixtures'
 
 const VERSION = '0.3.0' as const
@@ -57,14 +58,14 @@ function walletSummary(wallet: FixtureWallet) {
   }
 }
 
-async function assertZeroDemoOrSecretControls(page: Parameters<typeof expect>[0] extends never ? never : import('playwright/test').Page) {
+async function assertZeroDemoOrSecretControls(page: Parameters<typeof expect>[0] extends never ? never : Page) {
   await expect(page.locator('[data-demo-banner="true"]')).toHaveCount(0)
   await expect(page.getByRole('button', { name: /sample/i })).toHaveCount(0)
   await expect(page.locator('input[type="password"]')).toHaveCount(0)
   await expect(page.getByLabel(/recovery phrase|mnemonic|seed phrase|private key/i)).toHaveCount(0)
 }
 
-test.describe('Unchanged native production bundle — Profile A full access [profile-a]', () => {
+test.describe('Unchanged native production bundle –Profile A full access [profile-a]', () => {
   const CHAIN_A = '11155111'
   const DEPLOY_A = 'railgun-profile-a-v1'
   const SPENDER_A = { kind: 'public' as const, chainId: CHAIN_A, value: '0xSpenderProfileA' }
@@ -254,6 +255,10 @@ test.describe('Unchanged native production bundle — Profile A full access [pro
           return ok({ items: profileAAssets() })
         case 'list_pending_requests':
           return ok({ items: [] })
+        case 'list_operations':
+          return ok({ kind: 'page', page: { items: [] } })
+        case 'list_transactions':
+          return ok({ items: [] })
         case 'get_public_account':
           return ok(account)
         case 'select_public_account': {
@@ -327,8 +332,21 @@ test.describe('Unchanged native production bundle — Profile A full access [pro
         case 'list_contacts':
           return ok({ items: [...contacts.values()] })
         case 'create_contact': {
+          const input = req.args['contact'] as {
+            label: string
+            destinations: { kind: string; applicability?: string; value: string }[]
+          }
+          if (
+            input.destinations.some(
+              d =>
+                d.value.includes('malformed') ||
+                d.value.includes('wrong-chain') ||
+                (d.kind === 'public' && !d.value.startsWith('0x')),
+            )
+          ) {
+            return fail('invalid', 'checkInput', 'never')
+          }
           const contactId = `contact-a-${nextContactNum++}`
-          const input = req.args['contact'] as { label: string; destinations: unknown[] }
           const record = {
             contactId,
             label: input.label,
@@ -425,7 +443,17 @@ test.describe('Unchanged native production bundle — Profile A full access [pro
     await page.keyboard.press('Enter')
     const createDialog = page.getByRole('dialog', { name: /create contact/i })
     await createDialog.getByLabel(/contact label/i).fill('Alice Profile A')
+    // Malformed public address and wrong-chain restricted address are rejected by the service
+    await createDialog.getByLabel(/^public address/i).fill('0xmalformed-public')
+    await createDialog.getByRole('button', { name: /save contact/i }).click()
+    await expect(createDialog.getByRole('alert')).toBeVisible()
+    await expect(page.getByText('Alice Profile A', { exact: true })).toHaveCount(0)
     await createDialog.getByLabel(/^public address/i).fill('0xAlicePublicA')
+    await createDialog.getByLabel(/private restricted address/i).fill('0zk1wrong-chain-restricted')
+    await createDialog.getByRole('button', { name: /save contact/i }).click()
+    await expect(createDialog.getByRole('alert')).toBeVisible()
+    await expect(page.getByText('Alice Profile A', { exact: true })).toHaveCount(0)
+    expect(calls.filter(c => c.command === 'create_contact').length).toBeGreaterThanOrEqual(2)
     await createDialog.getByLabel(/private universal address/i).fill('0zk1AliceUniversalA')
     await createDialog.getByLabel(/private restricted address/i).fill('0zk1AliceRestrictedA')
     await createDialog.getByRole('button', { name: /save contact/i }).focus()
@@ -446,6 +474,11 @@ test.describe('Unchanged native production bundle — Profile A full access [pro
     await deleteDialog.getByRole('button', { name: /confirm delete/i }).focus()
     await page.keyboard.press('Enter')
     await expect(page.getByText('Alice Updated A', { exact: true })).toHaveCount(0)
+
+    // Activity opens for the Profile A wallet
+    await page.getByRole('button', { name: 'Activity', exact: true }).click()
+    await expect(page.getByTestId('wallet-activity')).toBeVisible()
+    await expect.poll(() => calls.some(c => c.command === 'list_operations')).toBe(true)
 
     // Preferences save + explicit rejection preserving confirmed settings
     await page.getByRole('button', { name: 'Preferences', exact: true }).click()
@@ -1327,7 +1360,7 @@ test.describe('Unchanged native production bundle — Profile A full access [pro
   })
 })
 
-test.describe('Unchanged native production bundle — Profile B, eligibility, cold restart & negative controls [profile-b]', () => {
+test.describe('Unchanged native production bundle –Profile B, eligibility, cold restart & negative controls [profile-b]', () => {
   const CHAIN_B = '42161'
   const DEPLOY_B = 'railgun-profile-b-v2'
   const GAS_B = { chainId: CHAIN_B, assetId: 'gas-b-arb', symbol: 'ARBG', decimals: '18' }
@@ -1991,6 +2024,12 @@ test.describe('Unchanged native production bundle — Profile B, eligibility, co
     await flow.getByRole('button', { name: /request estimate/i }).click()
     await expect(flow.getByTestId('payment-flow-error')).toBeVisible()
 
+    // Valid restricted private address is accepted by the service and reaches review
+    await form.getByLabel(/private destination address/i).fill('0zk1ValidRestrictedB')
+    await form.getByRole('button', { name: /continue to review/i }).click()
+    await flow.getByRole('button', { name: /request estimate/i }).click()
+    await expect(flow.getByRole('region', { name: /payment review/i })).toContainText('0zk1ValidRestrictedB')
+
     // Valid universal private address succeeds -> then emit network refresh with changed deploymentId -> invalidates quote
     await form.getByLabel(/address network scope/i).selectOption('universal')
     await form.getByLabel(/private destination address/i).fill('0zk1ValidUniversalB')
@@ -2066,9 +2105,17 @@ test.describe('Unchanged native production bundle — Profile B, eligibility, co
       revision: '1',
     }
 
-    const coldContext = await createOfflineContext(browser, baseURL, viewport)
-    try {
-      const { page, calls, emitRefresh } = await openNativeServicePage(coldContext, async req => {
+    const fillColdDraft = async (page: Page) => {
+      await page.getByRole('button', { name: 'Payments', exact: true }).click()
+      await page.getByRole('button', { name: 'Private transfer', exact: true }).click()
+      const form = page.getByRole('region', { name: /private transfer details/i })
+      await form.getByLabel('Asset', { exact: true }).selectOption(ASSET_USDC_1)
+      await form.getByLabel('Amount', { exact: true }).fill('3')
+      await form.getByLabel(/private destination address/i).fill('0zk1ColdDestB')
+      return form
+    }
+
+    const respond = async (req: NativeTestRequest): Promise<NativeServiceOutcome> => {
         switch (req.command) {
           case 'get_app_health':
             return ok({ status: 'ready' })
@@ -2237,7 +2284,26 @@ test.describe('Unchanged native production bundle — Profile B, eligibility, co
           default:
             throw new Error(`Unexpected cold-restart command: ${req.command}`)
         }
-      })
+    }
+
+    // Context 1: the original interface holds a filled draft, then is discarded entirely
+    const firstContext = await createOfflineContext(browser, baseURL, viewport)
+    try {
+      const first = await openNativeServicePage(firstContext, respond)
+      await first.page.getByRole('button', { name: new RegExp(walletId) }).click()
+      await first.page.getByRole('button', { name: 'Unlock wallet with service' }).click()
+      await expect(first.page.getByRole('heading', { name: `Active wallet: ${walletId}` })).toBeVisible()
+      await fillColdDraft(first.page)
+    } finally {
+      await firstContext.close()
+    }
+    // The service restarts locked; no key or draft survives in the client
+    locked = true
+
+    // Context 2: completely fresh interface
+    const coldContext = await createOfflineContext(browser, baseURL, viewport)
+    try {
+      const { page, calls, emitRefresh } = await openNativeServicePage(coldContext, respond)
 
       await page.getByRole('button', { name: new RegExp(walletId) }).click()
       await page.getByRole('button', { name: 'Unlock wallet with service' }).click()
@@ -2245,7 +2311,9 @@ test.describe('Unchanged native production bundle — Profile B, eligibility, co
 
       await expect.poll(() => calls.some(c => c.command === 'list_pending_requests')).toBe(true)
 
-      await page.getByRole('button', { name: 'Payments', exact: true }).click()
+      const coldForm = await fillColdDraft(page)
+      await expect(coldForm.getByRole('button', { name: /continue to review/i })).toBeEnabled()
+      await coldForm.getByRole('button', { name: /continue to review/i }).click()
       await expect(page.getByRole('button', { name: /request estimate/i })).toBeDisabled()
 
       await page.getByRole('button', { name: 'Activity', exact: true }).click()

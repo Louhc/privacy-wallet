@@ -131,7 +131,7 @@ export function createPreparedWalletOperations(
     nowUtc,
     state: 'proving',
     allowedNext: ['cancel', 'refresh'],
-    authorization: { privateSpend: 'none', publicSign: 'none' },
+    authorization: { privateSpend: 'granted', publicSign: 'notRequired' },
     reserved: [
       {
         chainId,
@@ -249,7 +249,7 @@ export function createPreparedWalletOperations(
     nowUtc,
     state: 'pending',
     allowedNext: ['refresh'],
-    authorization: { privateSpend: 'granted', publicSign: 'granted' },
+    authorization: { privateSpend: 'notRequired', publicSign: 'granted' },
     reserved: [],
     transactionIds: [txIds.multiApproval, txIds.multiDeposit],
     revision: 4n,

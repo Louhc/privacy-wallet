@@ -338,8 +338,10 @@ describe('Wallet lifecycle components (T031)', () => {
     })
     expect(screen.getByTestId('native-unavailable')).toBeInTheDocument()
     expect(
-      screen.getByRole('heading', { name: /incompatible wallet service/i }),
+      screen.getByRole('heading', { name: /desktop service requires protected authority/i }),
     ).toBeInTheDocument()
+    expect(screen.getByText(/simulated or sample authority/i)).toBeInTheDocument()
+    expect(screen.queryByText(/does not match required IPC contract version/i)).toBeNull()
     expect(screen.queryByRole('button', { name: /sample/i })).toBeNull()
     expect(screen.getByRole('button', { name: 'Overview' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Payments' })).toBeDisabled()
@@ -427,6 +429,12 @@ describe('Protected desktop lifecycle (T128)', () => {
     await waitFor(() => {
       expect(screen.queryByRole('button', { name: /copy .* private address/i })).toBeNull()
       expect(screen.queryByRole('button', { name: /public account/i })).toBeNull()
+    })
+    expect(screen.getByRole('region', { name: 'Receive private funds' })).toBeInTheDocument()
+
+    service.setWalletPermissions(SAMPLE_VIEW_ONLY_WALLET_ID, [], { emitRefresh: true })
+    await waitFor(() => {
+      expect(screen.queryByRole('region', { name: 'Receive private funds' })).toBeNull()
     })
   })
 

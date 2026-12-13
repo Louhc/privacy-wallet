@@ -164,6 +164,9 @@ export function ReadinessPanel({
                             : 'Private transfer and public withdrawal are blocked until this exact version is verified.'}`
                         : 'Status unavailable. Private transfer and public withdrawal remain blocked.'}
                     </p>
+                    {artifact?.unavailableReason ? (
+                      <p className="pw-disclosure">Resource unavailable reason: {artifact.unavailableReason}</p>
+                    ) : null}
                   </div>
                   {canRecover ? (
                     <button

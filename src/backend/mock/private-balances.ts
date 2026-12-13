@@ -629,6 +629,10 @@ export function consumePrivateSpendReservationInStore(
     mutated = true
   }
   record.reservations = remaining
+  if (matching.length > 0) {
+    record.settledReservations ??= {}
+    record.settledReservations[operationId] = structuredClone(matching)
+  }
 
   const bucket = options?.changeBucket ?? 'ineligible'
   const changeEligible = options?.changeEligible === true
@@ -686,6 +690,88 @@ export function consumePrivateSpendReservationInStore(
     }
   }
   return mutated
+}
+
+export function reversePrivateSpendSettlementInStore(
+  store: PrivateBalancesStoreContext,
+  scope: Scope,
+  operationId: string,
+  options?: { emitRefresh?: boolean },
+): boolean {
+  const record = store.privateBalances.get(privateBalancesKey(scope.walletId, scope.chainId))
+  if (!record) return false
+  const settled = record.settledReservations?.[operationId] ?? []
+  const pending = record.pendingChange?.[operationId] ?? []
+  const changePrefix = `input-change-${operationId}-`
+  const changeInputs = record.assets.flatMap(row =>
+    (row.inputs ?? []).filter(input => input.inputId.startsWith(changePrefix)))
+  if (changeInputs.some(input =>
+    input.reservedByOperationId !== undefined || input.spentByOperationId !== undefined)) {
+    return false
+  }
+  for (const entry of pending) {
+    const row = record.assets.find(asset => asset.assetId === entry.assetId)
+    if (!row) return false
+    const available = parseUInt(entry.bucket === 'incoming' ? row.incoming : row.ineligible)
+    if (available < parseUInt(entry.units)) return false
+  }
+  for (const row of record.assets) {
+    const eligibleChange = (row.inputs ?? [])
+      .filter(input => input.inputId.startsWith(changePrefix))
+      .reduce((sum, input) => sum + parseUInt(input.units), 0n)
+    if (parseUInt(row.spendable) < eligibleChange) return false
+  }
+
+  let restored = false
+  for (const row of record.assets) {
+    if (row.inputs) {
+      let originalInputs = 0n
+      let eligibleChange = 0n
+      const retained: MockPrivateInputRecord[] = []
+      for (const input of row.inputs) {
+        if (input.inputId.startsWith(changePrefix)) {
+          eligibleChange += parseUInt(input.units)
+          continue
+        }
+        if (input.spentByOperationId === operationId) {
+          delete input.spentByOperationId
+          originalInputs += parseUInt(input.units)
+        }
+        retained.push(input)
+      }
+      if (eligibleChange > 0n) {
+        row.spendable = (parseUInt(row.spendable) - eligibleChange).toString()
+        row.inputs = retained
+        restored = true
+      }
+      if (originalInputs > 0n) {
+        row.spendable = (parseUInt(row.spendable) + originalInputs).toString()
+        restored = true
+      }
+    }
+  }
+  for (const reservation of settled) {
+    const row = record.assets.find(asset => asset.assetId === reservation.assetId)
+    if (!row || row.inputs) continue
+    row.spendable = (parseUInt(row.spendable) + parseUInt(reservation.units)).toString()
+    restored = true
+  }
+  for (const entry of pending) {
+    const row = record.assets.find(asset => asset.assetId === entry.assetId)!
+    if (entry.bucket === 'incoming') {
+      row.incoming = (parseUInt(row.incoming) - parseUInt(entry.units)).toString()
+    } else {
+      row.ineligible = (parseUInt(row.ineligible) - parseUInt(entry.units)).toString()
+    }
+    restored = true
+  }
+  if (record.pendingChange) delete record.pendingChange[operationId]
+  if (record.settledReservations) delete record.settledReservations[operationId]
+  if (restored) {
+    record.revision += 1n
+    if (options?.emitRefresh) store.emitRefresh('balances')
+  }
+  return restored
 }
 
 /**
@@ -772,6 +858,8 @@ export function receiptBucketForTransactionState(
     case 'confirmed':
       return 'spendable'
     case 'reversed':
+    case 'dropped':
+    case 'failed':
       return 'reversed'
     default:
       return null
@@ -798,7 +886,7 @@ export interface ApplyReceiptAttributionOutcome {
  * Guarantees exact-once accounting across duplicate and reordered local vs scanned receipts:
  * - Same `attributionId` at the same or older stage never adds funds a second time or regresses buckets.
  * - Advancing to a newer stage moves those exact units atomically between disjoint buckets.
- * - An authoritative reversal removes previously attributed units from their current bucket.
+ * - An authoritative reversal, drop, or failure removes previously attributed units from their current bucket.
  */
 export function applyReceiptAttributionInStore(
   store: PrivateBalancesStoreContext,

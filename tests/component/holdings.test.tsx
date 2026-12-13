@@ -370,3 +370,32 @@ describe('Native gas formatting and equal-symbol token identity display (T143)',
     expect(gasEl).toHaveTextContent(/display precision unsupported/i)
   })
 })
+
+
+describe('Artifact unavailable reasons (T154)', () => {
+  it('renders and preserves the service-provided unavailable reason', async () => {
+    const user = userEvent.setup()
+    const service = createMockService()
+    const requirement = SAMPLE_COMMON_PROOF_RESOURCES[0]!
+    const resourceRef = {
+      scope: { walletId: SAMPLE_FULL_WALLET_ID, chainId: SAMPLE_CHAIN_ID },
+      ...requirement,
+    }
+    service.setArtifactState(resourceRef, {
+      stage: 'failed',
+      canRetry: false,
+      unavailableReason: 'serviceUnavailable',
+    })
+    const client = createMockClient(service)
+    render(
+      <App
+        client={client}
+        environment={{ label: 'Demo', allowSampleInteractions: true }}
+      />,
+    )
+    await waitFor(() => expect(document.querySelector('[data-bootstrap-phase="ready"]')).not.toBeNull())
+    await user.click(screen.getByRole('button', { name: new RegExp(SAMPLE_FULL_WALLET_ID) }))
+    const readiness = await screen.findByRole('region', { name: /readiness/i })
+    expect(within(readiness).getByText(/Resource unavailable reason: serviceUnavailable/i)).toBeInTheDocument()
+  })
+})

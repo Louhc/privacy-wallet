@@ -449,7 +449,7 @@ export function failSyncInStore(
 export function setArtifactStateInStore(
   store: ReadinessStoreContext,
   resourceRef: Resource,
-  patch: { stage: Artifact['stage']; canRetry?: boolean; revision?: UInt },
+  patch: { stage: Artifact['stage']; canRetry?: boolean; unavailableReason?: Artifact['unavailableReason']; revision?: UInt },
   options?: { emitRefresh?: boolean },
 ): Artifact {
   const key = artifactStateKey(resourceRef)
@@ -460,9 +460,11 @@ export function setArtifactStateInStore(
       : prev
         ? (BigInt(prev.revision) + 1n).toString()
         : '1'
+  const unavailableReason = patch.unavailableReason ?? prev?.unavailableReason
   const next: Artifact = {
     resourceRef: structuredClone(resourceRef),
     stage: patch.stage,
+    ...(unavailableReason !== undefined ? { unavailableReason } : {}),
     canRetry:
       patch.canRetry ??
       (patch.stage === 'missing' || patch.stage === 'failed'),

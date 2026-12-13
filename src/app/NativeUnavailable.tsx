@@ -1,10 +1,11 @@
 import { CONTRACT_VERSION, type SafeError } from '../backend/client'
-import type { BootstrapPhase } from './bootstrap'
+import type { BootstrapPhase, BootstrapState } from './bootstrap'
 import { StatusView } from '../ui/StatusView'
 
 export interface NativeUnavailableProps {
   readonly phase: Exclude<BootstrapPhase, 'loading' | 'ready'>
   readonly safeError: SafeError | null
+  readonly incompatibilityReason?: BootstrapState['incompatibilityReason']
   readonly onRetry: () => void
 }
 
@@ -53,8 +54,19 @@ const PHASE_COPY: Record<
  * Renders the native unavailable, incompatible, or malformed startup/reconnection state
  * with clear recovery guidance, all dependent actions disabled, and zero demo wallet controls.
  */
-export function NativeUnavailable({ phase, safeError, onRetry }: NativeUnavailableProps) {
-  const copy = PHASE_COPY[phase]
+export function NativeUnavailable({ phase, safeError, incompatibilityReason, onRetry }: NativeUnavailableProps) {
+  const copy = phase === 'incompatible' && incompatibilityReason === 'sampleAuthority'
+    ? {
+        kind: 'error' as const,
+        title: 'Desktop service requires protected authority',
+        description:
+          'The connected service offers simulated or sample authority, which is incompatible with the desktop wallet. Dependent wallet actions are disabled and no demo fallback is active.',
+        steps: [
+          'Connect a desktop wallet service that declares protected wallet interactions and signing authority.',
+          'Retry the compatibility check after restarting the protected service.',
+        ],
+      }
+    : PHASE_COPY[phase]
 
   return (
     <div className="pw-native-unavailable" data-testid="native-unavailable">

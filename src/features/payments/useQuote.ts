@@ -38,6 +38,39 @@ async function prerequisites(client: BackendClient, quote: Quote) {
     return true
   }
   if (!status.result.methods.includes(intent.method)) return false
+  if (intent.kind === 'transfer') {
+    if (
+      intent.senderVisibility !== undefined &&
+      (status.result.senderVisibility === undefined ||
+        !status.result.senderVisibility.includes(intent.senderVisibility))
+    ) {
+      return false
+    }
+    if (
+      quote.senderVisibility !== undefined &&
+      status.result.senderVisibility !== undefined &&
+      !status.result.senderVisibility.includes(quote.senderVisibility)
+    ) {
+      return false
+    }
+    if (intent.senderVisibility !== undefined && quote.senderVisibility !== intent.senderVisibility) {
+      return false
+    }
+  }
+  if (intent.method === 'selfRelay') {
+    const account = await client.getPublicAccount({ scope })
+    const expectedAccountId = intent.accountId ?? quote.gasTerms?.accountId
+    if (
+      !account.ok ||
+      account.result.kind !== 'linked' ||
+      expectedAccountId === undefined ||
+      account.result.accountId !== expectedAccountId ||
+      !account.result.signerAvailable ||
+      account.result.address.chainId !== scope.chainId
+    ) {
+      return false
+    }
+  }
   if (quote.broadcaster && !status.result.feeAssets.includes(quote.broadcaster.feeAssetId)) return false
   if (!status.result.proofResources.every(req => resources.some(ref =>
     req.resourceId === ref.resourceId && req.version === ref.version))) return false

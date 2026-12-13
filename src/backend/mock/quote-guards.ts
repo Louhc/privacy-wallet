@@ -37,6 +37,14 @@ export function checkQuote(
   const status = network?.status
   if (!network || !status?.available) return { code: 'unavailable', message: 'refresh', retry: 'readAgain' }
   if (quote.deploymentId !== status.deploymentId) return changed
+  if (
+    (intent.kind === 'shield' || intent.method === 'selfRelay' || quote.gasTerms !== undefined) &&
+    (status.gasAsset.chainId !== status.chainId ||
+      !isCanonicalUInt(status.gasAsset.decimals) ||
+      BigInt(status.gasAsset.decimals) > 18n)
+  ) {
+    return changed
+  }
 
   const asset = network.assets.find(a => a.assetId === intent.assetId && a.chainId === status.chainId)
   if (
@@ -131,8 +139,16 @@ export function checkQuote(
     ) {
       return changed
     }
-    if (intent.kind === 'transfer' && quote.senderVisibility !== undefined) {
+    if (intent.kind === 'transfer') {
       if (
+        intent.senderVisibility !== undefined &&
+        (status.senderVisibility === undefined ||
+          !status.senderVisibility.includes(intent.senderVisibility))
+      ) {
+        return changed
+      }
+      if (
+        quote.senderVisibility !== undefined &&
         status.senderVisibility !== undefined &&
         !status.senderVisibility.includes(quote.senderVisibility)
       ) {

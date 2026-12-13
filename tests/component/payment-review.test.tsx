@@ -23,6 +23,7 @@ import {
 import { SAMPLE_FULL_WALLET_ID } from '../../src/backend/mock/fixtures/wallets'
 import { createMockClient, createMockService } from '../../src/backend/mock/service'
 import type { DiscoveredAsset } from '../../src/session/discovery'
+import { createPaymentRecovery } from '../../src/session/recovery'
 import { ExecutionControls } from '../../src/features/payments/ExecutionControls'
 import { PaymentForm, type PaymentDraft } from '../../src/features/payments/PaymentForm'
 import { PaymentFlow } from '../../src/features/payments/PaymentFlow'
@@ -214,11 +215,13 @@ function renderPrivateFlow() {
   })
   service.preparePrivateSpend(scope)
   const client = createMockClient(service)
+  const coordinator = createWriteCoordinator(client)
   render(
     <PaymentFlow
       kind="transfer"
       client={client}
-      coordinator={createWriteCoordinator(client)}
+      coordinator={coordinator}
+      recovery={createPaymentRecovery(client, coordinator, scope, () => true)}
       scope={scope}
       generation={1}
       network={{ ...SAMPLE_NETWORK }}
@@ -234,6 +237,17 @@ function renderPrivateFlow() {
 }
 
 describe('private payment submission controls and review (T082)', () => {
+  it('hides saved contacts unless both wallet permission and service capability allow them (T146)', async () => {
+    const { service } = renderPrivateFlow()
+    expect(screen.queryByLabelText('Saved contact')).toBeNull()
+
+    service.setCapabilities({
+      ...service.getCapabilitiesSnapshot(),
+      actions: service.getCapabilitiesSnapshot().actions.filter(action => action !== 'contacts'),
+    })
+    const restrictedGates = gatesFor(service)
+    expect(restrictedGates.canPerformAction('contacts')).toBe(false)
+  })
   it('allows Broadcaster without a public signer, selects a fee token, and never silently falls back to Self-Relay', async () => {
     const user = userEvent.setup()
     const onChange = vi.fn()
@@ -285,6 +299,24 @@ describe('private payment submission controls and review (T082)', () => {
     expect(screen.getByTestId('submission-method-status')).toHaveAttribute('data-blocked', 'true')
     expect(screen.getByTestId('submission-method-status')).toHaveTextContent(/linked public account/i)
     expect(screen.getByTestId('submission-method-risk')).toHaveTextContent(/link/i)
+
+    rerender(
+      <SubmissionMethod
+        kind="transfer"
+        networkStatus={{
+          ...status,
+          gasAsset: { ...status.gasAsset, decimals: '19' },
+        }}
+        assets={assets}
+        account={linkedAccount}
+        gates={gates}
+        method="selfRelay"
+        accountId={linkedAccount.accountId}
+        onChange={onChange}
+      />,
+    )
+    expect(screen.getByTestId('submission-method-status')).toHaveTextContent(/gas asset precision/i)
+    expect(screen.getByTestId('submission-method-status')).toHaveAttribute('data-blocked', 'true')
   })
 
   it('builds exact universal and restricted private-transfer drafts while leaving address decoding to the service', async () => {
@@ -542,6 +574,53 @@ describe('private payment submission controls and review (T082)', () => {
     await user.click(screen.getByRole('button', { name: /dismiss proof progress/i }))
     expect(onDismiss).toHaveBeenCalledTimes(2)
   })
+
+  it('offers a disabled unsupported sender-visibility value so a narrowed single-choice service can be selected (T160)', async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi.fn<(draft: PaymentDraft) => void>()
+    const verifiedArtifacts = SAMPLE_COMMON_PROOF_RESOURCES.map(resourceIdVersion => ({
+      resourceRef: { scope, ...resourceIdVersion },
+      stage: 'verified' as const,
+      canRetry: false,
+      revision: '1',
+    }))
+    const view = (networkStatus: typeof status) => (
+      <PaymentForm
+        kind="transfer"
+        assets={assets}
+        network={{ ...SAMPLE_NETWORK }}
+        networkStatus={networkStatus}
+        privateBalances={privateBalances}
+        privateBalancesError={null}
+        sync={sync}
+        syncError={null}
+        artifacts={verifiedArtifacts}
+        artifactsError={null}
+        account={{ kind: 'absent' }}
+        permissions={permissions}
+        gates={gatesFor()}
+        onSubmit={onSubmit}
+      />
+    )
+    const { rerender } = render(view(status))
+    const form = within(screen.getByRole('region', { name: /private transfer details/i }))
+    await user.type(form.getByLabelText('Amount', { exact: true }), '3')
+    await user.type(form.getByLabelText(/private destination address/i), '0zk1sample-universal-recipient')
+    expect(form.getByTestId('payment-form-status')).toHaveAttribute('data-blocked', 'false')
+
+    rerender(view({ ...status, senderVisibility: ['disclosed'] }))
+    const visibility = form.getByLabelText(/sender address visibility/i)
+    const unsupported = within(visibility).getByRole('option', { name: /unsupported previous choice/i })
+    expect(unsupported).toBeDisabled()
+    expect(unsupported).toHaveValue('hidden')
+    expect(form.getByTestId('payment-form-status')).toHaveTextContent(/no longer supported/i)
+    expect(form.getByRole('button', { name: /continue to review/i })).toBeDisabled()
+
+    await user.selectOptions(visibility, 'disclosed')
+    expect(form.getByTestId('payment-form-status')).toHaveAttribute('data-blocked', 'false')
+    await user.click(form.getByRole('button', { name: /continue to review/i }))
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ senderVisibility: 'disclosed' }))
+  })
 })
 
 describe('Self-Relay accountId synchronization in PaymentForm (T144)', () => {
@@ -664,13 +743,15 @@ describe('Self-Relay accountId synchronization in PaymentForm (T144)', () => {
     service.preparePrivateSpend(scope)
     const client = createMockClient(service)
     const estimateSpy = vi.spyOn(client, 'estimateOperation')
+    const coordinator = createWriteCoordinator(client)
 
     render(
       <PaymentFlow
         kind="transfer"
         preferredMethod="selfRelay"
         client={client}
-        coordinator={createWriteCoordinator(client)}
+        coordinator={coordinator}
+        recovery={createPaymentRecovery(client, coordinator, scope, () => true)}
         scope={scope}
         generation={1}
         network={{ ...SAMPLE_NETWORK }}
@@ -703,5 +784,53 @@ describe('Self-Relay accountId synchronization in PaymentForm (T144)', () => {
         }),
       }),
     )
+  })
+})
+
+
+describe('Sender visibility review guards (T151)', () => {
+  it('always shows sender visibility and never implies hidden when the choice is omitted', () => {
+    const quote = structuredClone(broadcasterQuote)
+    delete quote.senderVisibility
+    if (quote.intent.kind === 'transfer') delete quote.intent.senderVisibility
+    render(
+      <PaymentReview
+        quote={quote}
+        network={{ ...SAMPLE_NETWORK }}
+        assets={assets.map(item => item.asset)}
+        consentAccepted={false}
+        onConsentChange={vi.fn()}
+      />,
+    )
+    expect(screen.getByTestId('payment-sender-visibility')).toHaveTextContent(/not reported/i)
+    expect(screen.getByTestId('payment-sender-visibility')).toHaveTextContent(/do not assume/i)
+  })
+
+  it('blocks a sender visibility selection removed by the current service configuration', async () => {
+    const user = userEvent.setup()
+    const view = (nextStatus: typeof status) => (
+      <PaymentForm
+        kind="transfer"
+        assets={assets}
+        network={{ ...SAMPLE_NETWORK }}
+        networkStatus={nextStatus}
+        privateBalances={privateBalances}
+        privateBalancesError={null}
+        sync={sync}
+        syncError={null}
+        artifacts={[]}
+        artifactsError={null}
+        account={{ kind: 'absent' }}
+        permissions={permissions}
+        gates={gatesFor()}
+        onSubmit={vi.fn()}
+      />
+    )
+    const { rerender } = render(view(status))
+    const form = screen.getByRole('region', { name: /private transfer details/i })
+    await user.selectOptions(within(form).getByLabelText(/sender address visibility/i), 'disclosed')
+    rerender(view({ ...status, senderVisibility: ['hidden'] }))
+    expect(within(form).getByTestId('payment-form-status')).toHaveTextContent(/no longer supported/i)
+    expect(within(form).getByRole('button', { name: /continue to review/i })).toBeDisabled()
   })
 })

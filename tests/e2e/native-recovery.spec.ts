@@ -1,4 +1,4 @@
-import { expect, openNativeServicePage, test } from './fixtures'
+import { createOfflineContext, expect, openNativeServicePage, test, type Page } from './fixtures'
 
 const CHAIN_ID = '10'
 const WALLET_ID = 'native-recovery-wallet'
@@ -353,18 +353,35 @@ test.describe('Native cold-restart recovery and scanned receipt reversals (T091)
       }
     }
 
-    // Open a completely fresh BrowserContext simulating a cold restart (zero client keys/state)
-    const coldContext = await browser.newContext(baseURL !== undefined ? { baseURL } : {})
-    try {
-      const origin = new URL(baseURL!).origin
-      await coldContext.route('**/*', route => {
-        const req = route.request()
-        return new URL(req.url()).origin === origin && req.method() === 'GET'
-          ? route.continue()
-          : route.abort('blockedbyclient')
-      })
-      await coldContext.routeWebSocket('**/*', socket => socket.close())
+    const fillTransferDraft = async (page: Page) => {
+      await page.getByRole('button', { name: 'Payments', exact: true }).click()
+      await page.getByRole('button', { name: 'Private transfer', exact: true }).click()
+      const form = page.getByRole('region', { name: /private transfer details/i })
+      await form.getByLabel('Asset', { exact: true }).selectOption(ASSET_ID)
+      await form.getByLabel('Amount', { exact: true }).fill('3')
+      await form.getByLabel(/private destination address/i).fill('0zkNativeRecipient')
+      return form
+    }
 
+    // Context 1: the original interface holds a filled draft, then is discarded entirely
+    const firstContext = await createOfflineContext(browser, baseURL)
+    try {
+      const first = await openNativeServicePage(firstContext, createResponder())
+      await first.page.getByRole('button', { name: new RegExp(WALLET_ID) }).click()
+      await first.page.getByRole('button', { name: 'Unlock wallet with service' }).click()
+      await expect(
+        first.page.getByRole('heading', { name: `Active wallet: ${WALLET_ID}` }),
+      ).toBeVisible()
+      await fillTransferDraft(first.page)
+    } finally {
+      await firstContext.close()
+    }
+    // The service restarts locked; no key or draft survives in the client
+    walletLocked = true
+
+    // Context 2: completely fresh BrowserContext simulating a cold restart (zero client keys/state)
+    const coldContext = await createOfflineContext(browser, baseURL)
+    try {
       const { page, calls } = await openNativeServicePage(coldContext, createResponder())
       await expect(page.locator('[data-bootstrap-phase="ready"]')).toBeVisible()
       await expect(page.getByRole('button', { name: /sample/i })).toHaveCount(0)
@@ -380,8 +397,10 @@ test.describe('Native cold-restart recovery and scanned receipt reversals (T091)
         .toBe(true)
 
       // Conflicting payment writes must be blocked while pre-ID hold is unresolved
-      await page.getByRole('button', { name: 'Payments' }).click()
+      const form = await fillTransferDraft(page)
       const flow = page.getByRole('region', { name: /send private transfer/i })
+      await expect(form.getByRole('button', { name: /continue to review/i })).toBeEnabled()
+      await form.getByRole('button', { name: /continue to review/i }).click()
       await expect(flow.getByRole('button', { name: /request estimate/i })).toBeDisabled()
 
       // Open Activity: see pre-ID pending request + independent scanned receipt & change (no fabricated op)

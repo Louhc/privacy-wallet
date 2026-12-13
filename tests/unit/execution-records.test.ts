@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { Intent, Operation, Scope, Transaction } from '../../src/backend/client'
 import { createMockRuntime } from '../../src/backend/mock/runtime'
@@ -508,5 +510,60 @@ describe('Quote records, operation snapshots, prepared fixtures, transactions, a
     const lockedTxRead = await client.getTransaction({ transactionId: lockedTx!.transactionId })
     expect(lockedTxRead.ok).toBe(false)
     if (!lockedTxRead.ok) expect(lockedTxRead.error.code).toBe('locked')
+  })
+})
+
+
+describe('Execution record archive and active ledger', () => {
+  const activePath = 'docs/execution-record.md'
+  const archivePath = 'docs/archive/execution-record-frontend-0.3.0.md'
+
+  it('links the active ledger to the byte-for-byte pre-implementation and Phase 1–15 archive', () => {
+    const active = readFileSync(activePath, 'utf8')
+    const archiveBytes = readFileSync(archivePath)
+    const archive = archiveBytes.toString('utf8')
+
+    expect(active).toContain(
+      '[read-only frontend 0.3.0 archive](archive/execution-record-frontend-0.3.0.md)',
+    )
+    expect(createHash('sha256').update(archiveBytes).digest('hex')).toBe(
+      '2c734ff6805edda6341ba31c07d0c73f15cfba94b3aeca4f6d40db4470cad0b1',
+    )
+    expect(archive).toContain('## 2026-12-12 — Design revision before Phase 1')
+
+    const phaseHeadings = archive.split(/\r?\n/).filter(line => line.startsWith('## '))
+    for (let phase = 1; phase <= 15; phase += 1) {
+      const phasePattern = new RegExp(`Phase ${phase}(?:\\D|$)`)
+      expect(phaseHeadings.some(heading => phasePattern.test(heading))).toBe(true)
+    }
+  })
+
+  it('retains the concise T163 freeze evidence and an append-only Rust backend section', () => {
+    const active = readFileSync(activePath, 'utf8')
+
+    expect(active.split(/\r?\n/).length).toBeLessThanOrEqual(120)
+    for (const evidence of [
+      'Node `v24.21.0`',
+      'npm `11.19.0`',
+      'PowerShell `7.7.1`',
+      'rustc 1.100.1',
+      'Vitest `4.1.11`',
+      'Playwright Chromium `1.65.1`',
+      'privacy-wallet-native-ipc-0.3.0-58ad29916024',
+      '91c3c70338fa191a52aebdbc91b00967365388ace26e776592aebaff27a93e3e',
+      '283d4e9dfe6726f13efc517228c304b39bd7d45f218c21ffd688a1590f282ea8',
+      '7f8f39e852441613966e20a113f8b767fc6ffcac073dca1c12ee69bd78ec81c0',
+      '88846b8c5cb9fd000e642421b05baf1467526c85acb05c1db1a1a4d41f9d6fd2',
+      '9f3dfbe9a0ad07c2853e43bf9b89bb81453545b9acc7bf11d12d841f2b0af718',
+      '| Real service | Out of Scope |',
+      '| Cryptography | Out of Scope |',
+      '| On-chain | Out of Scope |',
+      '## Rust backend execution record (append-only)',
+    ]) {
+      expect(active).toContain(evidence)
+    }
+    for (const criterion of ['SC-009', 'SC-010', 'SC-011', 'SC-012', 'SC-013']) {
+      expect(active).toContain(`| ${criterion} `)
+    }
   })
 })

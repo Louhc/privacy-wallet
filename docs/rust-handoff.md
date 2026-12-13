@@ -945,3 +945,87 @@ A conforming Rust Core implementation for `001-privacy-wallet-frontend` must bin
 - **Unchanged production frontend transport replay (`SC-009`–`SC-013`)**: **Pass** — `acceptance:native -- --freeze` and `acceptance:native -- --verify` passed **16/16** (Profile A: 6/6, Profile B + negative controls + incompatible fixture: 10/10; `desktop`: 8/8, `compact`: 8/8; 0 skipped) with identical file digests before, between, and after runs.
 - **Desktop shell & frozen packaging**: **Pass** — `npm run tauri -- build --no-bundle`, `npm run test:shell` (Windows WebView2 smoke), and `npm run package:frozen` (`launchChecked=true`, manifest unchanged before/after packaging, `dist/native` untouched).
 - **Real service / Cryptography / On-chain**: **Out of Scope** — browser transport replay establishes frontend compatibility only; all 36 non-probe native handlers remain unimplemented and all 38 live handlers remain unverified until Rust Core integration repeats the applicable journeys against this retained artifact.
+
+
+
+## 2026-12-13 — Phase 14 convergence checkpoint (T146–T154, T156)
+
+**Interface changes**: None. IPC `0.3.0`, the generated 38-command reference, both adapters,
+Rust `serde` mappings, shell probes, CSP/navigation guards, and main-window capability grants
+remain unchanged. Phase 14 closes frontend/mock conformance gaps within existing obligations:
+permission-gated contacts/receive, gas metadata validation, keyed proving/cancellation/onboarding
+and account recovery, operation-specific public-balance refresh, proof/resource/sender-visibility
+guards, confirmed network preferences, contact pagination/read ordering, artifact reasons,
+monotonic Activity pages, and confirmed-spend reversal balance restoration.
+
+- **Demo, static & unit/component verification**: **Pass** — `npm run lint`, `npm run typecheck`,
+  `npm run test:setup` (14/14), focused affected suites (118/118), `npm test` (28 files / 206 tests),
+  `npm run build:demo`, and `npm run build`.
+- **Contract verification**: **Pass** — `npm run contracts:check` (0 drift) and the schema/adapter
+  tests included in the full Vitest run. The 38-command inventory remains 20 reads / 18 writes.
+- **Browser & native transport replay**: **Pass** — `npm run check:release-isolation` (49 native
+  source modules, 3 native / 3 demo files) and `npm run test:e2e` (74/74 across 1280×800 and
+  800×600), including dual-profile native transport and recovery scenarios.
+- **Rust mappings & desktop shell**: **Not Run** in this checkpoint; no Rust or shell source changed.
+  Earlier passing evidence is preserved above.
+- **Frozen artifact / packaging**: **Not Run**. The retained artifact
+  `privacy-wallet-native-ipc-0.3.0-4f710e27f572` predates Phase 14 and must not be treated as the
+  accepted bundle for these changes. `T157` remains open to freeze/verify/package a new artifact.
+- **Real service / Cryptography / On-chain**: **Out of Scope**. All 36 non-probe native handlers
+  remain unimplemented and all 38 live service handlers remain unverified. No real keys, proofs,
+  RPC, settlement, or funds were used.
+
+`T155` acceptance strengthening and `T157` updated frozen-artifact acceptance remain outstanding.
+
+
+## Phase 14 closeout (T155/T157) - interface change note
+
+No interface changes (no schema, command, or Rust mapping changes). Frozen artifact now
+`privacy-wallet-native-ipc-0.3.0-0f7cba2d81b3` (bundleRootDigest
+`f0333610e8ae8371c324206be85d4f9c5e564e89d23a03991fccb36da22aa4fd`, schema sha256
+`91c3c70338fa191a52aebdbc91b00967365388ace26e776592aebaff27a93e3e`); it supersedes
+`...-4f710e27f572`. Freeze/verify 16/16 passed and `package:frozen` passed. Real service,
+cryptography, and on-chain remain Out of Scope / unverified.
+
+
+## 2026-12-13 — Phase 15 final frontend artifact and interface note (T158–T163)
+
+**Interface changes**: None. IPC `0.3.0`, the 38-command inventory (20 reads / 18 writes), generated messages and validators, both adapters, Rust `serde` mappings, the two `unavailable` shell probes, CSP/navigation guards and main-window grants remain unchanged. Phase 15 closes frontend/mock behavior within existing obligations: locked-state cleanup, onboarding/account reconciliation, sender-visibility recovery, Shield approval quote guards, partial Activity availability and terminal scanned-receipt accounting.
+
+### Retained artifact for Rust Core integration
+
+A conforming Rust Core service must reuse this exact artifact and IPC schema without editing, regenerating or rebuilding frontend assets:
+
+- **Artifact directory (outside source tree)**: `D:\workspace\privacy-wallet-release-artifacts\001-privacy-wallet-frontend-0.3.0\` (`bundle/` + `manifest.json`)
+- **Immutable artifact ID**: `privacy-wallet-native-ipc-0.3.0-58ad29916024`
+- **IPC contract**: `0.3.0`
+- **Schema**: `specs/001-privacy-wallet-frontend/contracts/ipc-schema.json`, SHA-256 `91c3c70338fa191a52aebdbc91b00967365388ace26e776592aebaff27a93e3e`
+- **Bundle root digest**: `283d4e9dfe6726f13efc517228c304b39bd7d45f218c21ffd688a1590f282ea8`
+- **Frozen at (UTC)**: `2026-12-13T15:09:07.995Z`
+- `assets/index-CWYdJaoL.css` (11,753 bytes): `7f8f39e852441613966e20a113f8b767fc6ffcac073dca1c12ee69bd78ec81c0`
+- `assets/index.native-ByjpXD8R.js` (905,560 bytes): `88846b8c5cb9fd000e642421b05baf1467526c85acb05c1db1a1a4d41f9d6fd2`
+- `index.native.html` (566 bytes): `9f3dfbe9a0ad07c2853e43bf9b89bb81453545b9acc7bf11d12d841f2b0af718`
+
+Re-verify and package with `npm run acceptance:native -- --verify` and `npm run package:frozen`; neither command rebuilds frontend assets.
+
+### Separated verification evidence
+
+- **Contract**: **Pass** — `contracts:check`, `test:contract`, schema/adapter tests, 38 signatures and 8 drift mutations.
+- **Frontend/demo**: **Pass** — Node `v24.21.0`, npm `11.19.0`; lint, typecheck, setup 14/14, all 28 Vitest files, both production entries, release isolation, and Playwright 74/74 at both viewports.
+- **Rust mappings**: **Pass** — `rustc 1.100.1` (`x86_64-pc-windows-msvc`), formatting, locked Clippy and locked tests (2 lib + 2 contract fixtures).
+- **Desktop shell**: **Pass** — shell suite, normal Tauri release build and frozen packaging with `launchChecked=true`; manifest unchanged before and after packaging.
+- **Unchanged production transport replay**: **Pass** — freeze and verify each passed 16/16 with 0 skipped; Profile A 6/6, Profile B 10/10, desktop 8/8, compact 8/8.
+- **Real service / Cryptography / On-chain**: **Out of Scope** — fictitious responders establish frontend compatibility only. All 36 non-probe native handlers remain unimplemented and all live handlers remain unverified.
+
+### `SC-009`–`SC-013` handoff coverage matrix
+
+| Criterion | Production paths | Profile A (desktop / compact) | Profile B (desktop / compact) | Outcome |
+| --- | --- | --- | --- | --- |
+| SC-009 | All eight paths on the identical hashed bundle | 3/3 · 3/3 | 5/5 · 5/5 | Pass |
+| SC-010 | Lifecycle/receive/contacts/preferences and changed-config addressing/view-only controls | 1/1 · 1/1 | 2/2 · 2/2 | Pass |
+| SC-011 | Self/third-party Shield, both private-spend methods/full-input holds, all eligibility reasons | 2/2 · 2/2 | 1/1 · 1/1 | Pass |
+| SC-012 | Exact fees/debits, changed terms/expiry and purpose-specific authorization | 1/1 · 1/1 | 1/1 · 1/1 | Pass |
+| SC-013 | Cold-restart pre-ID recovery, scanned receipt and reversal | — | 1/1 · 1/1 | Pass |
+| Negative controls | Negative controls and incompatible-fixture detection | — | 2/2 · 2/2 | Pass |
+
+Rust Core integration must repeat applicable journeys with the approved live service and record separate live-service, cryptographic and on-chain evidence before claiming those capabilities.

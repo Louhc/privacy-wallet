@@ -8,6 +8,7 @@ import type {
   Transaction,
 } from '../../src/backend/client'
 import { createMockRuntime } from '../../src/backend/mock/runtime'
+import { createOperationRefresh } from '../../src/session/refresh'
 import { createMockClient, createMockService } from '../../src/backend/mock/service'
 import {
   SAMPLE_ASSET_SUSD,
@@ -846,5 +847,62 @@ describe('RAILGUN Shield convergence: attribution, deduplication, and protected 
       expect(protectedAuth.result.state).toBe('ready')
       expect(protectedAuth.result.authorization.publicSign).toBe('granted')
     }
+  })
+})
+
+
+describe('Shield gas precision guards (T147)', () => {
+  it('rejects malformed, oversized and wrong-chain gas metadata before estimation', async () => {
+    const { service, client } = setup()
+    const current = service.getCapabilitiesSnapshot()
+    expect(current.contractVersion).toBe('0.3.0')
+
+    for (const gasAsset of [
+      { ...SAMPLE_AVAILABLE_NETWORK_STATUS.gasAsset, decimals: '19' },
+      { ...SAMPLE_AVAILABLE_NETWORK_STATUS.gasAsset, decimals: '01' },
+      { ...SAMPLE_AVAILABLE_NETWORK_STATUS.gasAsset, chainId: '2002' },
+    ]) {
+      service.setNetworkStatus(SAMPLE_CHAIN_ID, {
+        ...SAMPLE_AVAILABLE_NETWORK_STATUS,
+        gasAsset,
+      })
+      const reply = await client.estimateOperation({ intent: makeIntent('5000000') })
+      expect(reply.ok).toBe(false)
+      if (!reply.ok) expect(reply.error.code).toBe('unsupported')
+    }
+  })
+})
+
+
+describe('Shield reconciliation edge cases (T150)', () => {
+  it('credits a first-time self-Shield when the private balance record omits the asset row', async () => {
+    const { service, create, authorize, submit, depositRow } = setup()
+    service.setPrivateBalances({
+      walletId: SCOPE.walletId,
+      chainId: SCOPE.chainId,
+      eligibilityStatus: 'ready',
+      assets: [],
+      reservations: [],
+      revision: 1n,
+    })
+    const operation = await create('5000000')
+    expect((await authorize(operation.operationId)).ok).toBe(true)
+    const submitted = await submit(operation.operationId)
+    expect(submitted.ok).toBe(true)
+    const row = await depositRow()
+    expect(row?.assetId).toBe(ASSET_ID)
+    expect(BigInt(row!.pendingDeposit)).toBeGreaterThan(0n)
+  })
+
+  it('refreshes Shield operation state when the spender is removed and account disconnected', async () => {
+    const { service, client, create } = setup()
+    const operation = await create('5000000')
+    const status = structuredClone(SAMPLE_AVAILABLE_NETWORK_STATUS)
+    delete status.shieldSpender
+    service.setNetworkStatus(SAMPLE_CHAIN_ID, status)
+    service.setPublicAccount(SCOPE.walletId, SCOPE.chainId, { kind: 'absent' })
+    const snapshot = await createOperationRefresh(client, SCOPE, () => true).read(operation.operationId, operation)
+    expect(snapshot?.operation.operationId).toBe(operation.operationId)
+    expect(snapshot?.publicBalances).toBeNull()
   })
 })

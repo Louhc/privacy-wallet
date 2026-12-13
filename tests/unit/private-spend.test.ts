@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest'
-import type { Intent, Operation, Progress, Scope } from '../../src/backend/client'
+import { describe, expect, it, vi } from 'vitest'
+import { createWriteCoordinator, type Intent, type Operation, type Progress, type Scope } from '../../src/backend/client'
+import { createPaymentRecovery } from '../../src/session/recovery'
+import { createOperationRefresh } from '../../src/session/refresh'
 import { createMockRuntime } from '../../src/backend/mock/runtime'
 import { createMockClient, createMockService } from '../../src/backend/mock/service'
 import {
@@ -983,5 +985,144 @@ describe('Private spend service transitions (T081 / T084)', () => {
     })
     expect(competing.ok).toBe(false)
     if (!competing.ok) expect(competing.error.code).toBe('insufficient')
+  })
+})
+
+
+describe('Payment recovery for proving writes (T148)', () => {
+  it('reconciles a dropped accepted start_proving reply and releases the coordinator hold', async () => {
+    const { runtime, service, client, key, estimateAndCreate } = setupReadyWallet()
+    const created = await estimateAndCreate(makeTransferIntent({ method: 'broadcaster', feeAssetId: SAMPLE_ASSET_SETH.assetId }))
+    const authorized = await client.authorizeOperation({
+      operationId: created.operationId,
+      authorizationInteraction: { kind: 'sample', purpose: 'privateSpend' },
+    }, key())
+    expect(authorized.ok).toBe(true)
+    if (!authorized.ok) throw new Error('Expected private spending authorization')
+
+    const coordinator = createWriteCoordinator(client)
+    const recovery = createPaymentRecovery(client, coordinator, FULL_SCOPE, () => true)
+    await recovery.reconcile(authorized.result)
+    runtime.scheduleFault({ command: 'start_proving', kind: 'drop', afterAccept: true })
+    const error = await recovery.execute('prove', authorized.result.quote)
+    expect(error?.code).toBe('unknownOutcome')
+    expect(coordinator.listTrackedWrites().some(write => write.command === 'start_proving')).toBe(false)
+
+    await recovery.reconcile()
+    expect(coordinator.listTrackedWrites().some(write => write.command === 'start_proving')).toBe(false)
+    expect(recovery.snapshot()?.operation.state).toBe('proving')
+    expect(service.listOperationRecords(FULL_SCOPE).some(operation => operation.operationId === created.operationId)).toBe(true)
+  })
+})
+
+
+describe('Operation refresh public-balance selection (T150)', () => {
+  it('refreshes Self-Relay gas without a Shield spender', async () => {
+    const { service, client, estimateAndCreate } = setupReadyWallet()
+    const operation = await estimateAndCreate(makeTransferIntent({ method: 'selfRelay' }))
+    const status = structuredClone(SAMPLE_AVAILABLE_NETWORK_STATUS)
+    delete status.shieldSpender
+    service.setNetworkStatus(SAMPLE_CHAIN_ID, status)
+    const snapshot = await createOperationRefresh(client, FULL_SCOPE, () => true).read(operation.operationId, operation)
+    expect(snapshot?.publicBalances?.gas.assetId).toBe(SAMPLE_GAS_ASSET_ID)
+    expect(snapshot?.publicBalances && 'spender' in snapshot.publicBalances).toBe(false)
+  })
+
+  it('does not require a public-balance read for Broadcaster reconciliation', async () => {
+    const { client, estimateAndCreate } = setupReadyWallet()
+    const operation = await estimateAndCreate(makeTransferIntent({
+      method: 'broadcaster',
+      feeAssetId: SAMPLE_ASSET_SETH.assetId,
+    }))
+    const publicRead = vi.spyOn(client, 'getPublicBalances').mockResolvedValue({
+      ok: false,
+      command: 'get_public_balances',
+      requestId: 'fixture-unavailable-public-balances',
+      error: { code: 'unavailable', message: 'unavailable', retry: 'readAgain' },
+    })
+    const snapshot = await createOperationRefresh(client, FULL_SCOPE, () => true).read(operation.operationId, operation)
+    expect(snapshot?.operation.operationId).toBe(operation.operationId)
+    expect(snapshot?.publicBalances).toBeNull()
+    expect(publicRead).not.toHaveBeenCalled()
+  })
+})
+
+
+describe('Sender visibility execution guards (T151)', () => {
+  it('rejects an explicit visibility choice when the service offers no choices', async () => {
+    const { service, client } = setupReadyWallet()
+    const status = structuredClone(SAMPLE_AVAILABLE_NETWORK_STATUS)
+    delete status.senderVisibility
+    status.methods = ['broadcaster']
+    service.setNetworkStatus(SAMPLE_CHAIN_ID, status)
+    const reply = await client.estimateOperation({
+      intent: makeTransferIntent({
+        method: 'broadcaster',
+        feeAssetId: SAMPLE_ASSET_SETH.assetId,
+        senderVisibility: 'disclosed',
+      }),
+    })
+    expect(reply.ok).toBe(false)
+    if (!reply.ok) expect(reply.error.code).toBe('unsupported')
+  })
+
+  it('invalidates consent when supported visibility choices are narrowed', async () => {
+    const { service, client, key, estimateAndCreate } = setupReadyWallet()
+    service.setNetworkStatus(SAMPLE_CHAIN_ID, {
+      ...SAMPLE_AVAILABLE_NETWORK_STATUS,
+      methods: ['broadcaster'],
+      senderVisibility: ['hidden', 'disclosed'],
+    })
+    const operation = await estimateAndCreate(makeTransferIntent({
+      method: 'broadcaster',
+      feeAssetId: SAMPLE_ASSET_SETH.assetId,
+      senderVisibility: 'disclosed',
+    }))
+    service.setNetworkStatus(SAMPLE_CHAIN_ID, {
+      ...SAMPLE_AVAILABLE_NETWORK_STATUS,
+      methods: ['broadcaster'],
+      senderVisibility: ['hidden'],
+    })
+    const authorized = await client.authorizeOperation({
+      operationId: operation.operationId,
+      authorizationInteraction: { kind: 'sample', purpose: 'privateSpend' },
+    }, key())
+    expect(authorized.ok).toBe(false)
+    if (!authorized.ok) expect(authorized.error.code).toBe('changed')
+  })
+})
+
+
+describe('Confirmed private spend reversal balances (T154)', () => {
+  it('restores spent inputs and removes eligible change when a confirmation reverses', async () => {
+    const { service, client, key, estimateAndCreate } = setupReadyWallet({
+      susdInputs: [{ inputId: 'note-reversal-10', units: '10000000' }],
+    })
+    const operation = await estimateAndCreate(makeTransferIntent({ units: '3000000', method: 'selfRelay' }))
+    await client.authorizeOperation({
+      operationId: operation.operationId,
+      authorizationInteraction: { kind: 'sample', purpose: 'privateSpend' },
+    }, key())
+    expect((await client.startProving({ operationId: operation.operationId }, key())).ok).toBe(true)
+    expect('code' in service.completeProving(operation.operationId)).toBe(false)
+    await client.authorizeOperation({
+      operationId: operation.operationId,
+      authorizationInteraction: { kind: 'sample', purpose: 'publicSign' },
+    }, key())
+    expect((await client.submitOperation({ operationId: operation.operationId }, key())).ok).toBe(true)
+    const confirmed = service.settlePrivateSpend(operation.operationId, 'confirmed', { changeEligible: true })
+    expect('code' in confirmed).toBe(false)
+
+    const reversed = service.settlePrivateSpend(operation.operationId, 'reversed')
+    expect('code' in reversed).toBe(false)
+    const balances = await client.getPrivateBalances({ scope: FULL_SCOPE })
+    expect(balances.ok).toBe(true)
+    if (balances.ok) {
+      const row = balances.result.assets.find(asset => asset.assetId === SAMPLE_ASSET_SUSD.assetId)!
+      expect(row.spendable).toBe('10000000')
+      expect(row.reserved).toBe('0')
+      expect(row.incoming).toBe('0')
+      expect(row.ineligible).toBe('0')
+    }
   })
 })

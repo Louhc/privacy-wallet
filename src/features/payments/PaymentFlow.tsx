@@ -23,9 +23,11 @@ import type {
   WriteCoordinator,
 } from '../../backend/client'
 import type { DiscoveredAsset } from '../../session/discovery'
+import { canonicalValueEqual } from '../../session/records'
 import { formatSafeErrorForDisplay } from '../../session/privacy'
-import { createPaymentRecovery } from '../../session/recovery'
+import type { PaymentRecovery } from '../../session/recovery'
 import { ContactPicker } from '../contacts/ContactPicker'
+import { validateAssetDecimals } from '../holdings/amounts'
 import { ExecutionControls } from './ExecutionControls'
 import { OperationStatus } from './OperationStatus'
 import { PaymentForm, type PaymentDraft } from './PaymentForm'
@@ -37,6 +39,7 @@ export interface PaymentFlowProps {
   readonly kind: 'transfer' | 'unshield'
   readonly client: BackendClient
   readonly coordinator: WriteCoordinator
+  readonly recovery: PaymentRecovery
   readonly scope: Scope
   readonly generation: number
   readonly network: Network
@@ -83,6 +86,7 @@ export function PaymentFlow({
   kind,
   client,
   coordinator,
+  recovery,
   scope,
   generation,
   network,
@@ -123,10 +127,6 @@ export function PaymentFlow({
   const proofSequenceRef = useRef<bigint | null>(null)
 
   const isCurrent = useCallback(() => generation > 0 && !locked, [generation, locked])
-  const recovery = useMemo(
-    () => createPaymentRecovery(client, coordinator, scope, isCurrent),
-    [client, coordinator, scope.walletId, scope.chainId, isCurrent],
-  )
   const idleIntent = useMemo<PrivatePaymentIntent>(() => kind === 'transfer'
     ? {
         kind,
@@ -159,6 +159,10 @@ export function PaymentFlow({
   const blocked = quoteHook.blocked || locked || actionPending || preparationPending
 
   useEffect(() => coordinator.subscribe(() => forceUpdate(value => value + 1)), [coordinator])
+
+  useEffect(() => {
+    if (recovery.resetResolved()) forceUpdate(value => value + 1)
+  }, [recovery])
 
   useEffect(() => {
     setReviewConsent(false)
@@ -277,6 +281,12 @@ export function PaymentFlow({
     }
   }
   if (intent?.method === 'selfRelay') {
+    if (
+      networkStatus.gasAsset.chainId !== network.chainId ||
+      !validateAssetDecimals(networkStatus.gasAsset.decimals).ok
+    ) {
+      readinessReasons.push('Network gas asset precision or network identity is invalid; Self-Relay is disabled.')
+    }
     if (account?.kind !== 'linked' || !account.signerAvailable || !gates.canSign()) {
       readinessReasons.push('Self-Relay requires an available linked public signer.')
     }
@@ -293,6 +303,11 @@ export function PaymentFlow({
         artifact.resourceRef.scope.walletId === resource.scope.walletId &&
         artifact.resourceRef.scope.chainId === resource.scope.chainId))
     : []
+  const proofTermsValid = operation !== null && quote !== null &&
+    canonicalValueEqual(operation.quote, quote) &&
+    quote.deploymentId === networkStatus.deploymentId &&
+    Date.parse(quote.expiresAt) > nowMs() &&
+    missingQuoteResources.length === 0
 
   function editPayment(): void {
     setDraft(null)
@@ -358,6 +373,7 @@ export function PaymentFlow({
     if (
       !operation ||
       !quote ||
+      !proofTermsValid ||
       !operation.allowedNext.includes('prove') ||
       operation.authorization.privateSpend !== 'granted' ||
       !permissions.has('prove') ||
@@ -371,30 +387,26 @@ export function PaymentFlow({
     proofDismissedRef.current = false
     setProofDismissed(false)
     proofSequenceRef.current = null
-    const conflictKey = JSON.stringify(['payments', scope.walletId, scope.chainId])
     try {
-      const outcome = await coordinator.execute(
-        'start_proving',
-        { operationId: operation.operationId },
-        {
-          idempotencyKey: coordinator.generateIdempotencyKey('prove'),
-          actionKey: `${conflictKey}:prove`,
-          conflictKeys: [conflictKey],
-          onProgress: progress => {
-            const sequence = BigInt(progress.sequence)
-            if (proofSequenceRef.current !== null && sequence <= proofSequenceRef.current) return
-            proofSequenceRef.current = sequence
-            if (!proofDismissedRef.current && isCurrent()) setProofProgress(progress)
-          },
+      const outcomeError = await recovery.execute('prove', quote, {
+        onProgress: progress => {
+          const sequence = BigInt(progress.sequence)
+          if (proofSequenceRef.current !== null && sequence <= proofSequenceRef.current) return
+          proofSequenceRef.current = sequence
+          if (!proofDismissedRef.current && isCurrent()) setProofProgress(progress)
         },
-      )
+      })
       if (!isCurrent()) return
-      if (outcome.status === 'rejected' || outcome.status === 'unresolved') {
-        setActionError(outcome.error)
-      } else if (outcome.status === 'completed') {
-        setProofProgress(outcome.result.progress ?? null)
-      }
+      setActionError(outcomeError)
       await quoteHook.reconcile()
+      const resolvedProgress = recovery.snapshot()?.operation.progress
+      if (resolvedProgress) {
+        const sequence = BigInt(resolvedProgress.sequence)
+        if (proofSequenceRef.current === null || sequence > proofSequenceRef.current) {
+          proofSequenceRef.current = sequence
+          if (!proofDismissedRef.current) setProofProgress(resolvedProgress)
+        }
+      }
     } finally {
       actionPendingRef.current = false
       setActionPending(false)
@@ -408,6 +420,7 @@ export function PaymentFlow({
   const title = kind === 'transfer' ? 'Send private transfer' : 'Withdraw to public address'
   const proveDisabled =
     blocked ||
+    !proofTermsValid ||
     !operation?.allowedNext.includes('prove') ||
     operation.authorization.privateSpend !== 'granted' ||
     !permissions.has('prove') ||
@@ -422,16 +435,18 @@ export function PaymentFlow({
         Private spending authorization precedes proof; public Self-Relay signing is separate.
       </p>
 
-      <ContactPicker
-        client={client}
-        walletId={scope.walletId}
-        chainId={scope.chainId}
-        kind={kind}
-        onSelect={destination => {
-          editPayment()
-          setSelectedContactDestination(destination)
-        }}
-      />
+      {permissions.has('contacts') && gates.canPerformAction('contacts') ? (
+        <ContactPicker
+          client={client}
+          walletId={scope.walletId}
+          chainId={scope.chainId}
+          kind={kind}
+          onSelect={destination => {
+            editPayment()
+            setSelectedContactDestination(destination)
+          }}
+        />
+      ) : null}
 
       <PaymentForm
         kind={kind}

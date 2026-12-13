@@ -393,3 +393,30 @@ describe('RAILGUN scoped discovery (T130)', () => {
     }))
   })
 })
+
+
+describe('Discovery gas metadata validation (T147)', () => {
+  it('disables Shield for invalid gas precision or chain without disabling gas-independent private spending', async () => {
+    for (const gasAsset of [
+      { ...SAMPLE_AVAILABLE_NETWORK_STATUS.gasAsset, decimals: '19' },
+      { ...SAMPLE_AVAILABLE_NETWORK_STATUS.gasAsset, decimals: '01' },
+      { ...SAMPLE_AVAILABLE_NETWORK_STATUS.gasAsset, chainId: '2002' },
+    ]) {
+      const service = createMockService()
+      service.setNetworkStatus('1001', { ...SAMPLE_AVAILABLE_NETWORK_STATUS, gasAsset })
+      const discovery = createDiscoveryController({ client: createMockClient(service) })
+      await discovery.loadNetworks()
+      await discovery.selectNetwork('1001', 'sample-wallet-a')
+      expect(discovery.getState().canShield).toBe(false)
+      expect(discovery.getState().canPrivateSpend).toBe(gasAsset.decimals === '01' ? false : true)
+      expect(discovery.canEstimateAsset(
+        { walletId: 'sample-wallet-a', chainId: '1001' },
+        'shield',
+        SAMPLE_ASSET_SUSD.assetId,
+      )).toEqual({
+        ok: false,
+        reason: gasAsset.decimals === '01' ? 'networkUnavailable' : 'missingShieldSpender',
+      })
+    }
+  })
+})

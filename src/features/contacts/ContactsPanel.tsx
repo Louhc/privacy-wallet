@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
   BackendClient,
   Contact,
@@ -58,14 +58,17 @@ export function ContactsPanel({
   const [deleting, setDeleting] = useState<Contact | null>(null)
   const [pending, setPending] = useState(false)
   const [conflict, setConflict] = useState(false)
+  const listRequestRef = useRef(0)
 
   const load = useCallback(async () => {
+    const request = ++listRequestRef.current
     setStatus('loading')
     setError(null)
     const reply = await client.listContacts({
       context: { walletId },
       page: { limit: 20 },
     })
+    if (request !== listRequestRef.current) return
     if (!reply.ok) {
       setStatus('unavailable')
       setError(reply.error)
@@ -78,6 +81,9 @@ export function ContactsPanel({
 
   useEffect(() => {
     void load()
+    return () => {
+      listRequestRef.current += 1
+    }
   }, [load, refreshVersion])
 
   async function save(values: ContactEditableValues): Promise<void> {
@@ -118,14 +124,32 @@ export function ContactsPanel({
 
   async function reloadEditor(): Promise<void> {
     if (!editor || editor.mode !== 'edit') return
+    const contactId = editor.contact.contactId
+    const request = ++listRequestRef.current
     setPending(true)
-    const reply = await client.listContacts({ context: { walletId }, page: { limit: 50 } })
+    let cursor: Id | undefined
+    let current: Contact | undefined
+    let failed: SafeError | null = null
+    for (let index = 0; index < 20; index += 1) {
+      const reply = await client.listContacts({
+        context: { walletId },
+        page: { limit: 50, ...(cursor !== undefined ? { cursor } : {}) },
+      })
+      if (request !== listRequestRef.current) return
+      if (!reply.ok) {
+        failed = reply.error
+        break
+      }
+      current = reply.result.items.find(item => item.contactId === contactId)
+      if (current || !reply.result.nextCursor) break
+      cursor = reply.result.nextCursor
+    }
+    if (request !== listRequestRef.current) return
     setPending(false)
-    if (!reply.ok) {
-      setError(reply.error)
+    if (failed) {
+      setError(failed)
       return
     }
-    const current = reply.result.items.find(item => item.contactId === editor.contact.contactId)
     if (!current) {
       setEditor(null)
       setConflict(false)
@@ -135,7 +159,7 @@ export function ContactsPanel({
     setEditor({ mode: 'edit', contact: current })
     setConflict(false)
     setError(null)
-    setContacts(reply.result.items)
+    setContacts(existing => mergeContactsByRevision(existing, [current!]))
   }
 
   async function confirmDelete(): Promise<void> {
@@ -181,7 +205,7 @@ export function ContactsPanel({
           >
             Refresh contacts
           </button>
-          <button type="button" className="pw-button pw-button-primary" onClick={() => {
+          <button type="button" className="pw-button pw-button-primary" disabled={status === 'unavailable'} onClick={() => {
             setError(null)
             setConflict(false)
             setEditor({ mode: 'create' })
@@ -233,7 +257,9 @@ export function ContactsPanel({
       </ul>
       {nextCursor ? (
         <button type="button" className="pw-button" onClick={async () => {
+          const request = ++listRequestRef.current
           const reply = await client.listContacts({ context: { walletId }, page: { limit: 20, cursor: nextCursor } })
+          if (request !== listRequestRef.current) return
           if (!reply.ok) {
             setError(reply.error)
             setNextCursor(undefined)

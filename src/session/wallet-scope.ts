@@ -17,6 +17,7 @@ import {
   type Wallet,
   type WalletSetup,
   type WalletSummary,
+  type WriteCommand,
   type WriteCoordinator,
 } from '../backend/client'
 import {
@@ -99,6 +100,17 @@ export interface WalletScopeController {
 }
 
 const MAX_CONFLICT_REFETCH_RETRIES = 2
+const ONBOARDING_DISCOVERY_KEY = 'pending-discovery:onboarding'
+
+function conflictingWriteFeedback(
+  outcome: Extract<CoordinatedWriteResult<WriteCommand>, { status: 'suppressed' | 'blocked' }>,
+): SafeError {
+  return {
+    code: 'blocked',
+    message: 'refresh',
+    retry: outcome.status === 'suppressed' && outcome.reason === 'inFlight' ? 'readAgain' : 'reconcile',
+  }
+}
 
 /**
  * Coordinates wallet selection, onboarding, locking/unlocking, permission reloads,
@@ -188,6 +200,7 @@ export function createWalletScopeController(
       walletError: null,
       onboardingError: null,
       onboardingPending: false,
+      ...(reason === 'lock' || reason === 'disconnect' ? { lastOnboarded: null } : {}),
       account: null,
       accountLoading: false,
       accountError: null,
@@ -433,6 +446,8 @@ export function createWalletScopeController(
     })
 
     if (snapshot.kind === 'locked') {
+      queries.invalidate()
+      lifecycle.detachAll()
       cleanup.clearAll('lock')
       writeCoordinator.maskOnLock()
     }
@@ -443,6 +458,20 @@ export function createWalletScopeController(
       walletError: null,
       lockPending: false,
       lockAmbiguous: false,
+      ...(snapshot.kind === 'locked'
+        ? {
+            lastOnboarded: null,
+            onboardingPending: false,
+            onboardingError: null,
+            account: null,
+            accountLoading: false,
+            accountError: null,
+            accountSelectionPending: false,
+            pendingRequests: [],
+            pendingRequestsStatus: 'idle' as const,
+            pendingRequestsError: null,
+          }
+        : {}),
     })
 
     const unlocked = nextSession.lockState === 'unlocked'
@@ -494,12 +523,57 @@ export function createWalletScopeController(
   async function finishOnboarding(
     outcome: CoordinatedWriteResult<'create_wallet'> | CoordinatedWriteResult<'import_wallet'>,
     token: number,
+    previousWalletIds: ReadonlySet<Id>,
   ): Promise<Onboarded | null> {
     if (!queries.isCurrent('onboarding', token)) {
       return null
     }
-    if (outcome.status === 'suppressed' || outcome.status === 'blocked' || outcome.status === 'masked') {
+    if (outcome.status === 'suppressed' || outcome.status === 'blocked') {
+      setState({ onboardingPending: false, onboardingError: conflictingWriteFeedback(outcome) })
+      return null
+    }
+    if (outcome.status === 'masked') {
       setState({ onboardingPending: false })
+      return null
+    }
+    if (outcome.status === 'unresolved') {
+      const pending = await client.listPendingRequests({
+        context: { kind: 'onboarding' },
+        page: { limit: 50 },
+      })
+      if (!queries.isCurrent('onboarding', token)) return null
+      if (pending.ok) {
+        writeCoordinator.syncServicePendingRequests(ONBOARDING_DISCOVERY_KEY, pending.result.items)
+        const listed = await refreshWallets()
+        if (listed && queries.isCurrent('onboarding', token)) {
+          const created = state.wallets.filter(wallet => !previousWalletIds.has(wallet.walletId))
+          if (created.length === 1) {
+            const wallet = await client.getWallet({ walletId: created[0]!.walletId })
+            if (wallet.ok && queries.isCurrent('onboarding', token)) {
+              writeCoordinator.markReconciled(outcome.idempotencyKey)
+              writeCoordinator.syncServicePendingRequests(
+                ONBOARDING_DISCOVERY_KEY,
+                pending.result.items.filter(item => item.command !== outcome.command),
+              )
+              const onboarded: Onboarded = {
+                status: 'completed',
+                walletId: wallet.result.walletId,
+                next: 'refresh',
+              }
+              setState({ onboardingPending: false, onboardingError: null, lastOnboarded: onboarded })
+              await selectWallet(onboarded.walletId)
+              return onboarded
+            }
+          }
+          const currentRequestPending = pending.result.items.some(item =>
+            item.command === outcome.command &&
+            (item.state === 'pending' || item.state === 'unresolved' || item.state === 'interrupted'))
+          if (!currentRequestPending) {
+            writeCoordinator.markReconciled(outcome.idempotencyKey)
+          }
+        }
+      }
+      setState({ onboardingPending: false, onboardingError: outcome.error })
       return null
     }
     if (outcome.status !== 'completed') {
@@ -521,6 +595,8 @@ export function createWalletScopeController(
   }
 
   async function createWallet(setup: WalletSetup): Promise<Onboarded | null> {
+    if (state.walletsStatus === 'idle') await refreshWallets()
+    const previousWalletIds = new Set(state.wallets.map(wallet => wallet.walletId))
     const token = queries.begin('onboarding')
     setState({ onboardingPending: true, onboardingError: null })
     const outcome = await writeCoordinator.execute(
@@ -531,13 +607,15 @@ export function createWalletScopeController(
         conflictKeys: ['onboarding'],
       },
     )
-    return finishOnboarding(outcome, token)
+    return finishOnboarding(outcome, token, previousWalletIds)
   }
 
   async function importWallet(
     importChoice: ImportChoice,
     scanOrigin?: { chainId: UInt; height: UInt },
   ): Promise<Onboarded | null> {
+    if (state.walletsStatus === 'idle') await refreshWallets()
+    const previousWalletIds = new Set(state.wallets.map(wallet => wallet.walletId))
     const token = queries.begin('onboarding')
     setState({ onboardingPending: true, onboardingError: null })
     const args = scanOrigin !== undefined ? { importChoice, scanOrigin } : { importChoice }
@@ -545,7 +623,7 @@ export function createWalletScopeController(
       actionKey: 'onboarding:import',
       conflictKeys: ['onboarding'],
     })
-    return finishOnboarding(outcome, token)
+    return finishOnboarding(outcome, token, previousWalletIds)
   }
 
   async function createSampleWallet(setup: Sample): Promise<Onboarded | null> {
@@ -574,6 +652,11 @@ export function createWalletScopeController(
     }
 
     const capturedGeneration = state.session.generation
+    const previousAccountId = state.account?.kind === 'linked'
+      ? state.account.accountId
+      : state.session.wallet?.kind === 'unlocked'
+        ? state.session.wallet.accountId
+        : undefined
     setState({ accountSelectionPending: true, accountError: null })
     const outcome = await writeCoordinator.execute(
       'select_public_account',
@@ -590,8 +673,61 @@ export function createWalletScopeController(
     ) {
       return false
     }
-    if (outcome.status === 'suppressed' || outcome.status === 'blocked' || outcome.status === 'masked') {
+    if (outcome.status === 'suppressed' || outcome.status === 'blocked') {
+      setState({ accountSelectionPending: false, accountError: conflictingWriteFeedback(outcome) })
+      return false
+    }
+    if (outcome.status === 'masked') {
       setState({ accountSelectionPending: false })
+      return false
+    }
+    if (outcome.status === 'unresolved') {
+      const pending = await client.listPendingRequests({
+        context: { kind: 'wallet', walletId, chainId },
+        page: { limit: 50 },
+      })
+      if (pending.ok) {
+        writeCoordinator.syncServicePendingRequests(pendingDiscoveryKey(walletId), pending.result.items)
+      }
+      await refreshWallets()
+      const unlocked = await reloadSelectedWallet()
+      const wallet = state.session.wallet
+      const account = state.account
+      const currentAccountId = wallet?.kind === 'unlocked' ? wallet.accountId : undefined
+      const accountMatches = interaction.kind === 'disconnect'
+        ? account?.kind === 'absent' && currentAccountId === undefined
+        : account?.kind === 'linked' &&
+          currentAccountId === account.accountId &&
+          (interaction.kind === 'sample' ? account.accountId === interaction.accountId : true)
+      const currentRequestPending = pending.ok && pending.result.items.some(item =>
+        item.command === outcome.command &&
+        (item.state === 'pending' || item.state === 'unresolved' || item.state === 'interrupted'))
+      const verified = unlocked &&
+        !state.accountLoading &&
+        state.accountError === null &&
+        wallet?.kind === 'unlocked' &&
+        accountMatches &&
+        (
+          currentAccountId !== previousAccountId ||
+          currentRequestPending ||
+          (interaction.kind === 'sample' && interaction.accountId === previousAccountId) ||
+          (interaction.kind === 'disconnect' && previousAccountId === undefined)
+        )
+      if (verified) {
+        writeCoordinator.markReconciled(outcome.idempotencyKey)
+        if (pending.ok) {
+          writeCoordinator.syncServicePendingRequests(
+            pendingDiscoveryKey(walletId),
+            pending.result.items.filter(item => item.command !== outcome.command),
+          )
+        }
+        setState({ accountSelectionPending: false, accountError: null })
+        return true
+      }
+      if (pending.ok && !currentRequestPending) {
+        writeCoordinator.markReconciled(outcome.idempotencyKey)
+      }
+      setState({ accountSelectionPending: false, accountError: outcome.error })
       return false
     }
     if (outcome.status !== 'completed') {

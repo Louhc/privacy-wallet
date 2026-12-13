@@ -10,6 +10,7 @@ interface DemoRuntimeHook {
   setWalletPrivateAddress(walletId: string, address: string): void
   setWalletAutoLock(walletId: string, seconds: number): void
   preparePrivateSpend(walletId: string, chainId: string): void
+  completeArtifactPreparation(walletId: string, chainId: string): number
   getRecordedTelemetry(): { refreshEvents: unknown[]; progressFrames: unknown[] }
 }
 
@@ -88,6 +89,40 @@ test.describe('T109 Cross-story fictitious-sentinel privacy scans and disabled a
     // Safe error display must not echo the malformed payload sentinel
     const alertText = await page.getByRole('alert').allInnerTexts()
     expect(alertText.join('\n')).not.toContain(sentinelPayment)
+
+    // Trigger a progress-emitting command (start_proving) so progress frames are scanned too
+    await page.getByRole('button', { name: /request estimate/i }).click()
+    const reviewRegion = page.getByRole('region', { name: /payment review/i })
+    await expect(reviewRegion).toBeVisible()
+    const prepare = page.getByRole('button', { name: /prepare payment resources/i })
+    if (await prepare.count()) {
+      await prepare.click()
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const hook = (window as unknown as { __PW_DEMO_RUNTIME__?: DemoRuntimeHook }).__PW_DEMO_RUNTIME__
+            return hook?.completeArtifactPreparation('sample-wallet-a', '1001') ?? 0
+          }),
+        )
+        .toBeGreaterThan(0)
+      await page.getByRole('button', { name: /refresh payment prerequisites/i }).click()
+      await expect(prepare).toHaveCount(0)
+    }
+    await reviewRegion.getByLabel(/i consent to this exact quote/i).check()
+    await page.getByRole('button', { name: /confirm and create operation/i }).click()
+    const execution = page.getByRole('region', { name: /operation execution/i })
+    await execution.getByRole('button', { name: /private spending/i }).click()
+    await expect(page.getByRole('button', { name: /start proof generation/i })).toBeEnabled()
+    await page.getByRole('button', { name: /start proof generation/i }).click()
+    await expect(page.getByTestId('operation-state')).toHaveText('proving')
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const hook = (window as unknown as { __PW_DEMO_RUNTIME__?: DemoRuntimeHook }).__PW_DEMO_RUNTIME__
+          return hook?.getRecordedTelemetry().progressFrames.length ?? 0
+        }),
+      )
+      .toBeGreaterThan(0)
 
     // 4. Switch to Wallet B -> ALL Wallet A sentinels must disappear immediately
     await page.getByRole('button', { name: 'Overview', exact: true }).click()

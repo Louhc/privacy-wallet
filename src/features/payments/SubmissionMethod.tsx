@@ -7,6 +7,7 @@ import type {
   NetworkStatus,
 } from '../../backend/client'
 import type { DiscoveredAsset } from '../../session/discovery'
+import { validateAssetDecimals } from '../holdings/amounts'
 
 export interface SubmissionSelection {
   readonly method: Method
@@ -60,6 +61,12 @@ export function SubmissionMethod({
     reasons.push('Select a currently supported broadcaster fee token with valid precision.')
   }
   if (method === 'selfRelay') {
+    if (
+      networkStatus.gasAsset.chainId !== networkStatus.chainId ||
+      !validateAssetDecimals(networkStatus.gasAsset.decimals).ok
+    ) {
+      reasons.push('Network gas asset precision or network identity is invalid; Self-Relay is blocked.')
+    }
     if (!linkedAccount) {
       reasons.push('A linked public account is required for Self-Relay.')
     } else if (!linkedAccount.signerAvailable || !gates.canSign()) {

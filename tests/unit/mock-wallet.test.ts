@@ -361,6 +361,29 @@ describe('Mock wallet lifecycle and session isolation (T030)', () => {
     expect(controller.getState().session.wallet?.kind).toBe('locked')
   })
 
+  it('clears the last onboarding result on lock and disconnect (T146)', async () => {
+    const service = createMockService()
+    const client = createMockClient(service)
+    const controller = createWalletScopeController({
+      client,
+      writeCoordinator: createWriteCoordinator(client),
+      lifecycle: createObservationLifecycle(),
+      cleanup: createSensitiveCleanupRegistry(),
+      initialChainId: '1001',
+    })
+
+    const onboarded = await controller.createSampleWallet({ kind: 'sample', sampleId: 'sampleA', walletType: 'full' })
+    expect(onboarded?.status).toBe('completed')
+    expect(controller.getState().lastOnboarded).not.toBeNull()
+    await controller.lockActiveWallet()
+    expect(controller.getState().lastOnboarded).toBeNull()
+
+    await controller.createSampleWallet({ kind: 'sample', sampleId: 'sampleB', walletType: 'viewOnly' })
+    expect(controller.getState().lastOnboarded).not.toBeNull()
+    controller.handleDisconnect()
+    expect(controller.getState().lastOnboarded).toBeNull()
+  })
+
   it('defers markReconciled in reconcileLockState until refreshWallets and reloadSelectedWallet confirm lock state (T122)', async () => {
     const runtime = createMockRuntime()
     const service = createMockService({ runtime })
@@ -474,5 +497,251 @@ describe('Mock wallet lifecycle and session isolation (T030)', () => {
     expect(callsDuringReload).toBeLessThanOrEqual(4)
     expect(controller.getState().walletLoading).toBe(false)
     expect(controller.getState().walletError?.code).toBe('conflict')
+  })
+})
+
+
+describe('Wallet-scope unresolved write reconciliation (T149)', () => {
+  it('reconciles accepted create/import replies through onboarding pending requests and wallet reads', async () => {
+    const runtime = createMockRuntime()
+    const service = createMockService({ runtime })
+    const client = createMockClient(service)
+    const writeCoordinator = createWriteCoordinator(client)
+    const controller = createWalletScopeController({
+      client,
+      writeCoordinator,
+      lifecycle: createObservationLifecycle(),
+      cleanup: createSensitiveCleanupRegistry(),
+      initialChainId: '1001',
+    })
+
+    runtime.scheduleFault({ command: 'create_wallet', kind: 'drop', afterAccept: true })
+    const created = await controller.createSampleWallet({ kind: 'sample', sampleId: 'sampleA', walletType: 'full' })
+    expect(created?.status).toBe('completed')
+    expect(writeCoordinator.listTrackedWrites().some(write => write.command === 'create_wallet')).toBe(false)
+
+    runtime.scheduleFault({ command: 'import_wallet', kind: 'drop', afterAccept: true })
+    const imported = await controller.importSampleWallet({ kind: 'sample', sampleId: 'sampleB', walletType: 'viewOnly' })
+    expect(imported?.status).toBe('completed')
+    expect(writeCoordinator.listTrackedWrites().some(write => write.command === 'import_wallet')).toBe(false)
+  })
+
+  it('reconciles account selection and disconnect only after wallet and account reads agree', async () => {
+    const runtime = createMockRuntime()
+    const service = createMockService({ runtime })
+    const client = createMockClient(service)
+    const writeCoordinator = createWriteCoordinator(client)
+    const controller = createWalletScopeController({
+      client,
+      writeCoordinator,
+      lifecycle: createObservationLifecycle(),
+      cleanup: createSensitiveCleanupRegistry(),
+      initialChainId: '1001',
+    })
+    await controller.selectWallet(SAMPLE_FULL_WALLET_ID)
+
+    runtime.scheduleFault({ command: 'select_public_account', kind: 'drop', afterAccept: true })
+    expect(await controller.selectPublicAccount({ kind: 'sample', accountId: 'sample-acct-a' })).toBe(true)
+    expect(controller.getState().account?.kind).toBe('linked')
+    expect(writeCoordinator.listTrackedWrites().some(write => write.command === 'select_public_account')).toBe(false)
+
+    runtime.scheduleFault({ command: 'select_public_account', kind: 'drop', afterAccept: true })
+    expect(await controller.selectPublicAccount({ kind: 'disconnect' })).toBe(true)
+    expect(controller.getState().account).toEqual({ kind: 'absent' })
+    expect(writeCoordinator.listTrackedWrites().some(write => write.command === 'select_public_account')).toBe(false)
+  })
+})
+
+describe('Locked wallet state cleanup (T158)', () => {
+  it('clears onboarding, account, pending-request state and observations when reload discovers a lock', async () => {
+    const runtime = createMockRuntime()
+    const service = createMockService({ runtime })
+    const client = createMockClient(service)
+    const lifecycle = createObservationLifecycle()
+    const controller = createWalletScopeController({
+      client,
+      writeCoordinator: createWriteCoordinator(client),
+      lifecycle,
+      cleanup: createSensitiveCleanupRegistry(),
+      initialChainId: '1001',
+    })
+
+    expect(await controller.createSampleWallet({ kind: 'sample', sampleId: 'sampleA', walletType: 'full' })).toMatchObject({ status: 'completed' })
+    await controller.selectWallet(SAMPLE_FULL_WALLET_ID)
+    runtime.scheduleFault({ command: 'list_pending_requests', kind: 'drop' })
+    await controller.refreshPendingRequests()
+    expect(controller.getState().pendingRequestsStatus).toBe('unavailable')
+    expect(controller.getState().pendingRequestsError).not.toBeNull()
+
+    await controller.createWallet({
+      kind: 'sample',
+      sampleId: 'invalid-sample' as 'sampleA',
+      walletType: 'full',
+    })
+    expect(controller.getState().onboardingError).not.toBeNull()
+
+    let detachCount = 0
+    lifecycle.register(() => { detachCount += 1 })
+    const locked = await client.lockWallet(
+      { walletId: SAMPLE_FULL_WALLET_ID },
+      { idempotencyKey: 'idem-t158-reload-lock' },
+    )
+    expect(locked.ok).toBe(true)
+    await controller.reloadSelectedWallet()
+
+    const state = controller.getState()
+    expect(state.session.wallet?.kind).toBe('locked')
+    expect(state.lastOnboarded).toBeNull()
+    expect(state.account).toBeNull()
+    expect(state.accountError).toBeNull()
+    expect(state.pendingRequests).toEqual([])
+    expect(state.pendingRequestsStatus).toBe('idle')
+    expect(state.pendingRequestsError).toBeNull()
+    expect(state.onboardingError).toBeNull()
+    expect(detachCount).toBe(1)
+  })
+
+  it('clears all locked-wallet state and observations when resume discovers a lock', async () => {
+    const service = createMockService()
+    const client = createMockClient(service)
+    const lifecycle = createObservationLifecycle()
+    const controller = createWalletScopeController({
+      client,
+      writeCoordinator: createWriteCoordinator(client),
+      lifecycle,
+      cleanup: createSensitiveCleanupRegistry(),
+      initialChainId: '1001',
+    })
+
+    expect(await controller.createSampleWallet({ kind: 'sample', sampleId: 'sampleA', walletType: 'full' })).toMatchObject({ status: 'completed' })
+    await controller.selectWallet(SAMPLE_FULL_WALLET_ID)
+    let detachCount = 0
+    lifecycle.register(() => { detachCount += 1 })
+    const locked = await client.lockWallet(
+      { walletId: SAMPLE_FULL_WALLET_ID },
+      { idempotencyKey: 'idem-t158-resume-lock' },
+    )
+    expect(locked.ok).toBe(true)
+    const lockedSnapshot = await client.getWallet({ walletId: SAMPLE_FULL_WALLET_ID })
+    expect(lockedSnapshot.ok && lockedSnapshot.result.kind).toBe('locked')
+
+    expect(await controller.handleResume(async () => true)).toBe('blockedLockOrScope')
+    const state = controller.getState()
+    expect(state.session.wallet?.kind).toBe('locked')
+    expect(state.lastOnboarded).toBeNull()
+    expect(state.account).toBeNull()
+    expect(state.accountError).toBeNull()
+    expect(state.pendingRequests).toEqual([])
+    expect(state.pendingRequestsStatus).toBe('idle')
+    expect(state.pendingRequestsError).toBeNull()
+    expect(state.onboardingError).toBeNull()
+    expect(detachCount).toBe(1)
+  })
+})
+
+describe('Unresolved onboarding and account-selection reconciliation (T159)', () => {
+  it('releases local onboarding holds after dropped-before-accept replies and permits an explicit retry', async () => {
+    const runtime = createMockRuntime()
+    const service = createMockService({ runtime })
+    const client = createMockClient(service)
+    const coordinator = createWriteCoordinator(client)
+    const controller = createWalletScopeController({
+      client,
+      writeCoordinator: coordinator,
+      lifecycle: createObservationLifecycle(),
+      cleanup: createSensitiveCleanupRegistry(),
+      initialChainId: '1001',
+    })
+
+    runtime.scheduleFault({ command: 'create_wallet', kind: 'drop' })
+    expect(await controller.createSampleWallet({ kind: 'sample', sampleId: 'sampleA', walletType: 'full' })).toBeNull()
+    expect(coordinator.listTrackedWrites().some(write => write.command === 'create_wallet')).toBe(false)
+    expect(controller.getState().onboardingError).not.toBeNull()
+    expect(await controller.createSampleWallet({ kind: 'sample', sampleId: 'sampleA', walletType: 'full' })).toMatchObject({ status: 'completed' })
+
+    runtime.scheduleFault({ command: 'import_wallet', kind: 'drop' })
+    expect(await controller.importSampleWallet({ kind: 'sample', sampleId: 'sampleB', walletType: 'viewOnly' })).toBeNull()
+    expect(coordinator.listTrackedWrites().some(write => write.command === 'import_wallet')).toBe(false)
+    expect(controller.getState().onboardingError).not.toBeNull()
+    expect(await controller.importSampleWallet({ kind: 'sample', sampleId: 'sampleB', walletType: 'viewOnly' })).toMatchObject({ status: 'completed' })
+  })
+
+  it('does not verify an unchanged prior account after a dropped account change and releases the local hold', async () => {
+    const runtime = createMockRuntime()
+    const service = createMockService({ runtime })
+    const client = createMockClient(service)
+    const coordinator = createWriteCoordinator(client)
+    const controller = createWalletScopeController({
+      client,
+      writeCoordinator: coordinator,
+      lifecycle: createObservationLifecycle(),
+      cleanup: createSensitiveCleanupRegistry(),
+      initialChainId: '1001',
+    })
+    await controller.selectWallet(SAMPLE_FULL_WALLET_ID)
+    expect(await controller.selectPublicAccount({ kind: 'sample', accountId: 'sample-acct-a' })).toBe(true)
+    expect(controller.getState().account).toMatchObject({ kind: 'linked', accountId: 'sample-acct-a' })
+    service.setCapabilities({
+      ...service.getCapabilitiesSnapshot(),
+      interactions: 'protected',
+      publicSigning: 'protected',
+    })
+
+    runtime.scheduleFault({ command: 'select_public_account', kind: 'drop' })
+    expect(await controller.selectPublicAccount({ kind: 'protected', purpose: 'selectAccount' })).toBe(false)
+    expect(controller.getState().account).toMatchObject({ kind: 'linked', accountId: 'sample-acct-a' })
+    expect(coordinator.listTrackedWrites().some(write => write.command === 'select_public_account')).toBe(false)
+
+    expect(await controller.selectPublicAccount({ kind: 'protected', purpose: 'selectAccount' })).toBe(true)
+    expect(controller.getState().account).toMatchObject({ kind: 'linked', accountId: 'sample-acct-a-selected' })
+  })
+
+  it('surfaces suppressed onboarding feedback while the original write is in flight', async () => {
+    const runtime = createMockRuntime()
+    const service = createMockService({ runtime })
+    const client = createMockClient(service)
+    const controller = createWalletScopeController({
+      client,
+      writeCoordinator: createWriteCoordinator(client),
+      lifecycle: createObservationLifecycle(),
+      cleanup: createSensitiveCleanupRegistry(),
+      initialChainId: '1001',
+    })
+
+    runtime.scheduleFault({ command: 'create_wallet', kind: 'delay', releaseOnManual: true })
+    const original = controller.createSampleWallet({ kind: 'sample', sampleId: 'sampleA', walletType: 'full' })
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(await controller.createSampleWallet({ kind: 'sample', sampleId: 'sampleB', walletType: 'viewOnly' })).toBeNull()
+    expect(controller.getState().onboardingError).not.toBeNull()
+
+    runtime.releaseNextDelayed()
+    expect(await original).toBeNull()
+    await controller.refreshWallets()
+    expect(controller.getState().wallets.length).toBeGreaterThan(0)
+  })
+
+  it('completes mock account disconnection before delivering the wallet refresh notice', async () => {
+    const service = createMockService()
+    const client = createMockClient(service)
+    const controller = createWalletScopeController({
+      client,
+      writeCoordinator: createWriteCoordinator(client),
+      lifecycle: createObservationLifecycle(),
+      cleanup: createSensitiveCleanupRegistry(),
+      initialChainId: '1001',
+    })
+    await controller.selectWallet(SAMPLE_FULL_WALLET_ID)
+
+    let refresh = Promise.resolve()
+    const detach = client.onRefresh(notice => {
+      if (notice.topic === 'wallet') refresh = controller.handleWalletRefreshNotice()
+    })
+    expect(await controller.selectPublicAccount({ kind: 'disconnect' })).toBe(true)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    await refresh
+    detach()
+
+    expect(controller.getState().session.lockState).toBe('unlocked')
+    expect(controller.getState().account).toEqual({ kind: 'absent' })
   })
 })

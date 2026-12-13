@@ -293,8 +293,7 @@ export function handleSubmitOperation(
     intent.kind === 'shield' ? op.quote.beneficiary ?? funds.beneficiary ?? 'self' : undefined
   const selfShield = intent.kind === 'shield' && beneficiary === 'self'
   const balances = selfShield ? privateRecord(store, scope) : undefined
-  const row = balances?.assets.find(a => a.assetId === intent.assetId)
-  if (selfShield && (!row || !balances || balances.unavailable)) return notReady
+  if (selfShield && (!balances || balances.unavailable)) return notReady
 
   const outcome = store.takeSubmissionOutcome()
   const attributionId = intent.kind === 'shield' ? shieldAttributionId(op.operationId) : undefined

@@ -135,6 +135,56 @@ describe('Activity browsing, details, scanned records, and progress observation 
     expect(document.querySelector('[data-status-kind="empty"]')).not.toBeNull()
   })
 
+  it('keeps pending requests and scanned receipts visible when operation listing fails with zero operations (T162)', () => {
+    const pendingRequest: PendingRequest = {
+      recoveryRef: 'rec-t162-operations-error',
+      category: 'write',
+      command: 'create_operation',
+      state: 'unresolved',
+      blockedScope: { kind: 'network', scope: FULL_SCOPE },
+      nextAction: 'reconcile',
+      updatedAt: '2026-12-13T10:00:00Z',
+      revision: '1',
+    }
+    const scanned: Transaction = {
+      transactionId: 'tx-t162-independent',
+      scope: FULL_SCOPE,
+      role: 'receive',
+      source: 'scanned',
+      value: { chainId: SAMPLE_CHAIN_ID, assetId: SAMPLE_ASSET_SUSD.assetId, units: '1000000' },
+      state: 'included',
+      updatedAt: '2026-12-13T10:00:00Z',
+      revision: '1',
+    }
+
+    render(
+      <ActivityList
+        operations={[]}
+        operationsHasMore={false}
+        operationsLoading={false}
+        operationsError={{ code: 'unavailable', message: 'refresh', retry: 'readAgain' }}
+        stateFilter="all"
+        onStateFilterChange={() => {}}
+        onLoadMoreOperations={() => {}}
+        transactions={[scanned]}
+        pendingRequests={[pendingRequest]}
+        selectedOperationId={null}
+        selectedTransactionId={null}
+        onSelectOperation={() => {}}
+        onSelectTransaction={() => {}}
+        onRefresh={() => {}}
+        locked={false}
+        assets={SAMPLE_ASSETS}
+        gasAsset={SAMPLE_GAS_ASSET}
+      />,
+    )
+
+    expect(screen.getByRole('region', { name: /pending recovery requests/i })).toHaveTextContent('rec-t162-operations-error')
+    expect(screen.getByRole('region', { name: /scanned receipts and independent transactions/i })).toHaveTextContent('tx-t162-independent')
+    expect(screen.getByRole('alert')).toHaveTextContent(/unavailable|try again|refresh/i)
+    expect(document.querySelector('[data-status-kind="unavailable"]')).toBeNull()
+  })
+
   it('renders independent scanned receipts, fees, change (not income), and reversals without inventing a local operation', async () => {
     const user = userEvent.setup()
     const scannedReceipt: Transaction = {
@@ -505,5 +555,55 @@ describe('Activity browsing, details, scanned records, and progress observation 
 
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent(/denied|permission|not permitted/i)
+  })
+})
+
+
+describe('Activity cancellation reconciliation (T148)', () => {
+  it('clears an unresolved cancel write only after cancelled state, zero holds and balances are reread', async () => {
+    const user = userEvent.setup()
+    const runtime = createMockRuntime()
+    const service = createMockService({ runtime })
+    const client = createMockClient(service)
+    const coordinator = createWriteCoordinator(client)
+    const onRefreshBalances = vi.fn()
+    const operationId = preparedOperationIds(SAMPLE_FULL_WALLET_ID).proving
+    const balancesBefore = await client.getPrivateBalances({ scope: FULL_SCOPE })
+    expect(balancesBefore.ok).toBe(true)
+    runtime.scheduleFault({ command: 'cancel_operation', kind: 'drop', afterAccept: true })
+
+    render(
+      <Activity
+        client={client}
+        coordinator={coordinator}
+        scope={FULL_SCOPE}
+        generation={1}
+        assets={SAMPLE_ASSETS}
+        gasAsset={SAMPLE_GAS_ASSET}
+        permissions={FULL_PERMISSIONS}
+        gates={demoGates(service)}
+        locked={false}
+        pendingRequests={[]}
+        pendingRequestsError={null}
+        onRefreshBalances={onRefreshBalances}
+        onRefreshPendingRequests={async () => true}
+      />,
+    )
+
+    await user.click(await screen.findByRole('button', { name: new RegExp(operationId) }))
+    const details = await screen.findByRole('region', { name: /operation details/i })
+    await user.click(await within(details).findByRole('button', { name: /cancel operation/i }))
+
+    await waitFor(() => {
+      expect(coordinator.listTrackedWrites().some(write => write.command === 'cancel_operation')).toBe(false)
+    })
+    expect(onRefreshBalances).toHaveBeenCalled()
+    const balances = await client.getPrivateBalances({ scope: FULL_SCOPE })
+    expect(balances.ok).toBe(true)
+    if (balances.ok && balancesBefore.ok) {
+      const reservedTotal = (items: typeof balances.result.assets) =>
+        items.reduce((total, asset) => total + BigInt(asset.reserved), 0n)
+      expect(reservedTotal(balances.result.assets)).toBeLessThan(reservedTotal(balancesBefore.result.assets))
+    }
   })
 })

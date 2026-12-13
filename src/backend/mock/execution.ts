@@ -145,6 +145,10 @@ export function checkExecution(
   const network = store.networks.get(chainId)
   if (!network?.status.available || network.status.chainId !== chainId) return unavailable
   const gasAssetId = network.status.gasAsset.assetId
+  const gasAssetValid =
+    network.status.gasAsset.chainId === chainId &&
+    isCanonicalUInt(network.status.gasAsset.decimals) &&
+    BigInt(network.status.gasAsset.decimals) <= 18n
   const asset = network.assets.find(a => a.chainId === chainId && a.assetId === assetId)
   if (
     !asset ||
@@ -202,13 +206,28 @@ export function checkExecution(
     if (!caps.methods.includes(intent.method) || !network.status.methods.includes(intent.method)) {
       return unsupported
     }
-    if (
-      intent.kind === 'transfer' &&
-      intent.senderVisibility !== undefined &&
-      network.status.senderVisibility !== undefined &&
-      !network.status.senderVisibility.includes(intent.senderVisibility)
-    ) {
-      return unsupported
+    if (intent.kind === 'transfer') {
+      if (
+        intent.senderVisibility !== undefined &&
+        (network.status.senderVisibility === undefined ||
+          !network.status.senderVisibility.includes(intent.senderVisibility))
+      ) {
+        return unsupported
+      }
+      if (
+        quote?.senderVisibility !== undefined &&
+        network.status.senderVisibility !== undefined &&
+        !network.status.senderVisibility.includes(quote.senderVisibility)
+      ) {
+        return changed
+      }
+      if (
+        intent.senderVisibility !== undefined &&
+        quote !== undefined &&
+        quote.senderVisibility !== intent.senderVisibility
+      ) {
+        return changed
+      }
     }
     if (intent.feeAssetId !== undefined) {
       if (intent.method !== 'broadcaster') return invalid
@@ -281,6 +300,7 @@ export function checkExecution(
     intent.method === 'selfRelay' ||
     publicDebits.length > 0
   if (!needsPublicAccount) return funds
+  if (!gasAssetValid) return unsupported
 
   const accountId =
     intent.kind === 'shield'

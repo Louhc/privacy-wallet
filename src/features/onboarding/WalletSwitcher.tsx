@@ -102,7 +102,7 @@ export function WalletSwitcher({
           <StatusView
             kind="empty"
             title="No wallets yet"
-            description="Use the available service-managed or demo onboarding controls to begin."
+            description="Use the available wallet creation or restore controls to begin."
           />
         ) : (
           <ul className="pw-wallet-list">
@@ -178,10 +178,12 @@ export function WalletSwitcher({
             </div>
           </dl>
 
-          <ReceiveAddresses
-            addresses={unlockedWallet.addresses}
-            canReceive={effectivePermissions.has('receive')}
-          />
+          {effectivePermissions.has('view') || effectivePermissions.has('receive') ? (
+            <ReceiveAddresses
+              addresses={unlockedWallet.addresses}
+              canReceive={effectivePermissions.has('receive')}
+            />
+          ) : null}
 
           <section
             className="pw-subsection"
