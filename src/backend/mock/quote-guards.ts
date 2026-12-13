@@ -166,6 +166,7 @@ export function checkQuote(
       ) {
         return changed
       }
+      const configuredFeeUnits = activeBroadcaster.feeUnitsByAsset?.[quote.broadcaster.feeAssetId]
       for (const fee of quote.fees) {
         if (fee.category !== 'submission') continue
         if (fee.value.assetId !== quote.broadcaster.feeAssetId) return changed
@@ -174,6 +175,18 @@ export function checkQuote(
           !areDestinationsEqual(fee.recipient, activeBroadcaster.feeRecipient)
         ) {
           return changed
+        }
+        if (configuredFeeUnits !== undefined) {
+          let expectedUnits = configuredFeeUnits
+          if (
+            quote.broadcaster.feeAssetId === intent.assetId &&
+            quote.amountMode === 'fundingTotal'
+          ) {
+            const amount = BigInt(intent.units)
+            const cap = BigInt(configuredFeeUnits)
+            expectedUnits = (amount > 1n ? (amount > cap ? cap : amount - 1n) : 0n).toString()
+          }
+          if (fee.value.units !== expectedUnits) return changed
         }
       }
     } else if (quote.broadcaster !== undefined) {

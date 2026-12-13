@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import type { Operation, Scope } from '../../src/backend/client'
+import {
+  createWriteCoordinator,
+  type Operation,
+  type PendingRequest,
+  type Scope,
+  type Transaction,
+} from '../../src/backend/client'
 import { createMockRuntime } from '../../src/backend/mock/runtime'
 import { createMockClient, createMockService } from '../../src/backend/mock/service'
 import {
@@ -7,11 +13,22 @@ import {
   SAMPLE_ASSET_SUSD,
   SAMPLE_CHAIN_ID,
 } from '../../src/backend/mock/fixtures/holdings'
-import { SAMPLE_FULL_WALLET_ID } from '../../src/backend/mock/fixtures/wallets'
-import { applyVersionedSnapshot } from '../../src/session/records'
+import {
+  SAMPLE_FULL_WALLET_ID,
+  SAMPLE_VIEW_ONLY_WALLET_ID,
+} from '../../src/backend/mock/fixtures/wallets'
+import { createSensitiveCleanupRegistry } from '../../src/session/privacy'
+import { applyVersionedSnapshot, createObservationLifecycle } from '../../src/session/records'
+import { createPaymentRecovery } from '../../src/session/recovery'
+import { createWalletScopeController } from '../../src/session/wallet-scope'
 
 const FULL_SCOPE: Scope = {
   walletId: SAMPLE_FULL_WALLET_ID,
+  chainId: SAMPLE_CHAIN_ID,
+}
+
+const VIEW_ONLY_SCOPE: Scope = {
+  walletId: SAMPLE_VIEW_ONLY_WALLET_ID,
   chainId: SAMPLE_CHAIN_ID,
 }
 
@@ -260,5 +277,231 @@ describe('Prepared operation recovery, transactions, cancellation, and reversals
 
     runtime.releaseNextDelayed()
     await submitPromise
+  })
+})
+
+describe('US5 Scanned records, change vs income, pre-ID holds, and denied cross-wallet resolution (T090)', () => {
+  it('tracks independent scanned receipts without fabricating operations, separates change from income, and updates balances on reversal', async () => {
+    const service = createMockService()
+    const client = createMockClient(service)
+
+    const opsBefore = await client.listOperations({
+      scope: FULL_SCOPE,
+      filters: { kind: 'browse' },
+      page: { limit: 50 },
+    })
+    expect(opsBefore.ok).toBe(true)
+    const opCountBefore =
+      opsBefore.ok && opsBefore.result.kind === 'page' ? opsBefore.result.page.items.length : 0
+
+    const balBefore = await client.getPrivateBalances({ scope: FULL_SCOPE })
+    expect(balBefore.ok).toBe(true)
+    if (!balBefore.ok) throw new Error('expected private balances before')
+    const susdBefore = balBefore.result.assets.find(a => a.assetId === SAMPLE_ASSET_SUSD.assetId)!
+
+    // Independent scanned incoming receipt without an operationId
+    const scannedReceipt: Transaction = {
+      transactionId: 'tx-scanned-only-recv-1',
+      attributionId: 'attr-scanned-only-recv-1',
+      scope: FULL_SCOPE,
+      role: 'receive',
+      source: 'scanned',
+      value: { chainId: SAMPLE_CHAIN_ID, assetId: SAMPLE_ASSET_SUSD.assetId, units: '2500000' },
+      state: 'confirmed',
+      hash: 'sample-hash-scanned-only-recv',
+      confirmations: '4',
+      updatedAt: '2026-12-13T10:00:00Z',
+      revision: '1',
+    }
+    service.recordTransaction(scannedReceipt, { attachToOperation: false, emitRefresh: true })
+
+    // Independent scanned change record without an operationId: must NOT count as income
+    const scannedChange: Transaction = {
+      transactionId: 'tx-scanned-only-change-1',
+      scope: FULL_SCOPE,
+      role: 'change',
+      source: 'scanned',
+      value: { chainId: SAMPLE_CHAIN_ID, assetId: SAMPLE_ASSET_SUSD.assetId, units: '7000000' },
+      change: { chainId: SAMPLE_CHAIN_ID, assetId: SAMPLE_ASSET_SUSD.assetId, units: '7000000' },
+      state: 'confirmed',
+      updatedAt: '2026-12-13T10:01:00Z',
+      revision: '1',
+    }
+    service.recordTransaction(scannedChange, { attachToOperation: false, emitRefresh: true })
+
+    // Zero new operations fabricated
+    const opsAfter = await client.listOperations({
+      scope: FULL_SCOPE,
+      filters: { kind: 'browse' },
+      page: { limit: 50 },
+    })
+    expect(opsAfter.ok).toBe(true)
+    if (opsAfter.ok && opsAfter.result.kind === 'page') {
+      expect(opsAfter.result.page.items.length).toBe(opCountBefore)
+    }
+
+    // Both independent transactions appear in list_transactions with no operationId
+    const txList = await client.listTransactions({ scope: FULL_SCOPE, page: { limit: 50 } })
+    expect(txList.ok).toBe(true)
+    if (!txList.ok) throw new Error('expected list_transactions ok')
+    const foundRecv = txList.result.items.find(t => t.transactionId === scannedReceipt.transactionId)
+    const foundChange = txList.result.items.find(t => t.transactionId === scannedChange.transactionId)
+    expect(foundRecv?.operationId).toBeUndefined()
+    expect(foundRecv?.source).toBe('scanned')
+    expect(foundRecv?.role).toBe('receive')
+    expect(foundChange?.operationId).toBeUndefined()
+    expect(foundChange?.role).toBe('change')
+
+    // Only the receive receipt increased spendable by 2.5 SUSD; change did NOT count as income
+    const balAfterReceipt = await client.getPrivateBalances({ scope: FULL_SCOPE })
+    expect(balAfterReceipt.ok).toBe(true)
+    if (!balAfterReceipt.ok) throw new Error('expected private balances after receipt')
+    const susdAfterReceipt = balAfterReceipt.result.assets.find(
+      a => a.assetId === SAMPLE_ASSET_SUSD.assetId,
+    )!
+    expect(BigInt(susdAfterReceipt.spendable)).toBe(BigInt(susdBefore.spendable) + 2_500_000n)
+
+    // Reversing the scanned receipt bumps its revision and deducts its prior credit from private balances
+    const reversed = service.reverseTransaction(scannedReceipt.transactionId, { emitRefresh: true })
+    expect(reversed?.state).toBe('reversed')
+    expect(BigInt(reversed!.revision)).toBeGreaterThan(BigInt(scannedReceipt.revision))
+
+    const balAfterReversal = await client.getPrivateBalances({ scope: FULL_SCOPE })
+    expect(balAfterReversal.ok).toBe(true)
+    if (!balAfterReversal.ok) throw new Error('expected private balances after reversal')
+    const susdAfterReversal = balAfterReversal.result.assets.find(
+      a => a.assetId === SAMPLE_ASSET_SUSD.assetId,
+    )!
+    expect(BigInt(susdAfterReversal.spendable)).toBe(BigInt(susdBefore.spendable))
+  })
+
+  it('rediscovers pre-ID holds after restart without client keys, blocks competing writes, and denies cross-wallet resolution', async () => {
+    const runtime = createMockRuntime()
+    const service = createMockService({ runtime })
+    service.preparePrivateSpend(FULL_SCOPE)
+    const client = createMockClient(service)
+
+    const pendingRecord: PendingRequest = {
+      recoveryRef: 'rec-preid-hold-1',
+      category: 'write',
+      command: 'create_operation',
+      state: 'unresolved',
+      blockedScope: {
+        kind: 'network',
+        scope: FULL_SCOPE,
+        reserved: [
+          { chainId: SAMPLE_CHAIN_ID, assetId: SAMPLE_ASSET_SUSD.assetId, units: '2000000' },
+        ],
+      },
+      nextAction: 'reconcile',
+      updatedAt: runtime.nowUtc(),
+      revision: '1',
+    }
+    service.recordPendingRequest(pendingRecord, { applyHolds: true })
+
+    // Wallet-scoped discovery returns the pre-ID pending request and holds
+    const listed = await client.listPendingRequests({
+      context: { kind: 'wallet', walletId: FULL_SCOPE.walletId, chainId: FULL_SCOPE.chainId },
+      page: { limit: 10 },
+    })
+    expect(listed.ok).toBe(true)
+    if (!listed.ok) throw new Error('expected listPendingRequests ok')
+    expect(listed.result.items).toHaveLength(1)
+    expect(listed.result.items[0]?.recoveryRef).toBe('rec-preid-hold-1')
+    expect(listed.result.items[0]?.blockedScope).toEqual(pendingRecord.blockedScope)
+
+    // Competing payment estimation is blocked by the service while pre-ID hold is unresolved
+    const competingEstimate = await client.estimateOperation({
+      intent: {
+        kind: 'transfer',
+        scope: FULL_SCOPE,
+        assetId: SAMPLE_ASSET_SUSD.assetId,
+        units: '1000000',
+        destination: {
+          kind: 'private',
+          applicability: 'universal',
+          value: '0zk1sample-universal-recipient',
+        },
+        method: 'broadcaster',
+      },
+    })
+    expect(competingEstimate.ok).toBe(false)
+    if (!competingEstimate.ok) {
+      expect(competingEstimate.error.code).toBe('conflict')
+    }
+
+    // Cross-wallet resolution via list_pending_requests and list_operations(recoveryRef) MUST be denied
+    const crossWalletPending = await client.listPendingRequests({
+      context: {
+        kind: 'wallet',
+        walletId: VIEW_ONLY_SCOPE.walletId,
+        chainId: VIEW_ONLY_SCOPE.chainId,
+        recoveryRef: 'rec-preid-hold-1',
+      },
+      page: { limit: 10 },
+    })
+    expect(crossWalletPending.ok).toBe(false)
+    if (!crossWalletPending.ok) {
+      expect(crossWalletPending.error.code).toBe('denied')
+    }
+
+    const crossWalletLookup = await client.listOperations({
+      scope: VIEW_ONLY_SCOPE,
+      filters: { kind: 'recoveryRef', recoveryRef: 'rec-preid-hold-1' },
+      page: { limit: 1 },
+    })
+    expect(crossWalletLookup.ok).toBe(false)
+    if (!crossWalletLookup.ok) {
+      expect(crossWalletLookup.error.code).toBe('denied')
+    }
+
+    // Onboarding context MUST NOT resolve a wallet financial recoveryRef
+    const onboardingLeak = await client.listPendingRequests({
+      context: { kind: 'onboarding', recoveryRef: 'rec-preid-hold-1' },
+      page: { limit: 10 },
+    })
+    expect(onboardingLeak.ok).toBe(false)
+    if (!onboardingLeak.ok) {
+      expect(onboardingLeak.error.code).toBe('denied')
+    }
+
+    // Fresh UI client with zero saved keys rediscovers pre-ID hold on wallet authentication
+    const freshCoordinator = createWriteCoordinator(client)
+    const freshWalletScope = createWalletScopeController({
+      client,
+      writeCoordinator: freshCoordinator,
+      lifecycle: createObservationLifecycle(),
+      cleanup: createSensitiveCleanupRegistry(),
+      initialChainId: SAMPLE_CHAIN_ID,
+    })
+    await freshWalletScope.selectWallet(FULL_SCOPE.walletId)
+    expect(freshWalletScope.getState().pendingRequests).toHaveLength(1)
+
+    const freshRecovery = createPaymentRecovery(
+      client,
+      freshCoordinator,
+      FULL_SCOPE,
+      () => freshWalletScope.getState().session.lockState === 'unlocked',
+    )
+    expect(freshRecovery.blocked()).toBe(true)
+    expect(freshRecovery.canEstimate()).toBe(false)
+
+    // Unknown recoveryRef returns unresolved (never inferring notAccepted from a missing record)
+    const missingLookup = await freshRecovery.reconcileByRecoveryRef('rec-missing-never-existed')
+    expect(missingLookup.kind).toBe('unresolved')
+
+    // Resolving the pre-ID pending request to an authoritative operation returns found
+    const targetOp = service.listOperationRecords(FULL_SCOPE)[0]!
+    service.resolvePendingRequest('rec-preid-hold-1', {
+      state: 'resolved',
+      nextAction: 'readOperation',
+      resultRef: { kind: 'operation', scope: FULL_SCOPE, operationId: targetOp.operationId },
+      clearBlockedHolds: true,
+    })
+    const resolved = await freshRecovery.reconcileByRecoveryRef('rec-preid-hold-1')
+    expect(resolved.kind).toBe('found')
+    if (resolved.kind === 'found') {
+      expect(resolved.operation.operationId).toBe(targetOp.operationId)
+    }
   })
 })

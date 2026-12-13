@@ -498,3 +498,121 @@ accessibility/pagination/privacy suites, Windows WebView2 smoke tests and the un
 frozen acceptance gate remain Phase 7–12 work (`T081–T124`, `T135–T137`). T125 and T126
 checkboxes in `tasks.md` remain unchecked from prior sessions outside this requested range.
 T132, T133 and T134 are complete and marked in `tasks.md`.
+
+
+
+## 2026-12-13 — Phase 7 private spend tests and service transitions (T081, T084)
+
+Windows x64, Node v24, npm, Vitest. Executed only the requested `T081` and `T084`
+subset; `T082`, `T083`, and `T085–T089` remain open and untouched. `tests/unit/private-spend.test.ts`
+(T081) was written first and confirmed failing before implementing T084. Two legacy
+Phase 5 pre-FR-022 assertions (`tests/unit/execution-records.test.ts` and
+`tests/unit/payment-guards.test.ts`) were aligned to the FR-022 requirement that
+`privateSpend` authorization precedes `start_proving`. No wire schema, generated
+file, native adapter, or Rust file changed.
+
+| Scope | Outcome | Evidence |
+| --- | --- | --- |
+| T081 pre-implementation TDD red state | Failed (expected TDD red) | `npm test -- tests/unit/private-spend.test.ts` exited 1 with 0 unhandled errors before T084 implementation. |
+| T081 / T084 private spend service transitions | Pass | `npm test -- tests/unit/private-spend.test.ts` passed. Verified single 10-unit input paying 3 (holding 10, 0 spendable, 7 expected change, zero internal input IDs on wire), competing spends and atomic multi-asset rollback, separate whole fee inputs for Broadcaster without a linked public signer, unavailable change across proving/submission/ineligible settlement until promoted eligible, PPOI/sync/resource gating, view-only denial despite a linked public signer, `privateSpend` authorization required before `start_proving`, separate post-proof `publicSign` for `selfRelay`, expiry/method/fee-schedule/destination/scope rechecks during proof, and retained whole-input holds on uncertain broadcast even past expiry. |
+| Full Vitest regression (unit, component, contract) | Pass | `npm test` passed all 24 files with 0 unhandled errors. |
+| Static, boundary and contract drift checks | Pass | `npm run lint` (0 warnings), `npm run typecheck`, `npm run test:setup` (4/4), and `npm run contracts:check` (0 drift) passed. |
+| Frontend builds | Pass | `npm run build` (`dist/native/`) and `npm run build:demo` (`dist/demo/`) passed (existing Vite >500 kB chunk advisory). |
+| Browser E2E journeys | Not Run | No UI screens or browser specs were modified in the T081/T084 backend-transition subset (`T082–T083`, `T085–T089` remain open). |
+| Rust mappings and desktop shell | Not Run | No Rust source, wire schema, generated type, capability grant, or shell file changed. |
+| Real service | Out of Scope | Only the in-memory fictitious mock service (`src/backend/mock/`) was exercised. |
+| Cryptography | Out of Scope | No real key custody, signing, PPOI checks, or zero-knowledge proving occurred. |
+| On-chain | Out of Scope | No RPC, broadcast, settlement, or real funds were used. |
+
+**Remaining gaps**: Phase 7 remains open for `T082`, `T083`, and `T085–T089`
+(review/method/form/progress/flow UI and E2E journeys). `T081` and `T084` are complete
+and marked `[X]` in `tasks.md`.
+
+
+
+## 2026-12-13 — Phase 7 private payment review, forms, proof progress and flows (T082–T083, T085–T089)
+
+Windows x64, Node v24.21.0, npm 11.19.0, Vitest 4.1.11 and Playwright Chromium.
+Executed only T082–T083 and T085–T089, building on the completed local T081/T084
+service work. T082 and T083 were written first and failed for the missing payment
+controls and demo fixtures. No wire schema, generated file, native adapter or Rust
+file changed.
+
+| Scope | Outcome | Evidence |
+| --- | --- | --- |
+| T082/T083 pre-implementation TDD red state | Failed (expected TDD red) | `npm test -- tests/component/payment-review.test.tsx` failed with zero unhandled errors because the payment modules were absent. After both frontend builds, the initial desktop Story 4 run failed 4/4 because the required demo controls and flows were absent. |
+| Submission, destination and review controls (T085–T087) | Pass | `tests/component/payment-review.test.tsx` verifies capability-driven methods, fee-token selection, Broadcaster without a linked signer, Self-Relay public payer/linkage requirements, universal/restricted/manual addresses with service-side validation, exact private funds/fees/readiness/permission gates, per-source debits, recipient net, fee recipient, selected actor, sender visibility, metadata risk and no anonymity claim. Every edit invalidates the old draft, quote and consent; no silent method fallback occurs. |
+| Proof and integrated flows (T088–T089) | Pass | `src/features/payments/{ProofProgress,PaymentFlow}.tsx` use keyed `start_proving`, actual stage/sequence/optional measured percent, stale-frame suppression and keyboard-safe observation dismissal without cancellation. Both flows follow `allowedNext`: `privateSpend` before proof, whole-input holds and unavailable expected change, separate post-proof `publicSign` for Self-Relay, explicit submission, quote-specific resource preparation and safe failures. |
+| Story 4 browser journeys | Pass | `npm run test:e2e -- tests/e2e/us4-payments.spec.ts` passed 8/8 at 1280×800 and 800×600. All four transfer/unshield and Broadcaster/Self-Relay combinations completed offline. Negative journeys cover wrong address type/network, unavailable method, insufficient payment/fee funds, revoked permission, declined spending authorization, pre-creation and during-proof expiry, and changed Broadcaster fees with retained holds. |
+| Full Vitest regression | Pass | `npm test` passed all 24 files with zero unhandled errors, including contract, shared payment, Shield, recovery and the new private-spend/review suites. |
+| Static, setup and generated drift checks | Pass | `npm run lint`, `npm run typecheck`, `npm run test:setup` (4/4) and `npm run contracts:check` passed with zero generated drift. |
+| Frontend builds and complete browser regression | Pass | `npm run build:demo` and `npm run build` passed with Vite's existing chunk-size advisory. `npm run test:e2e` passed 38/38 across both viewports, including startup, lifecycle, holdings, Shield and Story 4. |
+| Rust mappings and interactive desktop shell | Not Run | No Rust source, wire schema, generated type, shell command or capability grant changed. Browser transport replay is frontend compatibility evidence only; no WebView2 launch was performed. |
+| Real service | Out of Scope | Only the fictitious in-memory mock and existing independent native IPC fixtures were exercised. Real native payment handlers remain unverified. |
+| Cryptography | Out of Scope | No real custody, signing, PPOI proof generation or zero-knowledge proving occurred. |
+| On-chain | Out of Scope | No RPC, broadcast, settlement or real funds were used. |
+
+T082–T083 and T085–T089 are complete and marked `[X]` in `tasks.md`. Phase 7 is
+complete. Activity/recovery UI, contacts/preferences, cross-story acceptance and
+unchanged-bundle gates remain open in Phases 8–12.
+
+
+## 2026-12-13 — Phase 8 activity browsing, progress observation, and cold-restart recovery (T090–T095)
+
+Windows x64, Node v24.21.0, npm 11.19.0, PowerShell 7.7.1, Vitest 4.1.11 and Playwright Chromium.
+Executed only the requested Phase 8 range `T090–T095`. T090 (`tests/unit/recovery.test.ts` and
+`tests/component/activity.test.tsx`) and T091 (`tests/e2e/us5-recovery.spec.ts` and
+`tests/e2e/native-recovery.spec.ts`) were written first; T090 was confirmed failing before
+implementing T092–T095. Existing independent native transport fixtures in
+`tests/e2e/native-lifecycle.spec.ts` and `tests/e2e/us3-shield.spec.ts` were extended to answer
+the IPC `0.3.0` `list_pending_requests` read that now executes on wallet authentication. No wire
+schema, generated file, native adapter, Rust source or shell capability grant changed.
+
+| Scope | Outcome | Evidence |
+| --- | --- | --- |
+| T090 pre-implementation TDD red state | Failed (expected TDD red) | `npm test -- tests/unit/recovery.test.ts tests/component/activity.test.tsx` exited 1 (both files failed, 0 unhandled errors) because activity components, `list_pending_requests` / `recoveryRef` mock resolution, and scanned-receipt reversal balance updates were absent. |
+| T092 backend recovery extensions and ActivityList | Pass | Extended `src/backend/mock/{transactions,operation-queries,recovery,execution,service}.ts` with independent scanned `receive`/`change` records, scanned-receipt balance attribution and reversal sync, authorized `list_pending_requests` and `list_operations(recoveryRef)` resolution (denying cross-wallet, cross-caller and onboarding-leak attempts), pre-ID hold blocking, and atomic post-receipt refresh flushing. Built `src/features/activity/ActivityList.tsx` with paged browsing, state filters, revision-aware stable deduplication, distinct locked/loading/unavailable/empty states, pending recovery display and scanned records separated from local operations. |
+| T093 OperationDetails and T094 useOperationProgress | Pass | Built `src/features/activity/OperationDetails.tsx` (quote/intent, reservations, progress, recovery actions, 0/1/multiple independent transactions, and independent scanned receipts/fees/change/reversals without inventing an operation) and `src/features/activity/useOperationProgress.ts` (current-channel sequence ordering, stale/duplicate suppression, late async listener disposal on exit, detach-without-cancel and `get_operation` re-read on return). Verified in `tests/component/activity.test.tsx` including keyboard navigation during stalled proof without fabricated percentages. |
+| T095 integrated Activity and cold-restart recovery wiring | Pass | Connected `src/features/activity/Activity.tsx`, `src/app/App.tsx`, `src/session/recovery.ts`, `src/session/wallet-scope.ts` and `src/backend/write-coordinator.ts` (plus `canReconcile()` and coordinator subscription in `PaymentFlow`/`ShieldFlow`). Authenticated unlock/selection rediscovers `list_pending_requests` fail-closed before enabling conflicting payment writes, including pre-ID holds with zero saved client keys. Verified balance refreshes on scanned receipts, cancellation, resumed proof, replacement and reversal, and no retry from missing records. |
+| Full Vitest regression (unit, component, contract) | Pass | `npm test` passed all 26 files (including `tests/unit/recovery.test.ts`, `tests/component/activity.test.tsx`, `tests/component/recovery-foundation.test.tsx`, and all contract/adapter/schema suites) with 0 unhandled errors. |
+| Static, boundary and IPC contract checks | Pass | `npm run lint` (0 warnings), `npm run typecheck`, `npm run test:setup` (4/4), `npm run contracts:check` (0 drift), and `npm run test:contract` (38 signatures, 20 reads, 18 writes, 8 drift mutations, 2 generator checks) all passed. |
+| Frontend builds and native isolation | Pass | `npm run build:demo` (`dist/demo/`) and `npm run build` (`dist/native/`) passed (existing Vite >500 kB chunk advisory). Case-sensitive scan of `dist/native/assets/*` found 0 matches for `__PW_DEMO_RUNTIME__`, `createMockService`, `MockWalletService`, `SampleOnboarding`, `sample-wallet-a`, or `remountFreshUi`. |
+| Browser E2E journeys (demo + independent native transport) | Pass | `npm run test:e2e` passed 46/46 across desktop (1280×800) and compact (800×600) viewports, including `tests/e2e/us5-recovery.spec.ts` (6/6: repeated clicks, lost creation reply + delayed lookup, detached observation, cancellation race, fresh unpersisted UI remount with zero browser storage and scanned receipt reversal) and `tests/e2e/native-recovery.spec.ts` (2/2: cold-restart fresh BrowserContext rediscovery of pre-ID holds without saved key, conflicting-write blocking, `recoveryRef` resolution, independent scanned receipt/change and reversal updating Activity + Overview). |
+| Rust mappings and interactive desktop shell | Not Run | No Rust source, wire schema, generated type, shell command or capability grant changed in T090–T095. Browser transport replay against `dist/native/` is frontend compatibility evidence only; no WebView2 launch was performed. |
+| Real service | Out of Scope | Only the fictitious in-memory mock service and independent native IPC test responders were exercised. Real native recovery and history handlers remain unverified. |
+| Cryptography | Out of Scope | No real custody, key handling, signing, PPOI checks or zero-knowledge proving occurred. |
+| On-chain | Out of Scope | No RPC, broadcast, settlement or real funds were used. |
+
+T090–T095 are complete and marked `[X]` in `tasks.md`. Phase 8 is complete. Contacts/preferences
+(Phase 9), polish/accessibility/privacy convergence, desktop shell launch and the unchanged-bundle
+acceptance gate remain open in Phases 9–12.
+
+
+
+## 2026-12-13 — Phase 9 contacts and preferences (T096–T106)
+
+Windows x64, Node v24.21.0, npm 11.19.0, PowerShell 7.7.1, Vitest 4.1.11 and Playwright Chromium.
+Executed only the requested Phase 9 range T096–T106. The requirements checklist passed 16/16.
+The new unit, component and Story 6 browser tests were written first and failed for the missing
+contact/settings commands and controls. Existing IPC 0.3.0 contact/settings messages were reused;
+no schema, generated file, native adapter, Rust source or shell capability grant changed.
+
+| Scope | Outcome | Evidence |
+| --- | --- | --- |
+| T096–T098 pre-implementation TDD red state | Failed (expected TDD red) | `npm test -- tests/unit/contacts-settings.test.ts tests/component/contacts-settings.test.tsx` failed both files with zero unhandled errors. After the demo build, `npx playwright test tests/e2e/us6-contacts-preferences.spec.ts` failed 2/2 at both viewports while waiting for the missing Create contact action. |
+| Contact service and controls (T096–T099, T101–T103) | Pass | Wallet/caller/unlocked/action checks, nonblank labels, unique typed destinations, public/universal/restricted encoding and chain applicability, bounded pagination, current revisions, full replacement, conflict reload and explicit delete confirmation are implemented. Keyboard create/edit/delete and contact selection filter compatible destinations; selection copies the complete typed destination into the payment draft. |
+| Settings service, controls and session (T096–T100, T104–T105) | Pass | Wallet-scoped revisions, supported network/method validation, positive decimal-string auto-lock values, omitted-method clearing, confirmed-value preservation on rejection and keyed updates pass. Confirmed network changes rebind through wallet-scope invalidation; auto-lock uses the service clock; only currently supported preferred methods supply payment defaults. |
+| Reviewed destination immutability (T106) | Pass | Component and browser checks delete the source contact after estimate and confirm that the copied destination and consent remain unchanged. A user-selected payment change still invalidates prior review through the existing payment edit path. |
+| Dialog keyboard reliability | Pass | `ReviewDialog` now retains current close/dismiss callbacks in refs and installs focus handling only when opened, preventing parent rerenders from stealing focus during keyboard edits. All shell UI and browser regressions passed. |
+| Focused and full Vitest regression | Pass | The focused contact/settings unit and component suites passed. Final `npm test` passed all 27 files with zero unhandled errors, including contract and adapter suites. |
+| Static, setup and IPC checks | Pass | `npm run lint`, `npm run typecheck`, `npm run test:setup` (4/4), `npm run contracts:check`, `npm run test:contract` (38 signatures, 20 reads, 18 writes, 8 drift mutations, 2 generator checks), and `git diff --check` passed. |
+| Frontend builds and native isolation | Pass | `npm run build:demo` and `npm run build` passed with Vite's existing chunk-size advisory. Case-sensitive scan of `dist/native` found zero matches for `__PW_DEMO_RUNTIME__`, `createMockService`, `MockWalletService`, `SampleOnboarding`, `sample-wallet-a` or `remountFreshUi`. |
+| Story 6 and complete browser regression | Pass | The strengthened Story 6 journey passed at 1280×800 and 800×600, including keyboard CRUD, filtered payment selection, post-review deletion and preference rejection. It then passed 10/10 repeated runs. Final `npm run test:e2e` passed 48/48 across both viewports and all existing demo/native transport journeys. |
+| Rust mappings and interactive desktop shell | Not Run | No Rust source, wire schema, generated type, shell command or capability grant changed. Browser transport replay is frontend compatibility evidence only; no WebView2 launch was performed. |
+| Real service | Out of Scope | Only the fictitious in-memory mock service and existing independent native IPC responders were exercised. Real contact and settings handlers remain unverified. |
+| Cryptography | Out of Scope | No real custody, address cryptography, signing, PPOI checks or zero-knowledge proving occurred. |
+| On-chain | Out of Scope | No RPC, broadcast, settlement or real funds were used. |
+
+T096–T106 are complete and marked `[X]` in `tasks.md`. Phase 9 is complete. Cross-story
+accessibility/pagination/privacy, release/shell checks, convergence and unchanged-bundle acceptance
+remain open in Phases 10–12.

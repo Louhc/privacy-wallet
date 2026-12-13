@@ -4,6 +4,7 @@ import type {
   BackendClient,
   Intent,
   Quote,
+  SafeError,
 } from '../../backend/client'
 import { canonicalValueEqual } from '../../session/records'
 import type { PaymentRecovery } from '../../session/recovery'
@@ -62,6 +63,7 @@ async function prerequisites(client: BackendClient, quote: Quote) {
 // controller. Consent always refers to the exact quote displayed at confirmation.
 export function useQuote({ client, recovery, intent, configEpoch, nowMs = Date.now }: QuoteOptions) {
   const [quote, setQuote] = useState<Quote | null>(null)
+  const [error, setError] = useState<SafeError | null>(null)
   const [, update] = useReducer(n => n + 1, 0)
   const active = useRef<Quote | null>(null)
   const generation = useRef(0)
@@ -79,6 +81,7 @@ export function useQuote({ client, recovery, intent, configEpoch, nowMs = Date.n
     if (previous.recovery !== recovery || previous.configEpoch !== configEpoch ||
         !canonicalValueEqual(previous.intent, intent)) {
       draft.current = { intent: structuredClone(intent), configEpoch, recovery }
+      setError(null)
       invalidate()
     }
   })
@@ -131,14 +134,22 @@ export function useQuote({ client, recovery, intent, configEpoch, nowMs = Date.n
 
   async function estimate() {
     if (pendingCheck.current || !recovery.canEstimate()) return
+    setError(null)
     invalidate()
     const token = generation.current
     const original = structuredClone(intent)
     const reply = await client.estimateOperation({ intent: original })
-    if (token !== generation.current || !recovery.canEstimate() || !reply.ok ||
-        !canonicalValueEqual(reply.result.intent, original) ||
+    if (token !== generation.current || !recovery.canEstimate()) return
+    if (!reply.ok) {
+      setError(reply.error)
+      return
+    }
+    if (!canonicalValueEqual(reply.result.intent, original) ||
         !canonicalValueEqual(draft.current.intent, original) ||
-        !(Date.parse(reply.result.expiresAt) > nowMs())) return
+        !(Date.parse(reply.result.expiresAt) > nowMs())) {
+      setError({ code: 'changed', message: 'review', retry: 'never' })
+      return
+    }
     active.current = structuredClone(reply.result)
     setQuote(reply.result)
   }
@@ -169,14 +180,16 @@ export function useQuote({ client, recovery, intent, configEpoch, nowMs = Date.n
       const ready = await prerequisites(client, candidate)
       if (generation.current !== token) return
       if (!ready || !valid(candidate)) {
+        setError({ code: 'notReady', message: 'refresh', retry: 'readAgain' })
         invalidate()
         return
       }
-      await recovery.execute(
+      const outcomeError = await recovery.execute(
         action,
         structuredClone(candidate),
         authorizationInteraction !== undefined ? { authorizationInteraction } : undefined,
       )
+      setError(outcomeError)
     } finally {
       pendingCheck.current = false
       sync()
@@ -197,7 +210,7 @@ export function useQuote({ client, recovery, intent, configEpoch, nowMs = Date.n
   }
 
   return {
-    quote, snapshot: recovery.snapshot(), blocked: recovery.blocked() || pendingCheck.current,
+    quote, error, snapshot: recovery.snapshot(), blocked: recovery.blocked() || pendingCheck.current,
     estimate, invalidate, reconcile, cancel,
     confirm: (reviewed: Quote) => advance('create', reviewed),
     authorize: (interaction?: AuthorizationInteraction) => advance('authorize', quote, interaction),

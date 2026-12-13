@@ -38,6 +38,10 @@ export function ReviewDialog({
   const descriptionId = useId()
   const dialogRef = useRef<HTMLDivElement | null>(null)
   const previousFocusRef = useRef<HTMLElement | null>(null)
+  const onCloseRef = useRef(onClose)
+  const dismissDisabledRef = useRef(dismissDisabled)
+  onCloseRef.current = onClose
+  dismissDisabledRef.current = dismissDisabled
 
   useEffect(() => {
     if (!open) {
@@ -59,9 +63,9 @@ export function ReviewDialog({
       if (!currentDialog) return
 
       if (event.key === 'Escape') {
-        if (!dismissDisabled) {
+        if (!dismissDisabledRef.current) {
           event.preventDefault()
-          onClose()
+          onCloseRef.current()
         }
         return
       }
@@ -101,7 +105,7 @@ export function ReviewDialog({
         previous.focus()
       }
     }
-  }, [open, onClose, dismissDisabled])
+  }, [open])
 
   if (!open) {
     return null

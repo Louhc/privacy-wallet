@@ -119,6 +119,8 @@ test.describe('Native protected lifecycle and receiving (T128)', () => {
         }
         case 'list_networks':
           return result({ items: [] })
+        case 'list_pending_requests':
+          return result({ items: [] })
         case 'create_wallet': {
           createAttempts += 1
           if (createAttempts === 1) {
@@ -236,6 +238,8 @@ test.describe('Native protected lifecycle and receiving (T128)', () => {
           })
         case 'list_assets':
           return result({ items: [] })
+        case 'list_pending_requests':
+          return result({ items: [] })
         case 'get_public_account':
           return result(account)
         case 'select_public_account': {
@@ -337,6 +341,8 @@ test.describe('Native protected lifecycle and receiving (T128)', () => {
           return result(wallet)
         case 'list_networks':
           return result({ items: [] })
+        case 'list_pending_requests':
+          return result({ items: [] })
         case 'unlock_wallet':
           unlockAttempts += 1
           if (unlockAttempts === 1) return failure('declined')
@@ -392,6 +398,8 @@ test.describe('Native protected lifecycle and receiving (T128)', () => {
           return result(wallet)
         }
         case 'list_networks':
+          return result({ items: [] })
+        case 'list_pending_requests':
           return result({ items: [] })
         case 'create_wallet':
           await createGate

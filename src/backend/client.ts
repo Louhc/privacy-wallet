@@ -385,8 +385,11 @@ export interface BackendClient {
 
 export {
   createWriteCoordinator,
+  paymentConflictKey,
+  walletPaymentBlockKey,
   type CoordinatedWriteOptions,
   type CoordinatedWriteResult,
+  type ServicePendingBlock,
   type TrackedWrite,
   type TrackedWriteStatus,
   type WriteCoordinator,

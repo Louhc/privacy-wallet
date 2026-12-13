@@ -3,15 +3,32 @@ import type {
   CommandArgs,
   CommandResult,
   Id,
+  PendingRequest,
   ProgressCommand,
   ProgressObserver,
   ProgressWriteCallOptions,
   SafeError,
+  Scope,
   Unsubscribe,
   WriteCallOptions,
   WriteCommand,
 } from './client'
 import { isProgressCommand, mapTransportError, nextRequestId } from './validation'
+
+export function paymentConflictKey(scope: Scope): string {
+  return JSON.stringify(['payments', scope.walletId, scope.chainId])
+}
+
+export function walletPaymentBlockKey(walletId: Id): string {
+  return `payments-wallet:${walletId}`
+}
+
+export interface ServicePendingBlock {
+  readonly recoveryRef: Id
+  readonly command: WriteCommand
+  readonly conflictKeys: readonly string[]
+  readonly walletId?: Id
+}
 
 export type TrackedWriteStatus = 'inFlight' | 'unresolved'
 
@@ -82,6 +99,8 @@ export interface WriteCoordinator {
     options: CoordinatedWriteOptions,
   ): Promise<CoordinatedWriteResult<C>>
   markReconciled(idempotencyKey: Id): boolean
+  syncServicePendingRequests(scopeKey: string, requests: readonly PendingRequest[]): void
+  setDiscoveryHold(holdKey: string, blockedConflictKeys: readonly string[] | null): void
   maskOnLock(): void
   isActionPending(actionKey: string): boolean
   isBlocked(conflictKeys: readonly string[]): boolean
@@ -109,6 +128,8 @@ function createOpaqueKey(prefix = 'idem'): Id {
  */
 export function createWriteCoordinator(client: BackendClient): WriteCoordinator {
   const trackedByKey = new Map<Id, TrackedWrite>()
+  const serviceBlocksByScope = new Map<string, readonly ServicePendingBlock[]>()
+  const discoveryHolds = new Map<string, readonly string[]>()
   const listeners = new Set<() => void>()
   let lockEpoch = 0
 
@@ -116,6 +137,23 @@ export function createWriteCoordinator(client: BackendClient): WriteCoordinator 
     for (const listener of [...listeners]) {
       listener()
     }
+  }
+
+  function expandRequestedConflictKeys(conflictKeys: readonly string[]): Set<string> {
+    const requested = new Set(conflictKeys)
+    for (const key of conflictKeys) {
+      if (key.startsWith('["payments","')) {
+        try {
+          const parsed = JSON.parse(key) as unknown
+          if (Array.isArray(parsed) && parsed[0] === 'payments' && typeof parsed[1] === 'string') {
+            requested.add(walletPaymentBlockKey(parsed[1]))
+          }
+        } catch {
+          // Ignore malformed non-JSON conflict keys.
+        }
+      }
+    }
+    return requested
   }
 
   function findByAction(actionKey: string, explicitKey?: Id): TrackedWrite | undefined {
@@ -131,13 +169,39 @@ export function createWriteCoordinator(client: BackendClient): WriteCoordinator 
     return undefined
   }
 
-  function findConflict(conflictKeys: readonly string[]): TrackedWrite | undefined {
+  function findConflict(
+    conflictKeys: readonly string[],
+  ): { status: TrackedWriteStatus; idempotencyKey: Id; command: WriteCommand } | undefined {
     if (conflictKeys.length === 0) return undefined
-    const requested = new Set(conflictKeys)
+    const requested = expandRequestedConflictKeys(conflictKeys)
     for (const entry of trackedByKey.values()) {
       for (const key of entry.conflictKeys) {
         if (requested.has(key)) {
           return entry
+        }
+      }
+    }
+    for (const blocks of serviceBlocksByScope.values()) {
+      for (const block of blocks) {
+        for (const key of block.conflictKeys) {
+          if (requested.has(key)) {
+            return {
+              status: 'unresolved',
+              idempotencyKey: block.recoveryRef,
+              command: block.command,
+            }
+          }
+        }
+      }
+    }
+    for (const [holdKey, heldKeys] of discoveryHolds.entries()) {
+      for (const key of heldKeys) {
+        if (requested.has(key)) {
+          return {
+            status: 'unresolved',
+            idempotencyKey: holdKey,
+            command: 'create_operation',
+          }
         }
       }
     }
@@ -284,11 +348,76 @@ export function createWriteCoordinator(client: BackendClient): WriteCoordinator 
       return removed
     },
 
+    syncServicePendingRequests(scopeKey, requests) {
+      const activeBlocks: ServicePendingBlock[] = []
+      for (const req of requests) {
+        if (
+          req.state !== 'pending' &&
+          req.state !== 'unresolved' &&
+          req.state !== 'interrupted'
+        ) {
+          continue
+        }
+        const blocked = req.blockedScope
+        const isPaymentCommand =
+          req.command === 'prepare_shield' ||
+          req.command === 'create_operation' ||
+          req.command === 'approve_operation_token' ||
+          req.command === 'start_proving' ||
+          req.command === 'authorize_operation' ||
+          req.command === 'submit_operation' ||
+          req.command === 'cancel_operation'
+        if (blocked.kind === 'network') {
+          const networkConflict = isPaymentCommand
+            ? paymentConflictKey(blocked.scope)
+            : `${req.command}:${blocked.scope.walletId}:${blocked.scope.chainId}`
+          activeBlocks.push({
+            recoveryRef: req.recoveryRef,
+            command: req.command,
+            walletId: blocked.scope.walletId,
+            conflictKeys: [networkConflict, `pending:${req.recoveryRef}`],
+          })
+        } else if (blocked.kind === 'wallet') {
+          activeBlocks.push({
+            recoveryRef: req.recoveryRef,
+            command: req.command,
+            walletId: blocked.walletId,
+            conflictKeys: [
+              `wallet:${blocked.walletId}`,
+              ...(isPaymentCommand ? [walletPaymentBlockKey(blocked.walletId)] : []),
+              `pending:${req.recoveryRef}`,
+            ],
+          })
+        } else {
+          activeBlocks.push({
+            recoveryRef: req.recoveryRef,
+            command: req.command,
+            conflictKeys: ['onboarding', `pending:${req.recoveryRef}`],
+          })
+        }
+      }
+      if (activeBlocks.length === 0) {
+        serviceBlocksByScope.delete(scopeKey)
+      } else {
+        serviceBlocksByScope.set(scopeKey, activeBlocks)
+      }
+      notify()
+    },
+
+    setDiscoveryHold(holdKey, blockedConflictKeys) {
+      if (blockedConflictKeys === null || blockedConflictKeys.length === 0) {
+        discoveryHolds.delete(holdKey)
+      } else {
+        discoveryHolds.set(holdKey, [...new Set(blockedConflictKeys)])
+      }
+      notify()
+    },
+
     maskOnLock() {
       lockEpoch += 1
-      if (trackedByKey.size > 0) {
-        trackedByKey.clear()
-      }
+      trackedByKey.clear()
+      serviceBlocksByScope.clear()
+      discoveryHolds.clear()
       notify()
     },
 

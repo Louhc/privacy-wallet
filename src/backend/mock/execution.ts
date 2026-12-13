@@ -3,6 +3,7 @@ import type {
   Intent,
   Operation,
   Private,
+  Progress,
   Quote,
   RequestByCommand,
   SafeError,
@@ -20,6 +21,7 @@ import type { MockWalletRecord } from './fixtures/wallets'
 import { createOperationRecord, toOperationSnapshot, type MockOperationRecord } from './operations'
 import {
   normalizePrivateAssetRow,
+  previewWholeInputSelectionInStore,
   privateBalancesKey,
   type PrivateBalancesStoreContext,
 } from './private-balances'
@@ -56,6 +58,8 @@ export interface ShieldPreparationOutcome {
   interactionRef?: Id
 }
 
+export type AuthorizationOutcome = 'granted' | 'declined' | 'pending' | 'interrupted'
+
 export interface ExecutionStore extends TransactionStoreContext, QuoteStoreContext {
   wallets: Map<Id, MockWalletRecord>
   networks: Map<string, MockNetworkRecord>
@@ -68,8 +72,11 @@ export interface ExecutionStore extends TransactionStoreContext, QuoteStoreConte
   getBroadcaster(chainId: UInt): MockBroadcasterConfig
   takeSubmissionOutcome(): 'pending' | 'uncertain'
   takeApprovalOutcome(): 'pending' | 'declined' | 'uncertain'
+  takeAuthorizationOutcome(): AuthorizationOutcome
   takeShieldPreparationOutcome(): ShieldPreparationOutcome
+  getProvingProgressSteps(operationId: Id): Progress[] | undefined
   enqueueExternalShieldReceipt(receipt: PendingExternalShieldReceipt): void
+  hasBlockingPendingRequest(callerId: string, scope: Scope, excludeCreationKey?: Id): boolean
   emitProgress(channelId: string, progress: NonNullable<Operation['progress']>): void
   emitRefresh(topic: 'operations' | 'balances' | 'wallet'): void
 }
@@ -92,7 +99,7 @@ export function privateRecord(store: ExecutionStore, scope: Scope) {
   return store.privateStore.privateBalances.get(privateBalancesKey(scope.walletId, scope.chainId))
 }
 
-function isValidMockDestinationValue(kind: 'public' | 'private', value: string): boolean {
+export function isValidMockDestinationValue(kind: 'public' | 'private', value: string): boolean {
   return kind === 'private'
     ? /^(sample-priv-addr-\S+|0zk\S+)$/.test(value)
     : /^(sample-pub-addr-\S+|0x\S+)$/.test(value)
@@ -343,7 +350,12 @@ export function handleEstimateOperation(
   const { intent } = request.args
   const precheck = checkExecution(store, callerId, intent)
   if ('code' in precheck) return precheck
-  if (conflictsWithOutstandingWork(store, intent)) return conflict
+  if (
+    conflictsWithOutstandingWork(store, intent) ||
+    store.hasBlockingPendingRequest(callerId, intent.scope)
+  ) {
+    return conflict
+  }
   const network = store.networks.get(intent.scope.chainId)!
   if (!network.status.available) return unavailable
 
@@ -370,6 +382,24 @@ export function handleEstimateOperation(
   })
   if ('code' in fullCheck) return fullCheck
 
+  if (intent.kind !== 'shield') {
+    const privateDebits = aggregateDebitsBySource(record.quote)
+      .filter(d => d.source.kind === 'privateBalance')
+      .map(d => ({ assetId: d.assetId, units: d.units, maxUnits: d.maxUnits }))
+    const preview = previewWholeInputSelectionInStore(
+      store.privateStore,
+      intent.scope,
+      privateDebits,
+    )
+    if ('code' in preview) return preview
+    if (preview.hasDiscreteInputs) {
+      record.quote.estimatedHolds = preview.estimatedHolds
+      if (preview.expectedChange.length > 0) {
+        record.quote.expectedChange = preview.expectedChange
+      }
+    }
+  }
+
   const primaryAsset = network.assets.find(
     a => a.assetId === intent.assetId && a.chainId === intent.scope.chainId,
   )!
@@ -395,7 +425,12 @@ export function handleCreateOperation(
   if (error) return error
   const funds = checkExecution(store, callerId, intent, confirmedQuote)
   if ('code' in funds) return funds
-  if (conflictsWithOutstandingWork(store, intent)) return conflict
+  if (
+    conflictsWithOutstandingWork(store, intent) ||
+    store.hasBlockingPendingRequest(callerId, intent.scope, request.idempotencyKey)
+  ) {
+    return conflict
+  }
   for (const existing of store.operations.values()) {
     if (existing.quote.quoteId === confirmedQuote.quoteId) return conflict
   }

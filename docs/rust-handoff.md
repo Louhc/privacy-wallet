@@ -568,3 +568,162 @@ fictitious mock service and shared frontend controls.
   Every real native wallet handler beyond the two unavailable compatibility probes
   remains unverified; private spend execution (`start_proving`) stays blocked until
   Phase 7; real service, cryptography and on-chain evidence remain Out of Scope.
+
+
+
+## 2026-12-13 — Phase 7 private spend service transitions (T081, T084)
+
+**Interface changes**: None. IPC `0.3.0`, the generated 38-command reference block above,
+both adapters, Rust `serde` mappings, shell probes, and window capability grants are
+unchanged. This increment implements the existing IPC `0.3.0` `start_proving`, whole-input
+reservation, spending-authorization-before-proof, and settlement/change-eligibility rules
+in the fictitious mock service (`src/backend/mock/{spend,private-balances,operations,submission,execution,quote-guards,service}.ts`).
+
+- **Spending authorization before proving**: Newly created `transfer` and `unshield`
+  operations start with `allowedNext: ["authorize", "cancel", "refresh"]` and
+  `authorization.nextPurpose: "privateSpend"`. Rust Core must reject `start_proving`
+  and reserve zero inputs until `privateSpend` is `granted`. Declined spending
+  authorization must remove `prove`/`submit` from `allowedNext` and reserve nothing.
+- **Atomic whole-input reservations and unavailable change**: `start_proving` must
+  atomically reserve complete eligible inputs across all private debit assets (both
+  payment asset and any separate broadcaster fee asset) while keeping note identities,
+  Merkle paths, and nullifiers strictly internal. Competing spends cannot double-reserve
+  held inputs, and failure on any asset must leave all other assets unreserved. Expected
+  change remains unavailable across proving, submission, and ineligible settlement until
+  the service explicitly reports it eligible.
+- **Method separation and in-proof revalidation**: After proving completes, `broadcaster`
+  advances directly to `ready` (`publicSign: "notRequired"`, working without a linked
+  public signer), whereas `selfRelay` advances to `awaitingAuthorization` with
+  `nextPurpose: "publicSign"` and blocks `submit_operation` until public signing is
+  separately granted. Expiry, removed/changed method, changed broadcaster/fee terms,
+  changed deployment, or degraded PPOI/sync/resources during proof must stop before
+  submission without silent method fallback and retain whole-input holds until confirmed
+  stop without broadcast. Uncertain broadcasts must retain all payment and fee holds even
+  after quote expiry and reject cancellation.
+- **Verification**: Pass for `tests/unit/private-spend.test.ts`, all 24 Vitest files,
+  `lint`, `typecheck`, `test:setup`, `contracts:check`, and both frontend builds.
+  Browser E2E, Rust mappings, and interactive WebView2 launch were Not Run (no UI, E2E,
+  Rust, or shell files changed in T081/T084). Every real native wallet handler beyond the
+  two unavailable compatibility probes remains unverified. Real service, cryptography,
+  and on-chain checks remain Out of Scope.
+
+
+
+## 2026-12-13 — Phase 7 private payment UI and proof observation (T082–T083, T085–T089)
+
+**Interface changes**: None. IPC `0.3.0`, the generated 38-command reference block,
+both adapters, Rust `serde` mappings, shell probes and window capability grants are
+unchanged. This increment consumes the existing estimate/create/ensure-artifacts/
+authorize/start-proving/submit/cancel/read contracts in shared React controls and the
+fictitious demo service.
+
+- **Submission and disclosure**: The service must supply currently permitted methods,
+  fee assets and sender-visibility choices. Broadcaster review identifies the submitting
+  party, fee token and recipient and discloses possible request-metadata exposure without
+  requiring a linked public signer. Self-Relay review identifies the linked public payer
+  and requires separate `publicSign` after proof. Neither path may claim anonymity or
+  silently substitute another method. Changed method, destination, payer, visibility,
+  deployment or fee terms invalidate the old quote and consent.
+- **Address and readiness authority**: The WebView submits manual address text plus the
+  selected universal/restricted scope but performs no address decoding. Rust Core must
+  validate encoding, kind, chain applicability, exact asset/amount, private payment and
+  fee balances, public gas/signing requirements, permissions, sync/PPOI eligibility and
+  every common plus quote-specific resource before each sensitive transition.
+- **Proof and observations**: `start_proving` remains a keyed write offered only after
+  `privateSpend` is granted. Progress is advisory and ordered only within its channel;
+  stage and sequence remain meaningful without a measured percentage. Dismissing the
+  proof view detaches observation without cancelling backend work. Reconciliation rereads
+  the authoritative operation, whole-input holds, expected change and transactions.
+- **Execution authority**: The UI follows `allowedNext` and never infers proof completion,
+  change eligibility, submission or finality. Self-Relay `publicSign` is distinct from
+  `privateSpend`; Broadcaster must not request it. Expiry or changed terms during proof
+  requires fresh review and retains uncertain holds until the service confirms stop
+  without broadcast.
+- **Verification**: Pass for all 24 Vitest files, lint, typecheck, setup/import checks,
+  generated drift, both frontend builds and all 38 Chromium checks at both viewports,
+  including all four payment/method combinations and the Story 4 negative journeys. Rust
+  mappings and interactive WebView2 launch were Not Run because no Rust or shell files
+  changed. Every real native payment handler beyond the two unavailable compatibility
+  probes remains unverified. Real service, cryptography and on-chain evidence remain
+  Out of Scope.
+
+
+## 2026-12-13 — Phase 8 activity, progress observation, and cold-restart recovery (T090–T095)
+
+**Interface changes**: None. IPC `0.3.0`, the generated 38-command reference block above,
+both adapters, Rust `serde` mappings, shell probes and window capability grants are
+unchanged. This checkpoint implements the existing IPC `0.3.0` activity browsing,
+independent scanned record, progress channel and cold-restart `list_pending_requests` /
+`recoveryRef` recovery rules in the fictitious mock service and shared frontend modules.
+
+- **Authenticated cold-restart rediscovery**: Immediately upon wallet unlock or unlocked
+  wallet selection, the frontend issues `list_pending_requests` (`context.kind = "wallet"`)
+  and blocks conflicting payment writes fail-closed until discovery succeeds and every
+  active (`pending`, `unresolved`, `interrupted`) `PendingRequest` is reconciled. Rust Core
+  must durably persist unresolved pre-ID writes and their `blockedScope` holds across
+  process restarts, return caller- and wallet-authorized `PendingRequest` items without
+  echoing `idempotencyKey` or private payloads, reject competing `estimate_operation` /
+  `create_operation` calls while overlapping pre-ID holds exist, and deny cross-wallet,
+  cross-caller, and onboarding-to-wallet `recoveryRef` resolution with `denied`.
+- **Authoritative resolution and no missing-record retries**: `list_operations` with
+  `filters.kind = "recoveryRef"` (enforcing `limit = 1` and omitted `cursor`) must return
+  `notAccepted` only when a durable definitive rejection prevents late acceptance, `found`
+  when resolved to an authoritative operation in the same scope, and `unresolved` when
+  pending, uncertain, or missing. The frontend never infers failure from an empty page or
+  missing record.
+- **Independent scanned records, change vs income, and reversals**: `list_transactions`
+  and `get_transaction` must surface independent `source = "scanned"` `receive` and
+  `change` records without requiring or fabricating a local `operationId`. `change` outputs
+  must never be credited or classified as income. Authoritative reversals of scanned
+  receipts or operation transactions must advance numeric `revision`, supersede prior
+  confirmation, and deduct reversed receipt credits from `get_private_balances` atomically
+  before emitting `operations` / `balances` refresh notices.
+- **Progress observation and atomic notifications**: Progress frames are ordered strictly
+  within the active channel; detaching observation or dismissing a stalled proof view must
+  never cancel backend work, and returning re-reads `get_operation`. Rust Core must commit
+  write receipts and state transitions atomically before emitting `wallet-refresh` events
+  so listeners never observe transient pre-commit receipts.
+- **Verification**: Pass for all 26 Vitest files (`tests/unit/recovery.test.ts`,
+  `tests/component/activity.test.tsx`, `tests/component/recovery-foundation.test.tsx`, and
+  all existing unit/component/contract suites), `lint`, `typecheck`, `test:setup`,
+  `contracts:check`, `test:contract`, both frontend builds, case-sensitive `dist/native`
+  isolation scan, and all 46 Playwright Chromium tests across 1280×800 and 800×600
+  (including demo `us5-recovery.spec.ts` and independent native cold-restart
+  `native-recovery.spec.ts`). Rust mappings and interactive WebView2 launch were Not Run
+  because no Rust or shell files changed. Every real native wallet handler beyond the two
+  unavailable compatibility probes remains unverified. Real service, cryptography and
+  on-chain evidence remain Out of Scope.
+
+
+
+## 2026-12-13 — Phase 9 contacts and preferences (T096–T106)
+
+**Interface changes**: None. IPC `0.3.0`, the generated 38-command reference block above,
+both adapters, Rust `serde` mappings, shell probes and window capability grants are unchanged.
+This checkpoint implements the existing contact/settings contracts in the fictitious mock service
+and shared frontend modules.
+
+- **Contact ownership and validation**: `list_contacts`, keyed `create_contact`, `update_contact`
+  and `delete_contact` require caller/wallet ownership, unlocked state and current `contacts`
+  permission. Rust Core must validate nonblank labels, complete public/private address encoding,
+  universal versus restricted applicability, supported chains and unique typed destinations on
+  every write. Updates replace all editable values and require the current numeric revision;
+  deletion requires `context.expectedRevision`. Conflicts return a safe error and preserve the
+  last confirmed record for reload. Pagination remains scoped, bounded and cursor-checked.
+- **Settings replacement and authority**: `get_settings` and keyed `update_settings` are
+  wallet-scoped and revision-checked. Rust Core must accept only currently supported available
+  networks and methods, preserve the last confirmed settings on rejection, validate positive
+  `autoLockSeconds` decimal strings without lossy amount handling, and clear `preferredMethod`
+  when omitted from full replacement. Preferences grant no network, signing, spending or
+  submission authority. Confirmed network changes invalidate old frontend scopes/drafts;
+  automatic locking remains service-clock authoritative.
+- **Copied destinations and consent**: Contact selection copies a compatible typed `Destination`
+  into the payment intent. Rust Core must revalidate that copied address and token/network intent
+  at estimate and every sensitive transition. Later contact edits or deletion must not mutate an
+  existing quote or reviewed intent; only a user-selected payment change requires fresh review.
+- **Verification**: Pass for all 27 Vitest files, lint, typecheck, setup/import checks,
+  generated drift, IPC contract checks, both frontend builds, native demo/mock isolation scan,
+  10 repeated Story 6 browser runs and all 48 Chromium tests across 1280×800 and 800×600. Rust
+  mappings and interactive WebView2 launch were Not Run because no Rust or shell files changed.
+  Every real native contact/settings handler beyond the two unavailable compatibility probes
+  remains unverified. Real service, cryptography and on-chain evidence remain Out of Scope.

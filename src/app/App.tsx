@@ -15,12 +15,16 @@ import {
   type BootstrapState,
 } from './bootstrap'
 import { NativeUnavailable } from './NativeUnavailable'
+import { Activity } from '../features/activity/Activity'
+import { ContactsPanel } from '../features/contacts/ContactsPanel'
 import { HoldingsDashboard } from '../features/holdings/HoldingsDashboard'
 import { LockControls } from '../features/onboarding/LockControls'
 import { ProtectedOnboarding } from '../features/onboarding/ProtectedOnboarding'
 import { PublicAccountControl } from '../features/onboarding/PublicAccountControl'
 import type { SampleOnboardingProps } from '../features/onboarding/SampleOnboarding'
+import { PaymentFlow } from '../features/payments/PaymentFlow'
 import { ShieldFlow } from '../features/payments/ShieldFlow'
+import { PreferencesForm } from '../features/preferences/PreferencesForm'
 import {
   WalletSwitcher,
   getEffectiveWalletPermissions,
@@ -30,7 +34,10 @@ import {
   createSensitiveCleanupRegistry,
 } from '../session/privacy'
 import { createObservationLifecycle } from '../session/records'
-import { readOperationSummary } from '../session/refresh'
+import {
+  createPreferencesController,
+  getPreferredSubmissionMethod,
+} from '../session/preferences'
 import {
   createDiscoveryController,
   type DiscoveryState,
@@ -58,10 +65,12 @@ export interface AppProps {
 }
 
 type SectionId = 'overview' | 'payments' | 'activity' | 'contacts' | 'preferences'
+type PaymentKind = 'shield' | 'transfer' | 'unshield'
 
 export function App({ client, environment, nowMs, sampleOnboarding: SampleOnboardingComponent }: AppProps) {
   const [bootstrap, setBootstrap] = useState<BootstrapState>(createInitialBootstrapState)
   const [activeSection, setActiveSection] = useState<SectionId>('overview')
+  const [paymentKind, setPaymentKind] = useState<PaymentKind>('shield')
   const [announcement, setAnnouncement] = useState('')
 
   const lifecycleRef = useRef(createObservationLifecycle())
@@ -79,6 +88,8 @@ export function App({ client, environment, nowMs, sampleOnboarding: SampleOnboar
   }, [client, writeCoordinator])
 
   const discovery = useMemo(() => createDiscoveryController({ client }), [client])
+  const preferences = useMemo(() => createPreferencesController(client, writeCoordinator), [client, writeCoordinator])
+  const [preferencesState, setPreferencesState] = useState(() => preferences.getState())
   const [discoveryState, setDiscoveryState] = useState<DiscoveryState>(() => discovery.getState())
   const [scopedRefreshVersion, setScopedRefreshVersion] = useState(0)
   const [scopeState, setScopeState] = useState<WalletScopeState>(() => walletScope.getState())
@@ -94,6 +105,11 @@ export function App({ client, environment, nowMs, sampleOnboarding: SampleOnboar
       setScopeState(walletScope.getState())
     })
   }, [walletScope])
+
+  useEffect(() => {
+    setPreferencesState(preferences.getState())
+    return preferences.subscribe(() => setPreferencesState(preferences.getState()))
+  }, [preferences])
 
   const allowSample = environment.allowSampleInteractions
 
@@ -134,6 +150,13 @@ export function App({ client, environment, nowMs, sampleOnboarding: SampleOnboar
       } else {
         if (notice.topic === 'network') {
           void discovery.handleNetworkRefresh(walletScope.getState().session.selectedWallet)
+        }
+        if (notice.topic === 'operations') {
+          queueMicrotask(() => {
+            if (active) {
+              void walletScope.refreshPendingRequests({ blockDuringFetch: false })
+            }
+          })
         }
         setScopedRefreshVersion(version => version + 1)
       }
@@ -180,19 +203,21 @@ export function App({ client, environment, nowMs, sampleOnboarding: SampleOnboar
   const selectedWalletId = scopeState.session.selectedWallet
   const selectedChainId = scopeState.session.chainId
   const selectedGeneration = scopeState.session.generation
-  const [summary, setSummary] = useState<Awaited<ReturnType<typeof readOperationSummary>>>()
+
   useEffect(() => {
-    setSummary(undefined)
-    if (activeSection !== 'activity' || !activeWalletUnlocked || !effectivePermissions.has('view') ||
-        selectedWalletId === null || selectedChainId === null || bootstrap.phase !== 'ready') return
-    let active = true
-    void readOperationSummary(client, { walletId: selectedWalletId, chainId: selectedChainId })
-      .then(result => {
-        if (active && walletScope.getState().session.generation === selectedGeneration) setSummary(result)
-      })
-    return () => { active = false }
-  }, [activeSection, activeWalletUnlocked, bootstrap.phase, client, effectivePermissions,
-    scopedRefreshVersion, selectedChainId, selectedGeneration, selectedWalletId, walletScope])
+    if (activeWalletUnlocked && selectedWalletId && effectivePermissions.has('settings')) {
+      void preferences.load(selectedWalletId)
+    } else {
+      preferences.clear()
+    }
+  }, [activeWalletUnlocked, selectedWalletId, selectedGeneration, effectivePermissions, preferences])
+
+  useEffect(() => {
+    if (effectivePermissions.has(paymentKind)) return
+    const next = (['shield', 'transfer', 'unshield'] as const)
+      .find(kind => effectivePermissions.has(kind))
+    if (next) setPaymentKind(next)
+  }, [effectivePermissions, paymentKind])
 
   useEffect(() => {
     let active = true
@@ -413,65 +438,150 @@ export function App({ client, environment, nowMs, sampleOnboarding: SampleOnboar
 
     const { gates } = bootstrap
 
-    if (activeSection === 'payments' && activeWalletUnlocked && effectivePermissions.has('shield') &&
+    if (activeSection === 'payments' && activeWalletUnlocked &&
+        (effectivePermissions.has('shield') || effectivePermissions.has('transfer') ||
+          effectivePermissions.has('unshield')) &&
         selectedWalletId !== null && selectedChainId !== null &&
         scopeState.session.wallet.kind === 'unlocked') {
       const network = discoveryState.networks.find(item => item.chainId === selectedChainId)
       if (!network || discoveryState.selectedWalletId !== selectedWalletId ||
           discoveryState.selectedChainId !== selectedChainId) {
-        return <StatusView kind="loading" title="Preparing Shield" description="Loading current network, asset and spender configuration." />
+        return <StatusView kind="loading" title="Preparing payments" description="Loading current network, asset and execution configuration." />
+      }
+      if (!discoveryState.status?.available) {
+        return <StatusView kind="unavailable" title="Payment network unavailable" description="Current network configuration is unavailable; payment actions are disabled." />
+      }
+      const paymentTabs = (
+        <nav className="pw-payment-tabs" aria-label="Payment type">
+          {([
+            ['shield', 'Shield'],
+            ['transfer', 'Private transfer'],
+            ['unshield', 'Public withdrawal'],
+          ] as const).map(([kind, label]) => (
+            <button
+              key={kind}
+              type="button"
+              className="pw-button"
+              aria-pressed={paymentKind === kind}
+              disabled={!effectivePermissions.has(kind) || !gates.canPerformAction(kind)}
+              onClick={() => setPaymentKind(kind)}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+      )
+      const preferredMethod = getPreferredSubmissionMethod(
+        preferencesState.settings,
+        gates,
+        discoveryState.status,
+      )
+      const sharedProps = {
+        client,
+        coordinator: writeCoordinator,
+        scope: { walletId: selectedWalletId, chainId: selectedChainId },
+        generation: selectedGeneration,
+        network,
+        assets: discoveryState.assets,
+        gasAsset: discoveryState.status.gasAsset,
+        permissions: effectivePermissions,
+        gates,
+        locked: false,
+        ...(nowMs ? { nowMs } : {}),
       }
       return (
-        <ShieldFlow
-          key={`${selectedWalletId}:${selectedChainId}:${selectedGeneration}`}
+        <>
+          {paymentTabs}
+          {paymentKind === 'shield' && effectivePermissions.has('shield') ? (
+            <ShieldFlow
+              key={`${selectedWalletId}:${selectedChainId}:${selectedGeneration}:shield`}
+              {...sharedProps}
+              deploymentId={discoveryState.status.deploymentId}
+              spender={discoveryState.shieldSpender}
+              walletAddresses={scopeState.session.wallet.addresses}
+            />
+          ) : null}
+          {paymentKind !== 'shield' && effectivePermissions.has(paymentKind) ? (
+            <PaymentFlow
+              key={`${selectedWalletId}:${selectedChainId}:${selectedGeneration}:${paymentKind}`}
+              {...sharedProps}
+              kind={paymentKind}
+              networkStatus={discoveryState.status}
+              configEpoch={discoveryState.configEpoch}
+              {...(preferredMethod ? { preferredMethod } : {})}
+            />
+          ) : null}
+        </>
+      )
+    }
+
+    if (
+      activeSection === 'activity' &&
+      activeWalletUnlocked &&
+      effectivePermissions.has('view') &&
+      selectedWalletId !== null &&
+      selectedChainId !== null
+    ) {
+      return (
+        <Activity
+          key={`${selectedWalletId}:${selectedChainId}:${selectedGeneration}:activity`}
           client={client}
           coordinator={writeCoordinator}
           scope={{ walletId: selectedWalletId, chainId: selectedChainId }}
           generation={selectedGeneration}
-          network={network}
-          assets={discoveryState.assets}
+          assets={discoveryState.assets.map(item => item.asset)}
           gasAsset={discoveryState.status?.available ? discoveryState.status.gasAsset : null}
-          deploymentId={discoveryState.status?.available ? discoveryState.status.deploymentId : null}
-          spender={discoveryState.shieldSpender}
-          walletAddresses={scopeState.session.wallet.addresses}
           permissions={effectivePermissions}
           gates={gates}
           locked={false}
-          {...(nowMs ? { nowMs } : {})}
+          pendingRequests={scopeState.pendingRequests}
+          pendingRequestsError={scopeState.pendingRequestsError}
+          refreshVersion={scopedRefreshVersion}
+          onRefreshBalances={() => setScopedRefreshVersion(version => version + 1)}
+          onRefreshPendingRequests={() => walletScope.refreshPendingRequests({ blockDuringFetch: false })}
         />
       )
     }
 
-    if (activeSection === 'activity' && activeWalletUnlocked && effectivePermissions.has('view')) {
-      if (summary === undefined) {
-        return <StatusView kind="loading" title="Refreshing operations" description="Checking wallet activity." />
-      }
-      if (!summary) {
-        return <StatusView kind="unavailable" title="Operations unavailable" description="Check the connection and try again." />
-      }
+    if (activeSection === 'contacts' && activeWalletUnlocked &&
+        effectivePermissions.has('contacts') && selectedWalletId && selectedChainId) {
       return (
-        <section className="pw-panel" aria-label="Activity summary">
-          <h2 className="pw-panel-title">Operations</h2>
-          {summary.hasMore && <p>Showing the first 50 operations.</p>}
-          {!summary.counts.size && <p>No operations yet.</p>}
-          <dl className="pw-meta-grid">
-            {Array.from(summary.counts, ([state, count]) => (
-              <div key={state} className="pw-meta-item">
-                <dt>{state.replace(/[A-Z]/g, c => ' ' + c.toLowerCase()).replace(/^./, c => c.toUpperCase())}</dt>
-                <dd>{count}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
+        <ContactsPanel
+          key={`${selectedWalletId}:${selectedGeneration}:contacts`}
+          client={client}
+          coordinator={writeCoordinator}
+          walletId={selectedWalletId}
+          chainId={selectedChainId}
+          refreshVersion={scopedRefreshVersion}
+        />
+      )
+    }
+
+    if (activeSection === 'preferences' && activeWalletUnlocked &&
+        effectivePermissions.has('settings') && selectedWalletId) {
+      return (
+        <PreferencesForm
+          key={`${selectedWalletId}:${selectedGeneration}:preferences`}
+          settings={preferencesState.walletId === selectedWalletId ? preferencesState.settings : null}
+          status={preferencesState.walletId === selectedWalletId ? preferencesState.status : 'loading'}
+          error={preferencesState.error}
+          pending={preferencesState.pending}
+          networks={discoveryState.networks}
+          gates={gates}
+          onSave={changes => preferences.save(selectedWalletId, changes, async chainId => {
+            await walletScope.selectNetwork(chainId)
+            setAnnouncement('Confirmed network preference applied; prior drafts were invalidated.')
+          })}
+        />
       )
     }
 
     if (activeSection !== 'overview') {
       return (
         <StatusView
-          kind="empty"
-          title={`${activeSection[0]!.toUpperCase()}${activeSection.slice(1)} section`}
-          description="This section is permitted for the active unlocked wallet and will be populated in subsequent story phases."
+          kind="unavailable"
+          title={`${activeSection[0]!.toUpperCase()}${activeSection.slice(1)} unavailable`}
+          description="The current wallet, lock state or service permissions do not allow this section."
         />
       )
     }

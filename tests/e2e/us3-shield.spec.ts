@@ -419,6 +419,8 @@ test.describe('User Story 3 - Move public tokens into the wallet (T077)', () => 
           }
         case 'list_networks':
           return { result: { items: [{ chainId, label: 'Native Fixture Chain' }] } }
+        case 'list_pending_requests':
+          return { result: { items: [] } }
         case 'get_network_status':
           return {
             result: {

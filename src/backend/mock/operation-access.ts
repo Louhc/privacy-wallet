@@ -4,7 +4,7 @@ import type { MockOperationRecord } from './operations'
 
 export type OperationAccessAction = Extract<
   Action,
-  'view' | 'cancel' | 'approve' | 'authorize' | 'submit'
+  'view' | 'cancel' | 'approve' | 'prove' | 'authorize' | 'submit'
 >
 
 /**

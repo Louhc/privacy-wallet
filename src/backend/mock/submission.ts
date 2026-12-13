@@ -50,6 +50,8 @@ function hasAllRequiredAuthorizations(op: MockOperationRecord): boolean {
   )
 }
 
+const declinedError: SafeError = { code: 'declined', message: 'review', retry: 'newReview' }
+
 function checkAdvancement(
   store: ExecutionStore,
   callerId: string,
@@ -66,16 +68,20 @@ function checkAdvancement(
     if (!purpose) return conflict
     const status = op.authorization[purpose]
     const directShield = intent.kind === 'shield' && !approval && op.state === 'created'
+    const preProvePrivateSpend =
+      intent.kind !== 'shield' && purpose === 'privateSpend' && op.state === 'created'
     if (
-      (!directShield && op.state !== 'awaitingAuthorization') ||
-      (status !== 'none' && status !== 'pending')
+      (!directShield && !preProvePrivateSpend && op.state !== 'awaitingAuthorization') ||
+      (status !== 'none' && status !== 'pending' && status !== 'interrupted')
     ) {
       return conflict
     }
     if (
       intent.kind !== 'shield' &&
       purpose === 'publicSign' &&
-      (intent.method !== 'selfRelay' || op.authorization.privateSpend !== 'granted')
+      (intent.method !== 'selfRelay' ||
+        op.authorization.privateSpend !== 'granted' ||
+        op.reserved.length === 0)
     ) {
       return { code: 'denied', message: 'checkInput', retry: 'never' } as const
     }
@@ -106,7 +112,17 @@ function checkAdvancement(
     }
   }
 
-  const funds = checkExecution(store, callerId, intent, op.quote, op)
+  // Pre-proving `privateSpend` authorization precedes whole-input reservation;
+  // check spendable balances rather than pre-existing holds. Post-proving `publicSign`
+  // and `submit` require consistent whole-input reservations in both stores.
+  const requireHeldOp =
+    action === 'authorize' &&
+    intent.kind !== 'shield' &&
+    purpose === 'privateSpend' &&
+    op.reserved.length === 0
+      ? undefined
+      : op
+  const funds = checkExecution(store, callerId, intent, op.quote, requireHeldOp)
   if ('code' in funds && funds.code === 'changed') requireReview(store, op)
   return funds
 }
@@ -140,6 +156,52 @@ export function handleAuthorizeOperation(
 
   const funds = checkAdvancement(store, callerId, op, 'authorize', expectedPurpose)
   if ('code' in funds) return funds
+
+  const outcome = store.takeAuthorizationOutcome()
+  if (outcome === 'declined') {
+    const declinedAuth: OperationAuthorization = {
+      privateSpend: expectedPurpose === 'privateSpend' ? 'declined' : op.authorization.privateSpend,
+      publicSign: expectedPurpose === 'publicSign' ? 'declined' : op.authorization.publicSign,
+    }
+    const declinedOp = updateOperationRecord(
+      op,
+      {
+        allowedNext: ['cancel', 'refresh'],
+        authorization: declinedAuth,
+        clearProgress: true,
+      },
+      store.nowUtc(),
+    )
+    store.operations.set(op.operationId, declinedOp)
+    store.emitRefresh('operations')
+    return declinedError
+  }
+
+  if (outcome === 'pending' || outcome === 'interrupted') {
+    const interactionRef =
+      (interaction.kind === 'protected' ? interaction.interactionRef : undefined) ??
+      op.authorization.interactionRef ??
+      `iref-auth-${op.operationId}-${expectedPurpose}`
+    const pendingAuth: OperationAuthorization = {
+      privateSpend: expectedPurpose === 'privateSpend' ? outcome : op.authorization.privateSpend,
+      publicSign: expectedPurpose === 'publicSign' ? outcome : op.authorization.publicSign,
+      nextPurpose: expectedPurpose,
+      interactionRef,
+    }
+    const waitingOp = updateOperationRecord(
+      op,
+      {
+        state: 'awaitingAuthorization',
+        allowedNext: ['authorize', 'cancel', 'refresh'],
+        authorization: pendingAuth,
+        clearProgress: true,
+      },
+      store.nowUtc(),
+    )
+    store.operations.set(op.operationId, waitingOp)
+    store.emitRefresh('operations')
+    return toOperationSnapshot(waitingOp)
+  }
 
   const { intent } = op.quote
   const awaiting =
@@ -236,6 +298,8 @@ export function handleSubmitOperation(
 
   const outcome = store.takeSubmissionOutcome()
   const attributionId = intent.kind === 'shield' ? shieldAttributionId(op.operationId) : undefined
+  const singleFee = op.quote.fees.length === 1 ? op.quote.fees[0]?.value : undefined
+  const singleChange = op.expectedChange?.length === 1 ? op.expectedChange[0] : undefined
   const tx: Transaction = {
     transactionId: store.nextId('tx'),
     operationId: op.operationId,
@@ -244,6 +308,8 @@ export function handleSubmitOperation(
     role: intent.kind === 'shield' ? 'deposit' : intent.kind,
     source: 'local',
     value: structuredClone(net),
+    ...(singleFee !== undefined ? { fee: structuredClone(singleFee) } : {}),
+    ...(singleChange !== undefined ? { change: structuredClone(singleChange) } : {}),
     state: outcome === 'pending' ? 'pending' : 'unknown',
     revision: '1',
   }

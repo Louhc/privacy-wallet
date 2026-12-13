@@ -104,6 +104,23 @@ export interface MockReservationRecord {
   chainId: UInt
   assetId: string
   units: UInt
+  /** Service-only internal input IDs held by this reservation; never serialized over IPC. */
+  inputIds?: string[]
+}
+
+export interface MockPrivateInputRecord {
+  /** Service-only invented eligible note/input ID; never serialized over IPC. */
+  inputId: string
+  units: UInt
+  reservedByOperationId?: string
+  spentByOperationId?: string
+}
+
+export interface MockPendingChangeRecord {
+  operationId: string
+  assetId: string
+  units: UInt
+  bucket: 'incoming' | 'ineligible'
 }
 
 export type ShieldReceiptBucket = 'pendingDeposit' | 'incoming' | 'ineligible' | 'spendable'
@@ -126,6 +143,8 @@ export interface MockRawPrivateAssetBuckets {
   reserved: UInt
   ineligible?: UInt
   eligibility?: EligibilityEntry[]
+  /** Optional service-only discrete eligible inputs for whole-input reservation accounting. */
+  inputs?: MockPrivateInputRecord[]
   /** Optional overlap fields normalized by private-balances.ts before reporting */
   overlappingReservedInSpendable?: UInt
   overlappingPendingInIncoming?: UInt
@@ -139,6 +158,8 @@ export interface MockPrivateBalancesRecord {
   reservations: MockReservationRecord[]
   /** Deduplicated attribution ledger keyed by attributionId for self/scanned deposits */
   attributions?: Record<string, MockReceiptAttributionRecord>
+  /** Unavailable change outputs awaiting service eligibility promotion, keyed by operationId */
+  pendingChange?: Record<string, MockPendingChangeRecord[]>
   revision: bigint
   unavailable?: boolean
 }

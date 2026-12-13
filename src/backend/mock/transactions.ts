@@ -164,24 +164,33 @@ export function recordTransactionInStore(
 ): Transaction {
   const normalized = normalizeTransaction(tx)
 
-  // Deduplicate scanned receive receipts by (scope, attributionId) so duplicate or
-  // out-of-order scans never create multiple receipt rows or regress newer states.
-  if (
-    normalized.source === 'scanned' &&
-    normalized.role === 'receive' &&
-    normalized.attributionId !== undefined
-  ) {
+  // Deduplicate scanned receive receipts by (scope, attributionId) or same transactionId
+  // so duplicate or out-of-order scans never create multiple receipt rows or regress newer states.
+  if (normalized.source === 'scanned' && normalized.role === 'receive') {
     let existing: Transaction | undefined
-    for (const candidate of store.transactions.values()) {
+    if (normalized.attributionId !== undefined) {
+      for (const candidate of store.transactions.values()) {
+        if (
+          candidate.source === 'scanned' &&
+          candidate.role === 'receive' &&
+          candidate.attributionId === normalized.attributionId &&
+          candidate.scope.walletId === normalized.scope.walletId &&
+          candidate.scope.chainId === normalized.scope.chainId
+        ) {
+          existing = candidate
+          break
+        }
+      }
+    } else {
+      const byId = store.transactions.get(normalized.transactionId)
       if (
-        candidate.source === 'scanned' &&
-        candidate.role === 'receive' &&
-        candidate.attributionId === normalized.attributionId &&
-        candidate.scope.walletId === normalized.scope.walletId &&
-        candidate.scope.chainId === normalized.scope.chainId
+        byId &&
+        byId.source === 'scanned' &&
+        byId.role === 'receive' &&
+        byId.scope.walletId === normalized.scope.walletId &&
+        byId.scope.chainId === normalized.scope.chainId
       ) {
-        existing = candidate
-        break
+        existing = byId
       }
     }
     if (existing) {
@@ -255,6 +264,7 @@ export function updateTransactionStateInStore(
     ...(patch.hash !== undefined ? { hash: patch.hash } : {}),
     ...(patch.confirmations !== undefined ? { confirmations: patch.confirmations } : {}),
     ...(patch.replacementId !== undefined ? { replacementId: patch.replacementId } : {}),
+    ...(existing.updatedAt !== undefined ? { updatedAt: store.nowUtc() } : {}),
     revision: nextRev.toString(),
   })
 

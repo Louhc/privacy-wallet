@@ -1,20 +1,23 @@
-import type {
-  Account,
-  AccountSelectionInteraction,
-  BackendClient,
-  CoordinatedWriteResult,
-  Id,
-  ImportChoice,
-  Onboarded,
-  SafeError,
-  Sample,
-  UInt,
-  UnlockInteraction,
-  Unsubscribe,
-  Wallet,
-  WalletSetup,
-  WalletSummary,
-  WriteCoordinator,
+import {
+  paymentConflictKey,
+  walletPaymentBlockKey,
+  type Account,
+  type AccountSelectionInteraction,
+  type BackendClient,
+  type CoordinatedWriteResult,
+  type Id,
+  type ImportChoice,
+  type Onboarded,
+  type PendingRequest,
+  type SafeError,
+  type Sample,
+  type UInt,
+  type UnlockInteraction,
+  type Unsubscribe,
+  type Wallet,
+  type WalletSetup,
+  type WalletSummary,
+  type WriteCoordinator,
 } from '../backend/client'
 import {
   applyVersionedSnapshot,
@@ -50,6 +53,9 @@ export interface WalletScopeState {
   readonly accountLoading: boolean
   readonly accountError: SafeError | null
   readonly accountSelectionPending: boolean
+  readonly pendingRequests: readonly PendingRequest[]
+  readonly pendingRequestsStatus: WalletListStatus
+  readonly pendingRequestsError: SafeError | null
 }
 
 export interface WalletScopeControllerOptions {
@@ -68,6 +74,7 @@ export interface WalletScopeController {
   selectNetwork(chainId: UInt | null): Promise<void>
   reloadSelectedWallet(): Promise<boolean>
   reloadPublicAccount(): Promise<boolean>
+  refreshPendingRequests(options?: { blockDuringFetch?: boolean }): Promise<boolean>
   createWallet(setup: WalletSetup): Promise<Onboarded | null>
   importWallet(
     importChoice: ImportChoice,
@@ -125,6 +132,9 @@ export function createWalletScopeController(
     accountLoading: false,
     accountError: null,
     accountSelectionPending: false,
+    pendingRequests: [],
+    pendingRequestsStatus: 'idle',
+    pendingRequestsError: null,
   }
 
   function emit(): void {
@@ -144,11 +154,23 @@ export function createWalletScopeController(
     return nextSession
   }
 
+  function pendingDiscoveryKey(walletId: Id): string {
+    return `pending-discovery:${walletId}`
+  }
+
+  function clearPendingBlocksForWallet(walletId: Id | null): void {
+    if (walletId === null) return
+    const key = pendingDiscoveryKey(walletId)
+    writeCoordinator.syncServicePendingRequests(key, [])
+    writeCoordinator.setDiscoveryHold(key, null)
+  }
+
   function maskAndInvalidate(
     action: SessionAction,
     reason: SensitiveCleanupReason,
     extraPatch?: Partial<WalletScopeState>,
   ): SessionState {
+    const previousWalletId = state.session.selectedWallet
     const nextSession = dispatchSession(action)
     versionedWallet = null
     queries.invalidate()
@@ -156,6 +178,8 @@ export function createWalletScopeController(
     cleanup.clearAll(reason)
     if (reason === 'lock' || reason === 'disconnect') {
       writeCoordinator.maskOnLock()
+    } else {
+      clearPendingBlocksForWallet(previousWalletId)
     }
     state = {
       ...state,
@@ -166,6 +190,9 @@ export function createWalletScopeController(
       accountLoading: false,
       accountError: null,
       accountSelectionPending: false,
+      pendingRequests: [],
+      pendingRequestsStatus: 'idle',
+      pendingRequestsError: null,
       ...extraPatch,
     }
     emit()
@@ -232,6 +259,106 @@ export function createWalletScopeController(
     }
 
     setState({ account: res.result, accountLoading: false, accountError: null })
+    return true
+  }
+
+  async function refreshPendingRequests(
+    options?: { blockDuringFetch?: boolean },
+  ): Promise<boolean> {
+    const blockDuringFetch = options?.blockDuringFetch ?? true
+    const walletId = state.session.selectedWallet
+    const chainId = state.session.chainId
+    const walletSnapshot = state.session.wallet
+    if (
+      walletId === null ||
+      state.session.masked ||
+      state.session.lockState !== 'unlocked' ||
+      walletSnapshot?.kind !== 'unlocked'
+    ) {
+      setState({
+        pendingRequests: [],
+        pendingRequestsStatus: 'idle',
+        pendingRequestsError: null,
+      })
+      return false
+    }
+
+    if (!walletSnapshot.allowed.includes('view')) {
+      setState({
+        pendingRequests: [],
+        pendingRequestsStatus: 'ready',
+        pendingRequestsError: null,
+      })
+      clearPendingBlocksForWallet(walletId)
+      return true
+    }
+
+    const discoveryKey = pendingDiscoveryKey(walletId)
+    const holdKeys =
+      chainId !== null
+        ? [paymentConflictKey({ walletId, chainId }), walletPaymentBlockKey(walletId)]
+        : [walletPaymentBlockKey(walletId)]
+
+    // Block conflicting payment writes while authenticated rediscovery runs.
+    if (blockDuringFetch) {
+      writeCoordinator.setDiscoveryHold(discoveryKey, holdKeys)
+    }
+
+    const capturedGeneration = state.session.generation
+    const token = queries.begin('list_pending_requests')
+    setState({ pendingRequestsStatus: 'loading', pendingRequestsError: null })
+
+    const items: PendingRequest[] = []
+    let cursor: Id | undefined
+    let ok = true
+    let lastError: SafeError | null = null
+
+    for (let pageIndex = 0; pageIndex < 20; pageIndex++) {
+      const res = await client.listPendingRequests({
+        context: {
+          kind: 'wallet',
+          walletId,
+          ...(chainId !== null ? { chainId } : {}),
+        },
+        page: { limit: 50, ...(cursor !== undefined ? { cursor } : {}) },
+      })
+      if (
+        capturedGeneration !== state.session.generation ||
+        state.session.selectedWallet !== walletId ||
+        state.session.chainId !== chainId ||
+        state.session.masked ||
+        !queries.isCurrent('list_pending_requests', token)
+      ) {
+        return false
+      }
+      if (!res.ok) {
+        ok = false
+        lastError = res.error
+        break
+      }
+      items.push(...res.result.items)
+      if (!res.result.nextCursor) break
+      cursor = res.result.nextCursor
+    }
+
+    if (!ok) {
+      // Fail closed: keep conflicting writes blocked when pending-request discovery fails.
+      writeCoordinator.setDiscoveryHold(discoveryKey, holdKeys)
+      setState({
+        pendingRequests: [],
+        pendingRequestsStatus: 'unavailable',
+        pendingRequestsError: lastError,
+      })
+      return false
+    }
+
+    writeCoordinator.syncServicePendingRequests(discoveryKey, items)
+    writeCoordinator.setDiscoveryHold(discoveryKey, null)
+    setState({
+      pendingRequests: items,
+      pendingRequestsStatus: 'ready',
+      pendingRequestsError: null,
+    })
     return true
   }
 
@@ -304,8 +431,11 @@ export function createWalletScopeController(
     })
 
     const unlocked = nextSession.lockState === 'unlocked'
-    if (unlocked && nextSession.chainId !== null) {
-      await reloadPublicAccount()
+    if (unlocked) {
+      await refreshPendingRequests()
+      if (state.session.generation === nextSession.generation && nextSession.chainId !== null) {
+        await reloadPublicAccount()
+      }
     }
     return unlocked
   }
@@ -475,7 +605,7 @@ export function createWalletScopeController(
       { walletId },
       {
         actionKey: `lock:${walletId}`,
-        conflictKeys: [`wallet:${walletId}`],
+        conflictKeys: [`wallet-lock:${walletId}`],
       },
     )
 
@@ -586,8 +716,11 @@ export function createWalletScopeController(
         walletError: null,
       })
       await refreshWallets()
-      if (nextSession.lockState === 'unlocked' && nextSession.chainId !== null) {
-        await reloadPublicAccount()
+      if (nextSession.lockState === 'unlocked') {
+        await refreshPendingRequests()
+        if (state.session.generation === nextSession.generation && nextSession.chainId !== null) {
+          await reloadPublicAccount()
+        }
       }
       return nextSession.lockState === 'unlocked'
     }
@@ -686,6 +819,7 @@ export function createWalletScopeController(
     selectNetwork,
     reloadSelectedWallet,
     reloadPublicAccount,
+    refreshPendingRequests,
     createWallet,
     importWallet,
     createSampleWallet,

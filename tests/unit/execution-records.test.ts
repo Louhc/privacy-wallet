@@ -220,7 +220,12 @@ describe('Quote records, operation snapshots, prepared fixtures, transactions, a
     expect(snap1.state).toBe('created')
     expect(snap1.revision).toBe('1')
     expect(snap1.transactionIds).toEqual([])
-    expect(snap1.allowedNext).toEqual(['prove', 'cancel', 'refresh'])
+    expect(snap1.allowedNext).toEqual(['authorize', 'cancel', 'refresh'])
+    expect(snap1.authorization).toEqual({
+      privateSpend: 'none',
+      publicSign: 'notRequired',
+      nextPurpose: 'privateSpend',
+    })
     expect('progress' in snap1).toBe(false)
     expect(validateOperationSnapshot(snap1)).toBe(true)
 

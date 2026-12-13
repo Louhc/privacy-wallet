@@ -113,6 +113,12 @@ export function defaultAuthorizationForOperation(
       publicSign: needsPublicSign ? 'invalidated' : 'notRequired',
     }
   }
+  if (state === 'proving') {
+    return {
+      privateSpend: 'granted',
+      publicSign: needsPublicSign ? 'none' : 'notRequired',
+    }
+  }
   if (state === 'awaitingAuthorization') {
     return {
       privateSpend: 'pending',
@@ -123,6 +129,7 @@ export function defaultAuthorizationForOperation(
   return {
     privateSpend: 'none',
     publicSign: needsPublicSign ? 'none' : 'notRequired',
+    nextPurpose: 'privateSpend',
   }
 }
 
@@ -162,7 +169,7 @@ function normalizeProgress(progress: Progress): Progress {
 export function defaultAllowedNextForState(
   kind: Intent['kind'],
   state: OpState,
-  options?: { hasApproval?: boolean; broadcastAttempted?: boolean },
+  options?: { hasApproval?: boolean; broadcastAttempted?: boolean; privateSpendGranted?: boolean },
 ): OperationNextAction[] {
   switch (state) {
     case 'created':
@@ -171,7 +178,9 @@ export function defaultAllowedNextForState(
           ? ['approve', 'cancel', 'refresh']
           : ['authorize', 'cancel', 'refresh']
       }
-      return ['prove', 'cancel', 'refresh']
+      return options?.privateSpendGranted
+        ? ['prove', 'cancel', 'refresh']
+        : ['authorize', 'cancel', 'refresh']
 
     case 'approvalRequired':
       return ['approve', 'cancel', 'refresh']
@@ -252,11 +261,16 @@ export function createOperationRecord(params: CreateOperationRecordParams): Mock
       ? 'approvalRequired'
       : 'created')
 
+  const resolvedAuth = normalizeAuthorization(
+    params.authorization ?? defaultAuthorizationForOperation(params.quote, initialState),
+  )
+
   const allowedNext =
     params.allowedNext !== undefined
       ? [...params.allowedNext]
       : defaultAllowedNextForState(params.quote.intent.kind, initialState, {
           hasApproval: params.quote.approval !== undefined,
+          privateSpendGranted: resolvedAuth.privateSpend === 'granted',
           ...(params.broadcastAttempted !== undefined
             ? { broadcastAttempted: params.broadcastAttempted }
             : {}),
@@ -267,9 +281,7 @@ export function createOperationRecord(params: CreateOperationRecordParams): Mock
     quote: structuredClone(params.quote),
     state: initialState,
     allowedNext,
-    authorization: normalizeAuthorization(
-      params.authorization ?? defaultAuthorizationForOperation(params.quote, initialState),
-    ),
+    authorization: resolvedAuth,
     reserved: params.reserved ? params.reserved.map(val => structuredClone(val)) : [],
     ...(params.expectedChange !== undefined
       ? { expectedChange: params.expectedChange.map(val => structuredClone(val)) }
@@ -295,12 +307,15 @@ export function updateOperationRecord(
   const nextBroadcastAttempted =
     patch.broadcastAttempted !== undefined ? patch.broadcastAttempted : record.broadcastAttempted
 
+  const nextAuth = normalizeAuthorization(patch.authorization ?? record.authorization)
+
   const nextAllowed =
     patch.allowedNext !== undefined
       ? [...patch.allowedNext]
       : patch.state !== undefined
         ? defaultAllowedNextForState(record.quote.intent.kind, nextState, {
             hasApproval: record.quote.approval !== undefined,
+            privateSpendGranted: nextAuth.privateSpend === 'granted',
             ...(nextBroadcastAttempted !== undefined
               ? { broadcastAttempted: nextBroadcastAttempted }
               : {}),
@@ -335,7 +350,7 @@ export function updateOperationRecord(
     quote: structuredClone(record.quote),
     state: nextState,
     allowedNext: nextAllowed,
-    authorization: normalizeAuthorization(patch.authorization ?? record.authorization),
+    authorization: nextAuth,
     reserved:
       patch.reserved !== undefined
         ? patch.reserved.map(val => structuredClone(val))

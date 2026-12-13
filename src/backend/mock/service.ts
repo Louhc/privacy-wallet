@@ -9,10 +9,13 @@ import {
   type Command,
   type CommandArgs,
   type CommandResult,
+  type Contact,
   type Failure,
   type Id,
   type NetworkStatus,
+  type Method,
   type Page,
+  type PendingRequest,
   type Progress,
   type ProgressCommand,
   type ProgressWriteCallOptions,
@@ -25,6 +28,7 @@ import {
   type Resource,
   type SafeError,
   type Scope,
+  type Settings,
   type Success,
   type Sync,
   type Transaction,
@@ -110,12 +114,32 @@ import {
 import {
   handleCreateOperation,
   handleEstimateOperation,
+  type AuthorizationOutcome,
   type ExecutionStore,
   type PendingExternalShieldReceipt,
   type ShieldPreparationOutcome,
 } from './execution'
-import { acknowledgeBalanceRead, handleCancelOperation, handleGetOperation, refreshScope } from './recovery'
+import {
+  acknowledgeBalanceRead,
+  handleCancelOperation,
+  handleGetOperation,
+  handleListPendingRequests,
+  hasBlockingPendingRequest,
+  refreshScope,
+  type MockPendingRequestRecord,
+  type PendingRequestStoreContext,
+  type ResolvePendingRequestPatch,
+} from './recovery'
 import { handleAuthorizeOperation, handleSubmitOperation } from './submission'
+import {
+  completeProvingInStore,
+  failProvingInStore,
+  handleStartProving,
+  markChangeEligibleInStore,
+  settlePrivateSpendInStore,
+  type PrivateSpendSettlementState,
+  type SettlePrivateSpendOptions,
+} from './spend'
 import {
   handleApproveOperationToken,
   handlePrepareShield,
@@ -158,6 +182,18 @@ import {
   type UpdateTransactionStatePatch,
 } from './transactions'
 import {
+  handleCreateContact,
+  handleDeleteContact,
+  handleListContacts,
+  handleUpdateContact,
+  type ContactStoreContext,
+} from './contacts'
+import {
+  handleGetSettings,
+  handleUpdateSettings,
+  type SettingsStoreContext,
+} from './settings'
+import {
   enforceWalletAutoLocks,
   handleCreateWallet,
   handleGetWallet,
@@ -179,7 +215,19 @@ export type {
 } from './fixtures/holdings'
 export type { MockOperationRecord } from './operations'
 export type { MockBroadcasterConfig, MockQuoteRecord } from './quotes'
-export type { ShieldPreparationOutcome } from './execution'
+export type { AuthorizationOutcome, ShieldPreparationOutcome } from './execution'
+export type { MockPendingRequestRecord, ResolvePendingRequestPatch } from './recovery'
+export type { PrivateSpendSettlementState, SettlePrivateSpendOptions } from './spend'
+
+export interface MockContactRecord {
+  walletId: Id
+  contact: Contact
+}
+
+export interface MockSettingsRecord {
+  walletId: Id
+  settings: Settings
+}
 
 export interface MockServiceSeed {
   callerId?: string
@@ -194,6 +242,9 @@ export interface MockServiceSeed {
   artifacts?: Artifact[]
   operations?: MockOperationRecord[]
   transactions?: Transaction[]
+  pendingRequests?: MockPendingRequestRecord[]
+  contacts?: MockContactRecord[]
+  settings?: MockSettingsRecord[]
 }
 
 export interface MockServiceOptions {
@@ -297,6 +348,12 @@ export class MockWalletService {
   private quotes = new Map<Id, MockQuoteRecord>()
   private operations = new Map<Id, MockOperationRecord>()
   private transactions = new Map<Id, Transaction>()
+  private pendingRequests = new Map<Id, MockPendingRequestRecord>()
+  private contacts = new Map<Id, Map<Id, Contact>>()
+  private settings = new Map<Id, Settings>()
+  private contactSeq = 0
+  private receiptRecoveryRefs = new Map<string, Id>()
+  private pendingRequestSeq = 0
   private cursors = new Map<string, CursorBinding>()
   private cursorSeq = 0
   private readonly customHandlers = new Map<Command, MockCommandHandler>()
@@ -309,13 +366,20 @@ export class MockWalletService {
   private readonly quoteStore: QuoteStoreContext
   private readonly transactionStore: TransactionStoreContext
   private readonly operationQueryStore: OperationQueryStoreContext
+  private readonly pendingRequestStore: PendingRequestStoreContext
+  private readonly contactStore: ContactStoreContext
+  private readonly settingsStore: SettingsStoreContext
   private readonly executionStore: ExecutionStore
   private executionSeq = 0
   private nextSubmissionOutcome: 'pending' | 'uncertain' = 'pending'
   private nextApprovalOutcome: ApprovalOutcome = 'pending'
+  private nextAuthorizationOutcome: AuthorizationOutcome = 'granted'
   private nextShieldPreparationOutcome: ShieldPreparationOutcome = { status: 'ready' }
+  private provingProgressSteps = new Map<Id, Progress[]>()
   private broadcasters = new Map<UInt, MockBroadcasterConfig>()
   private pendingExternalReceipts: PendingExternalShieldReceipt[] = []
+  private writeTransactionDepth = 0
+  private bufferedRefreshTopics: Parameters<MockRuntime['emitRefresh']>[0][] = []
 
   constructor(options?: MockServiceOptions) {
     this.runtime = options?.runtime ?? createMockRuntime()
@@ -327,7 +391,7 @@ export class MockWalletService {
       getCapabilities: () => this.capabilities,
       getNetworkStatus: chainId => this.networks.get(chainId)?.status,
       nowMs: () => this.runtime.nowMs(),
-      emitRefresh: topic => this.runtime.emitRefresh(topic),
+      emitRefresh: topic => this.emitServiceRefresh(topic),
       assertWalletAccess: (callerId, walletId, opts) =>
         this.assertWalletAccess(callerId, walletId, opts),
       paginate: (items, page, binding) => this.paginate(items, page, binding),
@@ -335,7 +399,7 @@ export class MockWalletService {
     this.discoveryStore = {
       networks: this.networks,
       getCapabilities: () => this.capabilities,
-      emitRefresh: topic => this.runtime.emitRefresh(topic),
+      emitRefresh: topic => this.emitServiceRefresh(topic),
       paginate: (items, page, binding) => this.paginate(items, page, binding),
     }
     this.publicBalancesStore = {
@@ -345,7 +409,7 @@ export class MockWalletService {
         this.enforceAutoLocks()
       },
       getNetworkStatus: chainId => this.networks.get(chainId)?.status,
-      emitRefresh: topic => this.runtime.emitRefresh(topic),
+      emitRefresh: topic => this.emitServiceRefresh(topic),
       assertWalletAccess: (callerId, walletId, opts) =>
         this.assertWalletAccess(callerId, walletId, opts),
     }
@@ -355,7 +419,7 @@ export class MockWalletService {
         this.enforceAutoLocks()
       },
       getNetworkStatus: chainId => this.networks.get(chainId)?.status,
-      emitRefresh: topic => this.runtime.emitRefresh(topic),
+      emitRefresh: topic => this.emitServiceRefresh(topic),
       assertWalletAccess: (callerId, walletId, opts) =>
         this.assertWalletAccess(callerId, walletId, opts),
     }
@@ -376,7 +440,7 @@ export class MockWalletService {
       },
       nowUtc: () => this.runtime.nowUtc(),
       emitProgress: (channelId, progress) => this.runtime.emitProgress(channelId, progress),
-      emitRefresh: topic => this.runtime.emitRefresh(topic),
+      emitRefresh: topic => this.emitServiceRefresh(topic),
       assertWalletAccess: (callerId, walletId, opts) =>
         this.assertWalletAccess(callerId, walletId, opts),
     }
@@ -390,7 +454,7 @@ export class MockWalletService {
         this.enforceAutoLocks()
       },
       nowUtc: () => this.runtime.nowUtc(),
-      emitRefresh: topic => this.runtime.emitRefresh(topic),
+      emitRefresh: topic => this.emitServiceRefresh(topic),
       assertWalletAccess: (callerId, walletId, opts) =>
         this.assertWalletAccess(callerId, walletId, opts),
       paginate: (items, page, binding) => this.paginate(items, page, binding),
@@ -398,12 +462,47 @@ export class MockWalletService {
     this.operationQueryStore = {
       operations: this.operations,
       receipts: this.receipts,
+      findPendingRequestByRef: recoveryRef => this.findPendingRequestRecord(recoveryRef),
       enforceAutoLocks: () => {
         this.enforceAutoLocks()
       },
       assertWalletAccess: (callerId, walletId, opts) =>
         this.assertWalletAccess(callerId, walletId, opts),
       paginate: (items, page, binding) => this.paginate(items, page, binding),
+    }
+    this.pendingRequestStore = {
+      enforceAutoLocks: () => {
+        this.enforceAutoLocks()
+      },
+      listAllPendingRequests: () => this.listAllPendingRequestRecords(),
+      assertWalletAccess: (callerId, walletId, opts) =>
+        this.assertWalletAccess(callerId, walletId, opts),
+      paginate: (items, page, binding) => this.paginate(items, page, binding),
+    }
+    this.contactStore = {
+      contacts: this.contacts,
+      getCapabilities: () => this.capabilities,
+      nextContactId: () => `contact-${++this.contactSeq}`,
+      enforceAutoLocks: () => {
+        this.enforceAutoLocks()
+      },
+      emitRefresh: topic => this.emitServiceRefresh(topic),
+      assertWalletAccess: (callerId, walletId, opts) =>
+        this.assertWalletAccess(callerId, walletId, opts),
+      paginate: (items, page, binding) => this.paginate(items, page, binding),
+    }
+    this.settingsStore = {
+      settings: this.settings,
+      networks: this.networks,
+      wallets: this.wallets,
+      getCapabilities: () => this.capabilities,
+      enforceAutoLocks: () => {
+        this.enforceAutoLocks()
+      },
+      nowMs: () => this.runtime.nowMs(),
+      emitRefresh: topic => this.emitServiceRefresh(topic),
+      assertWalletAccess: (callerId, walletId, opts) =>
+        this.assertWalletAccess(callerId, walletId, opts),
     }
     this.executionStore = {
       ...this.transactionStore,
@@ -434,16 +533,32 @@ export class MockWalletService {
         this.nextApprovalOutcome = 'pending'
         return outcome
       },
+      takeAuthorizationOutcome: () => {
+        const outcome = this.nextAuthorizationOutcome
+        this.nextAuthorizationOutcome = 'granted'
+        return outcome
+      },
       takeShieldPreparationOutcome: () => {
         const outcome = structuredClone(this.nextShieldPreparationOutcome)
         this.nextShieldPreparationOutcome = { status: 'ready' }
         return outcome
       },
+      getProvingProgressSteps: operationId => {
+        const steps = this.provingProgressSteps.get(operationId)
+        return steps ? steps.map(step => structuredClone(step)) : undefined
+      },
       enqueueExternalShieldReceipt: receipt => {
         this.enqueueExternalReceipt(receipt)
       },
+      hasBlockingPendingRequest: (callerId, scope, excludeCreationKey) =>
+        hasBlockingPendingRequest(
+          this.listAllPendingRequestRecords(),
+          callerId,
+          scope,
+          excludeCreationKey,
+        ),
       emitProgress: (channelId, progress) => this.runtime.emitProgress(channelId, progress),
-      emitRefresh: topic => this.runtime.emitRefresh(topic),
+      emitRefresh: topic => this.emitServiceRefresh(topic),
     }
     this.initializeFromSeed()
     this.runtime.onReset(() => {
@@ -454,7 +569,27 @@ export class MockWalletService {
     })
   }
 
+  private emitServiceRefresh(topic: Parameters<MockRuntime['emitRefresh']>[0]): void {
+    if (this.writeTransactionDepth > 0) {
+      if (!this.bufferedRefreshTopics.includes(topic)) {
+        this.bufferedRefreshTopics.push(topic)
+      }
+      return
+    }
+    this.runtime.emitRefresh(topic)
+  }
+
+  private flushBufferedRefreshes(): void {
+    if (this.writeTransactionDepth > 0 || this.bufferedRefreshTopics.length === 0) return
+    const topics = this.bufferedRefreshTopics.splice(0, this.bufferedRefreshTopics.length)
+    for (const topic of topics) {
+      this.runtime.emitRefresh(topic)
+    }
+  }
+
   private initializeFromSeed(): void {
+    this.writeTransactionDepth = 0
+    this.bufferedRefreshTopics = []
     this.defaultCallerId = this.seed.callerId ?? DEFAULT_CALLER_ID
     this.health = this.seed.health ?? 'ready'
     this.capabilities = structuredClone(this.seed.capabilities ?? defaultCapabilities())
@@ -522,7 +657,9 @@ export class MockWalletService {
     this.executionStore.pendingBalanceReads.clear()
     this.nextSubmissionOutcome = 'pending'
     this.nextApprovalOutcome = 'pending'
+    this.nextAuthorizationOutcome = 'granted'
     this.nextShieldPreparationOutcome = { status: 'ready' }
+    this.provingProgressSteps.clear()
     this.broadcasters.clear()
     this.pendingExternalReceipts = []
     this.operations.clear()
@@ -540,6 +677,26 @@ export class MockWalletService {
     this.transactions.clear()
     for (const tx of structuredClone(this.seed.transactions ?? defaultOperations.transactions)) {
       this.transactions.set(tx.transactionId, normalizeTransaction(tx))
+    }
+
+    this.pendingRequests.clear()
+    this.receiptRecoveryRefs.clear()
+    this.pendingRequestSeq = 0
+    this.contacts.clear()
+    this.contactSeq = 0
+    for (const entry of structuredClone(this.seed.contacts ?? [])) {
+      const walletContacts = this.contacts.get(entry.walletId) ?? new Map<Id, Contact>()
+      walletContacts.set(entry.contact.contactId, entry.contact)
+      this.contacts.set(entry.walletId, walletContacts)
+      const sequence = /^contact-([1-9][0-9]*)$/.exec(entry.contact.contactId)?.[1]
+      if (sequence) this.contactSeq = Math.max(this.contactSeq, Number(sequence))
+    }
+    this.settings.clear()
+    for (const entry of structuredClone(this.seed.settings ?? [])) {
+      this.settings.set(entry.walletId, entry.settings)
+    }
+    for (const entry of structuredClone(this.seed.pendingRequests ?? [])) {
+      this.pendingRequests.set(entry.request.recoveryRef, entry)
     }
 
     // Ensure prepared operation reservations exist in privateBalances without altering
@@ -621,6 +778,37 @@ export class MockWalletService {
 
   setNextApprovalOutcome(outcome: ApprovalOutcome): void {
     this.nextApprovalOutcome = outcome
+  }
+
+  setNextAuthorizationOutcome(outcome: AuthorizationOutcome): void {
+    this.nextAuthorizationOutcome = outcome
+  }
+
+  setProvingProgressSteps(operationId: Id, steps: readonly Progress[]): void {
+    this.provingProgressSteps.set(
+      operationId,
+      steps.map(step => structuredClone(step)),
+    )
+  }
+
+  completeProving(operationId: Id, callerId?: string) {
+    return completeProvingInStore(this.executionStore, operationId, callerId)
+  }
+
+  failProving(operationId: Id, options?: { releaseHolds?: boolean }) {
+    return failProvingInStore(this.executionStore, operationId, options)
+  }
+
+  settlePrivateSpend(
+    operationId: Id,
+    state: PrivateSpendSettlementState,
+    options?: SettlePrivateSpendOptions,
+  ) {
+    return settlePrivateSpendInStore(this.executionStore, operationId, state, options)
+  }
+
+  markChangeEligible(scope: Scope, operationId: Id): boolean {
+    return markChangeEligibleInStore(this.executionStore, scope, operationId)
   }
 
   setNextShieldPreparationOutcome(
@@ -771,26 +959,184 @@ export class MockWalletService {
     return tx ? normalizeTransaction(tx) : undefined
   }
 
+  private syncScannedReceiptBalances(
+    tx: Transaction,
+    options?: { emitRefresh?: boolean },
+  ): void {
+    if (tx.source !== 'scanned' || tx.role !== 'receive') return
+    const target = receiptBucketForTransactionState(tx.state)
+    if (target === null) return
+    const parsedRev = /^(0|[1-9][0-9]*)$/.test(tx.revision) ? BigInt(tx.revision) : 1n
+    applyReceiptAttributionInStore(this.privateBalancesStore, tx.scope, {
+      attributionId: tx.attributionId ?? `tx:${tx.transactionId}`,
+      assetId: tx.value.assetId,
+      units: tx.value.units,
+      bucket: target === 'reversed' ? 'pendingDeposit' : target,
+      revision: parsedRev,
+      reversed: target === 'reversed',
+      ...(options?.emitRefresh !== undefined ? { emitRefresh: options.emitRefresh } : {}),
+    })
+  }
+
+  private deriveReceiptPendingRequests(): MockPendingRequestRecord[] {
+    const out: MockPendingRequestRecord[] = []
+    for (const receipt of this.receipts.list()) {
+      if (!receipt.unresolved && receipt.outcome.kind !== 'pending') continue
+      const receiptKey = `${receipt.scope.scopeKey}::${receipt.idempotencyKey}`
+      let recoveryRef = this.receiptRecoveryRefs.get(receiptKey)
+      if (!recoveryRef) {
+        this.pendingRequestSeq += 1
+        recoveryRef = `rec-write-${this.pendingRequestSeq}`
+        this.receiptRecoveryRefs.set(receiptKey, recoveryRef)
+      }
+      if (this.pendingRequests.has(recoveryRef)) continue
+      const blockedScope: PendingRequest['blockedScope'] =
+        receipt.scope.walletId !== undefined && receipt.scope.chainId !== undefined
+          ? {
+              kind: 'network',
+              scope: { walletId: receipt.scope.walletId, chainId: receipt.scope.chainId },
+            }
+          : receipt.scope.walletId !== undefined
+            ? { kind: 'wallet', walletId: receipt.scope.walletId }
+            : { kind: 'onboarding' }
+      out.push({
+        callerId: receipt.scope.callerId,
+        ...(receipt.command === 'create_operation' ? { creationKey: receipt.idempotencyKey } : {}),
+        request: {
+          recoveryRef,
+          category: 'write',
+          command: receipt.command,
+          state: receipt.outcome.kind === 'pending' ? 'pending' : 'unresolved',
+          blockedScope,
+          nextAction: receipt.outcome.kind === 'pending' ? 'wait' : 'reconcile',
+          ...(receipt.scope.operationId !== undefined &&
+          receipt.scope.walletId !== undefined &&
+          receipt.scope.chainId !== undefined
+            ? {
+                resultRef: {
+                  kind: 'operation',
+                  scope: { walletId: receipt.scope.walletId, chainId: receipt.scope.chainId },
+                  operationId: receipt.scope.operationId,
+                },
+              }
+            : {}),
+          updatedAt: receipt.updatedAtUtc,
+          revision: '1',
+        },
+      })
+    }
+    return out
+  }
+
+  private listAllPendingRequestRecords(): MockPendingRequestRecord[] {
+    return [...this.pendingRequests.values(), ...this.deriveReceiptPendingRequests()]
+  }
+
+  private findPendingRequestRecord(recoveryRef: Id): MockPendingRequestRecord | undefined {
+    const explicit = this.pendingRequests.get(recoveryRef)
+    if (explicit) return explicit
+    return this.deriveReceiptPendingRequests().find(
+      entry => entry.request.recoveryRef === recoveryRef,
+    )
+  }
+
+  recordPendingRequest(
+    request: PendingRequest,
+    options?: {
+      callerId?: string
+      creationKey?: Id
+      applyHolds?: boolean
+      emitRefresh?: boolean
+    },
+  ): PendingRequest {
+    const cloned = structuredClone(request)
+    let holdOperationId: Id | undefined
+    if (
+      options?.applyHolds &&
+      cloned.blockedScope.kind === 'network' &&
+      cloned.blockedScope.reserved &&
+      cloned.blockedScope.reserved.length > 0
+    ) {
+      holdOperationId = `preid:${cloned.recoveryRef}`
+      for (const value of cloned.blockedScope.reserved) {
+        reservePrivateFundsInStore(
+          this.privateBalancesStore,
+          cloned.blockedScope.scope,
+          holdOperationId,
+          value.assetId,
+          value.units,
+          { emitRefresh: false },
+        )
+      }
+    }
+    this.pendingRequests.set(cloned.recoveryRef, {
+      callerId: options?.callerId ?? this.defaultCallerId,
+      request: cloned,
+      ...(options?.creationKey !== undefined ? { creationKey: options.creationKey } : {}),
+      ...(holdOperationId !== undefined ? { holdOperationId } : {}),
+    })
+    if (options?.emitRefresh) {
+      this.runtime.emitRefresh('operations')
+      if (holdOperationId !== undefined) {
+        this.runtime.emitRefresh('balances')
+      }
+    }
+    return structuredClone(cloned)
+  }
+
+  resolvePendingRequest(
+    recoveryRef: Id,
+    patch: ResolvePendingRequestPatch,
+    options?: { emitRefresh?: boolean },
+  ): PendingRequest | undefined {
+    const existing = this.pendingRequests.get(recoveryRef)
+    if (!existing) return undefined
+    const nextRev = (BigInt(existing.request.revision) + 1n).toString()
+    const nextBlocked = structuredClone(existing.request.blockedScope)
+    let releasedHolds = false
+    if (patch.clearBlockedHolds && nextBlocked.kind === 'network') {
+      delete nextBlocked.reserved
+      if (existing.holdOperationId !== undefined) {
+        releasedHolds =
+          releasePrivateReservationInStore(
+            this.privateBalancesStore,
+            nextBlocked.scope,
+            existing.holdOperationId,
+            { emitRefresh: false },
+          ) > 0
+        delete existing.holdOperationId
+      }
+    }
+    const updated: PendingRequest = {
+      ...structuredClone(existing.request),
+      state: patch.state,
+      blockedScope: nextBlocked,
+      nextAction: patch.nextAction ?? existing.request.nextAction,
+      ...(patch.resultRef !== undefined ? { resultRef: structuredClone(patch.resultRef) } : {}),
+      updatedAt: this.runtime.nowUtc(),
+      revision: nextRev,
+    }
+    existing.request = updated
+    if (options?.emitRefresh) {
+      this.runtime.emitRefresh('operations')
+      if (releasedHolds) {
+        this.runtime.emitRefresh('balances')
+      }
+    }
+    return structuredClone(updated)
+  }
+
+  getPendingRequestRecord(recoveryRef: Id): PendingRequest | undefined {
+    const entry = this.findPendingRequestRecord(recoveryRef)
+    return entry ? structuredClone(entry.request) : undefined
+  }
+
   recordTransaction(
     tx: Transaction,
     options?: { attachToOperation?: boolean; emitRefresh?: boolean },
   ): Transaction {
     const recorded = recordTransactionInStore(this.transactionStore, tx, options)
-    if (tx.source === 'scanned' && tx.role === 'receive' && tx.attributionId !== undefined) {
-      const target = receiptBucketForTransactionState(tx.state)
-      if (target !== null) {
-        const parsedRev = /^(0|[1-9][0-9]*)$/.test(tx.revision) ? BigInt(tx.revision) : 1n
-        applyReceiptAttributionInStore(this.privateBalancesStore, tx.scope, {
-          attributionId: tx.attributionId,
-          assetId: tx.value.assetId,
-          units: tx.value.units,
-          bucket: target === 'reversed' ? 'pendingDeposit' : target,
-          revision: parsedRev,
-          reversed: target === 'reversed',
-          ...(options?.emitRefresh !== undefined ? { emitRefresh: options.emitRefresh } : {}),
-        })
-      }
-    }
+    this.syncScannedReceiptBalances(recorded, options)
     return recorded
   }
 
@@ -799,7 +1145,11 @@ export class MockWalletService {
     patch: UpdateTransactionStatePatch,
     options?: { emitRefresh?: boolean },
   ): Transaction | undefined {
-    return updateTransactionStateInStore(this.transactionStore, transactionId, patch, options)
+    const updated = updateTransactionStateInStore(this.transactionStore, transactionId, patch, options)
+    if (updated) {
+      this.syncScannedReceiptBalances(updated, options)
+    }
+    return updated
   }
 
   replaceTransaction(
@@ -823,7 +1173,14 @@ export class MockWalletService {
     transactionId: Id,
     options?: { emitRefresh?: boolean },
   ): Transaction | undefined {
-    return reverseTransactionInStore(this.transactionStore, transactionId, options)
+    const reversed = reverseTransactionInStore(this.transactionStore, transactionId, options)
+    if (reversed) {
+      this.syncScannedReceiptBalances(reversed, options)
+      if (reversed.operationId !== undefined) {
+        refreshScope(this.executionStore, reversed.scope, this.defaultCallerId)
+      }
+    }
+    return reversed
   }
 
   reset(): void {
@@ -855,6 +1212,50 @@ export class MockWalletService {
     options?: { emitRefresh?: boolean },
   ): boolean {
     return updateNetworkStatusInStore(this.discoveryStore, chainId, status, options)
+  }
+
+  preparePrivateSpend(scope: Scope): void {
+    this.completeSync(scope, { emitRefresh: false })
+    const network = this.networks.get(scope.chainId)
+    if (!network?.status.available) return
+    for (const requirement of network.status.proofResources) {
+      this.verifyArtifact({ scope, ...requirement }, { emitRefresh: false })
+    }
+  }
+
+  completeArtifactPreparation(scope: Scope): number {
+    let completed = 0
+    for (const [key, artifact] of this.artifacts) {
+      if (artifact.stage !== 'fetching' || artifact.resourceRef.scope.walletId !== scope.walletId ||
+          artifact.resourceRef.scope.chainId !== scope.chainId) continue
+      this.artifacts.set(key, {
+        ...artifact,
+        stage: 'verified',
+        canRetry: false,
+        revision: (BigInt(artifact.revision) + 1n).toString(),
+      })
+      completed += 1
+    }
+    this.runtime.emitRefresh('resources')
+    return completed
+  }
+
+  setNetworkMethods(chainId: UInt, methods: readonly Method[]): boolean {
+    const current = this.networks.get(chainId)
+    if (!current?.status.available) return false
+    return this.setNetworkStatus(chainId, {
+      ...structuredClone(current.status),
+      methods: [...methods],
+    }, { emitRefresh: true })
+  }
+
+  setReportedNetworkChain(chainId: UInt, reportedChainId: UInt): boolean {
+    const current = this.networks.get(chainId)
+    if (!current) return false
+    return this.setNetworkStatus(chainId, {
+      ...structuredClone(current.status),
+      chainId: reportedChainId,
+    }, { emitRefresh: true })
   }
 
   setNetworkAssets(
@@ -1290,7 +1691,12 @@ export class MockWalletService {
           // Receipt replay must respect revoked payment permissions as well as
           // the transition permission. Cancellation remains independently available.
           const intent = this.operations.get(request.args.operationId)?.quote.intent
-          if (intent && (request.command === 'authorize_operation' || request.command === 'submit_operation')) {
+          if (
+            intent &&
+            (request.command === 'start_proving' ||
+              request.command === 'authorize_operation' ||
+              request.command === 'submit_operation')
+          ) {
             if (!access.allowed.includes(intent.kind) || !this.capabilities.actions.includes(intent.kind)) {
               return { code: 'denied', message: 'refresh', retry: 'never' }
             }
@@ -1325,22 +1731,28 @@ export class MockWalletService {
     context: MockRequestContext,
     deferredDelay?: Extract<MockDeliveryFault, { kind: 'delay' }>,
   ): Promise<unknown> {
-    return this.receipts.execute({
-      callerId: context.callerId,
-      command: request.command,
-      idempotencyKey: request.idempotencyKey,
-      args: request.args,
-      resolveOperationScope: operationId => this.resolveOperationScope(operationId),
-      authorize: () => this.authorizeWrite(request, context.callerId),
-      run: async () => {
-        if (deferredDelay) {
-          await this.runtime.waitForDelay(deferredDelay)
-          const denied = this.authorizeWrite(request, context.callerId)
-          if (denied) return denied
-        }
-        return this.dispatch(request, context)
-      },
-    })
+    this.writeTransactionDepth += 1
+    try {
+      return await this.receipts.execute({
+        callerId: context.callerId,
+        command: request.command,
+        idempotencyKey: request.idempotencyKey,
+        args: request.args,
+        resolveOperationScope: operationId => this.resolveOperationScope(operationId),
+        authorize: () => this.authorizeWrite(request, context.callerId),
+        run: async () => {
+          if (deferredDelay) {
+            await this.runtime.waitForDelay(deferredDelay)
+            const denied = this.authorizeWrite(request, context.callerId)
+            if (denied) return denied
+          }
+          return this.dispatch(request, context)
+        },
+      })
+    } finally {
+      this.writeTransactionDepth = Math.max(0, this.writeTransactionDepth - 1)
+      this.flushBufferedRefreshes()
+    }
   }
 
   private async dispatch(request: Request, context: MockRequestContext): Promise<unknown> {
@@ -1493,6 +1905,9 @@ export class MockWalletService {
       case 'approve_operation_token':
         return handleApproveOperationToken(this.executionStore, request, context.callerId)
 
+      case 'start_proving':
+        return handleStartProving(this.executionStore, request, context.callerId, context.channelId)
+
       case 'authorize_operation':
         return handleAuthorizeOperation(this.executionStore, request, context.callerId)
 
@@ -1512,27 +1927,26 @@ export class MockWalletService {
       case 'get_transaction':
         return handleGetTransaction(this.transactionStore, request, context.callerId)
 
-      case 'list_pending_requests': {
-        const { context: pendingContext, page } = request.args
-        if (pendingContext.kind === 'wallet') {
-          const access = this.assertWalletAccess(context.callerId, pendingContext.walletId, {
-            requireUnlocked: true,
-            requireAction: 'view',
-            ...(pendingContext.chainId !== undefined ? { chainId: pendingContext.chainId } : {}),
-          })
-          if (isSafeError(access)) return access
-        }
-        const scopeKey = pendingContext.kind === 'onboarding'
-          ? `onboarding:${context.callerId}`
-          : `wallet:${context.callerId}:${pendingContext.walletId}:${pendingContext.chainId ?? '*'}`
-        return this.paginate([], page, {
-          callerId: context.callerId,
-          command: 'list_pending_requests',
-          scopeKey,
-          filterKey: pendingContext.recoveryRef ?? '*',
-          orderKey: 'pending-request-order',
-        })
-      }
+      case 'list_pending_requests':
+        return handleListPendingRequests(this.pendingRequestStore, request, context.callerId)
+
+      case 'list_contacts':
+        return handleListContacts(this.contactStore, request, context.callerId)
+
+      case 'create_contact':
+        return handleCreateContact(this.contactStore, request, context.callerId)
+
+      case 'update_contact':
+        return handleUpdateContact(this.contactStore, request, context.callerId)
+
+      case 'delete_contact':
+        return handleDeleteContact(this.contactStore, request, context.callerId)
+
+      case 'get_settings':
+        return handleGetSettings(this.settingsStore, request, context.callerId)
+
+      case 'update_settings':
+        return handleUpdateSettings(this.settingsStore, request, context.callerId)
 
       default:
         return { code: 'unsupported', message: 'unavailable', retry: 'never' } satisfies SafeError

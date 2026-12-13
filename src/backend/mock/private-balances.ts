@@ -8,9 +8,11 @@ import type {
   Scope,
   Transaction,
   UInt,
+  Value,
 } from '../client'
 import type {
   MockPrivateBalancesRecord,
+  MockPrivateInputRecord,
   MockRawPrivateAssetBuckets,
   MockReservationRecord,
   ShieldReceiptBucket,
@@ -280,6 +282,14 @@ export function releasePrivateReservationInStore(
     rawRow.reserved = (currentReserved > amount ? currentReserved - amount : 0n).toString()
     delete rawRow.overlappingReservedInSpendable
     delete rawRow.overlappingPendingInIncoming
+
+    if (rawRow.inputs) {
+      for (const input of rawRow.inputs) {
+        if (input.reservedByOperationId === operationId) {
+          delete input.reservedByOperationId
+        }
+      }
+    }
   }
 
   record.reservations = remaining
@@ -289,6 +299,435 @@ export function releasePrivateReservationInStore(
     store.emitRefresh('balances')
   }
   return matching.length
+}
+
+export interface PrivateDebitRequirement {
+  assetId: string
+  units: bigint
+  maxUnits: bigint
+}
+
+export interface WholeInputSelectionPreview {
+  hasDiscreteInputs: boolean
+  estimatedHolds: Value[]
+  expectedChange: Value[]
+}
+
+export interface WholeInputReservationResult {
+  reserved: Value[]
+  expectedChange: Value[]
+}
+
+interface PlannedAssetHold {
+  rawRow: MockRawPrivateAssetBuckets
+  normalized: NormalizedPrivateAssetRow
+  assetId: string
+  heldUnits: bigint
+  changeUnits: bigint
+  selectedInputs?: MockPrivateInputRecord[]
+}
+
+/**
+ * Selects complete unreserved, unspent invented eligible inputs to cover `requiredUnits`.
+ * Prefers the smallest single input that covers `requiredUnits`, otherwise greedily selects
+ * largest available inputs first. Returns `null` if total eligible inputs are insufficient.
+ */
+function selectWholeInputs(
+  inputs: readonly MockPrivateInputRecord[],
+  requiredUnits: bigint,
+): { selected: MockPrivateInputRecord[]; total: bigint } | null {
+  const available = inputs
+    .map((input, index) => ({ input, index, units: parseUInt(input.units) }))
+    .filter(
+      entry =>
+        entry.input.reservedByOperationId === undefined &&
+        entry.input.spentByOperationId === undefined &&
+        entry.units > 0n,
+    )
+
+  const totalAvailable = available.reduce((acc, entry) => acc + entry.units, 0n)
+  if (totalAvailable < requiredUnits) return null
+
+  // Smallest single input covering requiredUnits minimizes held excess.
+  const singleCandidates = available
+    .filter(entry => entry.units >= requiredUnits)
+    .sort((a, b) => (a.units < b.units ? -1 : a.units > b.units ? 1 : a.index - b.index))
+  if (singleCandidates.length > 0) {
+    const pick = singleCandidates[0]!
+    return { selected: [pick.input], total: pick.units }
+  }
+
+  // Otherwise choose largest inputs first until covered.
+  const byLargest = [...available].sort((a, b) =>
+    a.units > b.units ? -1 : a.units < b.units ? 1 : a.index - b.index,
+  )
+  const selected: MockPrivateInputRecord[] = []
+  let sum = 0n
+  for (const entry of byLargest) {
+    selected.push(entry.input)
+    sum += entry.units
+    if (sum >= requiredUnits) {
+      return { selected, total: sum }
+    }
+  }
+  return null
+}
+
+function planWholeInputHolds(
+  record: MockPrivateBalancesRecord,
+  scope: Scope,
+  debits: readonly PrivateDebitRequirement[],
+): { plans: PlannedAssetHold[]; hasDiscreteInputs: boolean } | SafeError {
+  if (record.unavailable === true || record.eligibilityStatus === 'unavailable') {
+    return { code: 'unavailable', message: 'unavailable', retry: 'readAgain' }
+  }
+  if (record.eligibilityStatus === 'checking' || record.eligibilityStatus === 'degraded') {
+    return { code: 'notReady', message: 'refresh', retry: 'readAgain' }
+  }
+
+  const plans: PlannedAssetHold[] = []
+  let hasDiscreteInputs = false
+
+  for (const debit of debits) {
+    if (debit.units <= 0n || debit.maxUnits < debit.units) {
+      return { code: 'invalid', message: 'checkInput', retry: 'never' }
+    }
+    const rawRow = record.assets.find(entry => entry.assetId === debit.assetId)
+    if (!rawRow) {
+      return { code: 'insufficient', message: 'checkInput', retry: 'never' }
+    }
+    const existingForAsset = record.reservations.filter(
+      res =>
+        res.walletId === scope.walletId &&
+        res.chainId === scope.chainId &&
+        res.assetId === debit.assetId,
+    )
+    const normalized = normalizePrivateAssetRow(rawRow, existingForAsset)
+
+    if (rawRow.inputs !== undefined) {
+      hasDiscreteInputs = true
+      const selection = selectWholeInputs(rawRow.inputs, debit.maxUnits)
+      if (!selection) {
+        return { code: 'insufficient', message: 'checkInput', retry: 'never' }
+      }
+      const heldUnits = selection.total
+      const changeUnits = heldUnits > debit.units ? heldUnits - debit.units : 0n
+      plans.push({
+        rawRow,
+        normalized,
+        assetId: debit.assetId,
+        heldUnits,
+        changeUnits,
+        selectedInputs: selection.selected,
+      })
+    } else {
+      const available = BigInt(normalized.spendable)
+      if (available < debit.maxUnits) {
+        return { code: 'insufficient', message: 'checkInput', retry: 'never' }
+      }
+      const heldUnits = debit.maxUnits
+      const changeUnits = heldUnits > debit.units ? heldUnits - debit.units : 0n
+      plans.push({
+        rawRow,
+        normalized,
+        assetId: debit.assetId,
+        heldUnits,
+        changeUnits,
+      })
+    }
+  }
+
+  return { plans, hasDiscreteInputs }
+}
+
+/**
+ * Read-only preview of whole-input holds and expected change for `estimate_operation`.
+ * Mutates zero state and never exposes internal input IDs.
+ */
+export function previewWholeInputSelectionInStore(
+  store: PrivateBalancesStoreContext,
+  scope: Scope,
+  debits: readonly PrivateDebitRequirement[],
+): WholeInputSelectionPreview | SafeError {
+  if (debits.length === 0) {
+    return { hasDiscreteInputs: false, estimatedHolds: [], expectedChange: [] }
+  }
+  const record = store.privateBalances.get(privateBalancesKey(scope.walletId, scope.chainId))
+  if (!record) {
+    return { code: 'unavailable', message: 'unavailable', retry: 'readAgain' }
+  }
+  const planned = planWholeInputHolds(record, scope, debits)
+  if ('code' in planned) return planned
+
+  const estimatedHolds: Value[] = planned.plans.map(plan => ({
+    chainId: scope.chainId,
+    assetId: plan.assetId,
+    units: plan.heldUnits.toString(),
+  }))
+  const expectedChange: Value[] = planned.plans
+    .filter(plan => plan.changeUnits > 0n)
+    .map(plan => ({
+      chainId: scope.chainId,
+      assetId: plan.assetId,
+      units: plan.changeUnits.toString(),
+    }))
+
+  return {
+    hasDiscreteInputs: planned.hasDiscreteInputs,
+    estimatedHolds,
+    expectedChange,
+  }
+}
+
+/**
+ * Atomically reserves complete eligible private inputs across all required debit assets
+ * (payment asset and any separate fee asset) for `operationId`. Fails all-or-nothing with
+ * zero partial mutations if any asset lacks sufficient eligible inputs.
+ */
+export function reserveWholePrivateInputsInStore(
+  store: PrivateBalancesStoreContext,
+  scope: Scope,
+  operationId: string,
+  debits: readonly PrivateDebitRequirement[],
+  options?: { emitRefresh?: boolean },
+): WholeInputReservationResult | SafeError {
+  if (debits.length === 0) {
+    return { code: 'invalid', message: 'checkInput', retry: 'never' }
+  }
+  const record = store.privateBalances.get(privateBalancesKey(scope.walletId, scope.chainId))
+  if (!record) {
+    return { code: 'unavailable', message: 'unavailable', retry: 'readAgain' }
+  }
+  const alreadyReserved = record.reservations.some(
+    res =>
+      res.operationId === operationId &&
+      res.walletId === scope.walletId &&
+      res.chainId === scope.chainId,
+  )
+  if (alreadyReserved) {
+    return { code: 'conflict', message: 'refresh', retry: 'reconcile' }
+  }
+
+  const planned = planWholeInputHolds(record, scope, debits)
+  if ('code' in planned) return planned
+
+  const reserved: Value[] = []
+  const expectedChange: Value[] = []
+
+  for (const plan of planned.plans) {
+    const currentSpendable = BigInt(plan.normalized.spendable)
+    const currentReserved = BigInt(plan.normalized.reserved)
+    plan.rawRow.spendable = (
+      currentSpendable > plan.heldUnits ? currentSpendable - plan.heldUnits : 0n
+    ).toString()
+    plan.rawRow.incoming = plan.normalized.incoming
+    plan.rawRow.pendingDeposit = plan.normalized.pendingDeposit
+    plan.rawRow.reserved = (currentReserved + plan.heldUnits).toString()
+    delete plan.rawRow.overlappingReservedInSpendable
+    delete plan.rawRow.overlappingPendingInIncoming
+
+    let inputIds: string[] | undefined
+    if (plan.selectedInputs) {
+      inputIds = []
+      for (const input of plan.selectedInputs) {
+        input.reservedByOperationId = operationId
+        inputIds.push(input.inputId)
+      }
+    }
+
+    record.reservations.push({
+      operationId,
+      walletId: scope.walletId,
+      chainId: scope.chainId,
+      assetId: plan.assetId,
+      units: plan.heldUnits.toString(),
+      ...(inputIds !== undefined ? { inputIds } : {}),
+    })
+
+    reserved.push({
+      chainId: scope.chainId,
+      assetId: plan.assetId,
+      units: plan.heldUnits.toString(),
+    })
+    if (plan.changeUnits > 0n) {
+      expectedChange.push({
+        chainId: scope.chainId,
+        assetId: plan.assetId,
+        units: plan.changeUnits.toString(),
+      })
+    }
+  }
+
+  record.revision += 1n
+  if (options?.emitRefresh) {
+    store.emitRefresh('balances')
+  }
+  return { reserved, expectedChange }
+}
+
+/**
+ * Consumes an operation's whole-input reservations once the spend transaction settles on-chain.
+ * Spent inputs leave `reserved` without returning to `spendable`. Any expected change stays
+ * unavailable in `incoming` or `ineligible` until explicitly promoted as eligible.
+ */
+export function consumePrivateSpendReservationInStore(
+  store: PrivateBalancesStoreContext,
+  scope: Scope,
+  operationId: string,
+  changeValues: readonly Value[],
+  options?: {
+    changeEligible?: boolean
+    changeBucket?: 'incoming' | 'ineligible'
+    emitRefresh?: boolean
+  },
+): boolean {
+  const record = store.privateBalances.get(privateBalancesKey(scope.walletId, scope.chainId))
+  if (!record) return false
+
+  const matching: MockReservationRecord[] = []
+  const remaining: MockReservationRecord[] = []
+  for (const res of record.reservations) {
+    if (
+      res.operationId === operationId &&
+      res.walletId === scope.walletId &&
+      res.chainId === scope.chainId
+    ) {
+      matching.push(res)
+    } else {
+      remaining.push(res)
+    }
+  }
+
+  let mutated = false
+  for (const consumed of matching) {
+    const rawRow = record.assets.find(entry => entry.assetId === consumed.assetId)
+    if (!rawRow) continue
+    const existingForAsset = record.reservations.filter(
+      res =>
+        res.walletId === scope.walletId &&
+        res.chainId === scope.chainId &&
+        res.assetId === consumed.assetId,
+    )
+    const normalized = normalizePrivateAssetRow(rawRow, existingForAsset)
+    const amount = parseUInt(consumed.units)
+    const currentReserved = BigInt(normalized.reserved)
+    rawRow.spendable = normalized.spendable
+    rawRow.incoming = normalized.incoming
+    rawRow.pendingDeposit = normalized.pendingDeposit
+    rawRow.reserved = (currentReserved > amount ? currentReserved - amount : 0n).toString()
+    delete rawRow.overlappingReservedInSpendable
+    delete rawRow.overlappingPendingInIncoming
+
+    if (rawRow.inputs) {
+      for (const input of rawRow.inputs) {
+        if (input.reservedByOperationId === operationId) {
+          delete input.reservedByOperationId
+          input.spentByOperationId = operationId
+        }
+      }
+    }
+    mutated = true
+  }
+  record.reservations = remaining
+
+  const bucket = options?.changeBucket ?? 'ineligible'
+  const changeEligible = options?.changeEligible === true
+
+  if (matching.length > 0 && changeValues.length > 0) {
+    record.pendingChange ??= {}
+    const recordedPending: NonNullable<MockPrivateBalancesRecord['pendingChange']>[string] = []
+    for (const change of changeValues) {
+      if (change.chainId !== scope.chainId) continue
+      const changeAmount = parseUInt(change.units)
+      if (changeAmount === 0n) continue
+      const rawRow = record.assets.find(entry => entry.assetId === change.assetId)
+      if (!rawRow) continue
+      if (changeEligible) {
+        rawRow.spendable = (parseUInt(rawRow.spendable) + changeAmount).toString()
+        if (rawRow.inputs) {
+          rawRow.inputs.push({
+            inputId: `input-change-${operationId}-${change.assetId}`,
+            units: change.units,
+          })
+        }
+      } else if (bucket === 'incoming') {
+        rawRow.incoming = (parseUInt(rawRow.incoming) + changeAmount).toString()
+        recordedPending.push({
+          operationId,
+          assetId: change.assetId,
+          units: change.units,
+          bucket: 'incoming',
+        })
+      } else {
+        rawRow.ineligible = (parseUInt(rawRow.ineligible) + changeAmount).toString()
+        recordedPending.push({
+          operationId,
+          assetId: change.assetId,
+          units: change.units,
+          bucket: 'ineligible',
+        })
+      }
+      mutated = true
+    }
+    if (recordedPending.length > 0) {
+      record.pendingChange[operationId] = recordedPending
+    }
+  } else if (changeEligible) {
+    // If reservations were already consumed earlier (e.g., at `included`), promote pending change now.
+    if (promoteChangeToEligibleInStore(store, scope, operationId, { emitRefresh: false })) {
+      mutated = true
+    }
+  }
+
+  if (mutated) {
+    record.revision += 1n
+    if (options?.emitRefresh) {
+      store.emitRefresh('balances')
+    }
+  }
+  return mutated
+}
+
+/**
+ * Promotes previously unavailable change outputs for `operationId` into `spendable`
+ * once the service reports them eligible, adding a new eligible input if discrete inputs are tracked.
+ */
+export function promoteChangeToEligibleInStore(
+  store: PrivateBalancesStoreContext,
+  scope: Scope,
+  operationId: string,
+  options?: { emitRefresh?: boolean },
+): boolean {
+  const record = store.privateBalances.get(privateBalancesKey(scope.walletId, scope.chainId))
+  const entries = record?.pendingChange?.[operationId]
+  if (!record || !entries || entries.length === 0) return false
+
+  for (const entry of entries) {
+    const rawRow = record.assets.find(row => row.assetId === entry.assetId)
+    if (!rawRow) continue
+    const amount = parseUInt(entry.units)
+    if (entry.bucket === 'incoming') {
+      const cur = parseUInt(rawRow.incoming)
+      rawRow.incoming = (cur > amount ? cur - amount : 0n).toString()
+    } else {
+      const cur = parseUInt(rawRow.ineligible)
+      rawRow.ineligible = (cur > amount ? cur - amount : 0n).toString()
+    }
+    rawRow.spendable = (parseUInt(rawRow.spendable) + amount).toString()
+    if (rawRow.inputs) {
+      rawRow.inputs.push({
+        inputId: `input-change-${operationId}-${entry.assetId}`,
+        units: entry.units,
+      })
+    }
+  }
+
+  delete record.pendingChange![operationId]
+  record.revision += 1n
+  if (options?.emitRefresh) {
+    store.emitRefresh('balances')
+  }
+  return true
 }
 
 /**

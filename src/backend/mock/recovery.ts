@@ -1,5 +1,17 @@
-import type { Operation, RequestByCommand, SafeError, Scope } from '../client'
+import type {
+  Action,
+  Command,
+  Id,
+  Operation,
+  Page,
+  PendingRequest,
+  RequestByCommand,
+  ResultReference,
+  SafeError,
+  Scope,
+} from '../client'
 import { privateRecord, type ExecutionStore } from './execution'
+import type { MockWalletRecord } from './fixtures/wallets'
 import {
   invalidateOperationAuthorization,
   toOperationSnapshot,
@@ -10,6 +22,164 @@ import { readOperationRecord, type OperationAccessAction } from './operation-acc
 import { releasePrivateReservationInStore } from './private-balances'
 import { conflict, guardOperation, invalidateOutstandingEstimates, mayHaveBroadcast } from './quote-guards'
 import { refreshApprovalStage } from './shield'
+
+export interface MockPendingRequestRecord {
+  callerId: string
+  request: PendingRequest
+  creationKey?: Id
+  holdOperationId?: Id
+}
+
+export interface ResolvePendingRequestPatch {
+  state: PendingRequest['state']
+  nextAction?: PendingRequest['nextAction']
+  resultRef?: ResultReference
+  clearBlockedHolds?: boolean
+}
+
+export interface PendingRequestStoreContext {
+  enforceAutoLocks(): void
+  listAllPendingRequests(): readonly MockPendingRequestRecord[]
+  assertWalletAccess(
+    callerId: string,
+    walletId: string,
+    options?: { requireUnlocked?: boolean; requireAction?: Action; chainId?: string },
+  ): MockWalletRecord | SafeError
+  paginate<T>(
+    items: readonly T[],
+    page: Page,
+    binding: {
+      callerId: string
+      command: Command
+      scopeKey: string
+      filterKey: string
+      orderKey: string
+    },
+  ): { items: T[]; nextCursor?: string } | SafeError
+}
+
+export function isPendingRequestActive(request: PendingRequest): boolean {
+  return (
+    request.state === 'pending' ||
+    request.state === 'unresolved' ||
+    request.state === 'interrupted'
+  )
+}
+
+const PAYMENT_PENDING_COMMANDS = new Set<string>([
+  'prepare_shield',
+  'create_operation',
+  'approve_operation_token',
+  'start_proving',
+  'authorize_operation',
+  'submit_operation',
+  'cancel_operation',
+])
+
+export function hasBlockingPendingRequest(
+  records: Iterable<MockPendingRequestRecord>,
+  callerId: string,
+  scope: Scope,
+  excludeCreationKey?: Id,
+): boolean {
+  for (const record of records) {
+    if (record.callerId !== callerId || !isPendingRequestActive(record.request)) continue
+    if (excludeCreationKey !== undefined && record.creationKey === excludeCreationKey) continue
+    if (!PAYMENT_PENDING_COMMANDS.has(record.request.command)) continue
+    const blocked = record.request.blockedScope
+    if (blocked.kind === 'wallet' && blocked.walletId === scope.walletId) return true
+    if (
+      blocked.kind === 'network' &&
+      blocked.scope.walletId === scope.walletId &&
+      blocked.scope.chainId === scope.chainId
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
+function recordMatchesPendingContext(
+  record: MockPendingRequestRecord,
+  callerId: string,
+  context: RequestByCommand<'list_pending_requests'>['args']['context'],
+): boolean {
+  if (record.callerId !== callerId) return false
+  const blocked = record.request.blockedScope
+  if (context.kind === 'onboarding') {
+    return blocked.kind === 'onboarding'
+  }
+  if (blocked.kind === 'wallet') {
+    return blocked.walletId === context.walletId
+  }
+  if (blocked.kind === 'network') {
+    if (blocked.scope.walletId !== context.walletId) return false
+    if (context.chainId !== undefined && blocked.scope.chainId !== context.chainId) return false
+    return true
+  }
+  return false
+}
+
+export function handleListPendingRequests(
+  store: PendingRequestStoreContext,
+  request: RequestByCommand<'list_pending_requests'>,
+  callerId: string,
+): { items: PendingRequest[]; nextCursor?: Id } | SafeError {
+  store.enforceAutoLocks()
+  const { context, page } = request.args
+  if (context.kind === 'wallet') {
+    const access = store.assertWalletAccess(callerId, context.walletId, {
+      requireUnlocked: true,
+      requireAction: 'view',
+      ...(context.chainId !== undefined ? { chainId: context.chainId } : {}),
+    })
+    if ('code' in access) return access
+  }
+
+  const allRecords = store.listAllPendingRequests()
+  const scopeKey =
+    context.kind === 'onboarding'
+      ? `onboarding:${callerId}`
+      : `wallet:${callerId}:${context.walletId}:${context.chainId ?? '*'}`
+
+  if (context.recoveryRef !== undefined) {
+    const found = allRecords.find(entry => entry.request.recoveryRef === context.recoveryRef)
+    if (found) {
+      if (!recordMatchesPendingContext(found, callerId, context)) {
+        return { code: 'denied', message: 'refresh', retry: 'never' }
+      }
+      return store.paginate([structuredClone(found.request)], page, {
+        callerId,
+        command: 'list_pending_requests',
+        scopeKey,
+        filterKey: context.recoveryRef,
+        orderKey: 'pending-request-order',
+      })
+    }
+    return store.paginate([], page, {
+      callerId,
+      command: 'list_pending_requests',
+      scopeKey,
+      filterKey: context.recoveryRef,
+      orderKey: 'pending-request-order',
+    })
+  }
+
+  const matching: PendingRequest[] = []
+  for (const entry of allRecords) {
+    if (!isPendingRequestActive(entry.request)) continue
+    if (!recordMatchesPendingContext(entry, callerId, context)) continue
+    matching.push(structuredClone(entry.request))
+  }
+
+  return store.paginate(matching, page, {
+    callerId,
+    command: 'list_pending_requests',
+    scopeKey,
+    filterKey: '*',
+    orderKey: 'pending-request-order',
+  })
+}
 
 function areOperationStagesEqual(a: MockOperationRecord, b: MockOperationRecord): boolean {
   return a.state === b.state &&

@@ -208,16 +208,11 @@ describe('Shared mock execution guards', () => {
       : { kind, scope, assetId, units: '1000000', method: 'selfRelay',
           destination: { kind: 'public', chainId: scope.chainId, value: 'sample-pub-addr-b' } }
     const { operationId, quote } = await create(intent)
-    expect((await authorize(operationId)).ok).toBe(false)
-    service.reservePrivateFunds(scope, operationId, assetId, intent.units)
-    service.setOperationRecord(updateOperationRecord(service.getOperationRecord(operationId)!, {
-      state: 'awaitingAuthorization',
-      authorization: kind === 'transfer'
-        ? { privateSpend: 'pending', publicSign: 'notRequired', nextPurpose: 'privateSpend' }
-        : { privateSpend: 'pending', publicSign: 'pending', nextPurpose: 'privateSpend' },
-      reserved: prepared.reserved,
-    }, service.runtime.nowUtc()))
+    expect((await client.startProving({ operationId }, key())).ok).toBe(false)
+    expect((await client.submitOperation({ operationId }, key())).ok).toBe(false)
     expect((await authorize(operationId)).ok).toBe(true)
+    expect((await client.startProving({ operationId }, key())).ok).toBe(true)
+    expect('code' in service.completeProving(operationId)).toBe(false)
     if (kind === 'unshield') {
       expect((await client.submitOperation({ operationId }, key())).ok).toBe(false)
       expect((await authorize(operationId)).ok).toBe(true)

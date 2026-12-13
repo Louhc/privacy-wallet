@@ -2,6 +2,7 @@ import type {
   Action,
   Command,
   CommandResult,
+  Id,
   Operation,
   Page,
   RequestByCommand,
@@ -14,10 +15,12 @@ import {
   type MockOperationRecord,
 } from './operations'
 import type { WriteReceiptStore } from './receipts'
+import type { MockPendingRequestRecord } from './recovery'
 
 export interface OperationQueryStoreContext {
   readonly operations: Map<string, MockOperationRecord>
   readonly receipts: WriteReceiptStore
+  findPendingRequestByRef(recoveryRef: Id): MockPendingRequestRecord | undefined
   enforceAutoLocks(): void
   assertWalletAccess(
     callerId: string,
@@ -115,12 +118,81 @@ export function handleListOperations(
     }
   }
 
-  // filters.kind === 'creationKey'
+  // filters.kind === 'creationKey' | 'recoveryRef'
   if (page.limit !== 1 || page.cursor !== undefined) {
     return { code: 'invalid', message: 'checkInput', retry: 'never' }
   }
 
   if (filters.kind === 'recoveryRef') {
+    const record = store.findPendingRequestByRef(filters.recoveryRef)
+    if (!record) {
+      return { kind: 'unresolved' }
+    }
+    if (record.callerId !== callerId) {
+      return { code: 'denied', message: 'refresh', retry: 'never' }
+    }
+    const blocked = record.request.blockedScope
+    if (blocked.kind === 'onboarding') {
+      return { code: 'denied', message: 'refresh', retry: 'never' }
+    }
+    if (blocked.kind === 'wallet' && blocked.walletId !== scope.walletId) {
+      return { code: 'denied', message: 'refresh', retry: 'never' }
+    }
+    if (
+      blocked.kind === 'network' &&
+      (blocked.scope.walletId !== scope.walletId || blocked.scope.chainId !== scope.chainId)
+    ) {
+      return { code: 'denied', message: 'refresh', retry: 'never' }
+    }
+
+    if (record.request.state === 'notAccepted') {
+      return { kind: 'notAccepted' }
+    }
+
+    if (record.request.state === 'resolved' && record.request.resultRef?.kind === 'operation') {
+      const ref = record.request.resultRef
+      if (ref.scope.walletId !== scope.walletId || ref.scope.chainId !== scope.chainId) {
+        return { code: 'denied', message: 'refresh', retry: 'never' }
+      }
+      const latest = store.operations.get(ref.operationId)
+      if (latest) {
+        const latestScope = getOperationScope(latest)
+        if (latestScope.walletId !== scope.walletId || latestScope.chainId !== scope.chainId) {
+          return { code: 'denied', message: 'refresh', retry: 'never' }
+        }
+        return { kind: 'found', operation: toOperationSnapshot(latest) }
+      }
+      return { kind: 'unresolved' }
+    }
+
+    if (record.creationKey !== undefined) {
+      const receipt = store.receipts.findByCreationKey(callerId, scope, record.creationKey)
+      if (!receipt || receipt.unresolved || receipt.outcome.kind === 'pending') {
+        return { kind: 'unresolved' }
+      }
+      if (receipt.outcome.kind === 'failure') {
+        return receipt.outcome.error.code === 'unknownOutcome'
+          ? { kind: 'unresolved' }
+          : { kind: 'notAccepted' }
+      }
+      if (receipt.outcome.kind === 'success' && isOperationLike(receipt.outcome.result)) {
+        const receiptOp = receipt.outcome.result
+        const storedLatest = store.operations.get(receiptOp.operationId)
+        if (storedLatest) {
+          const latestScope = getOperationScope(storedLatest)
+          if (latestScope.walletId !== scope.walletId || latestScope.chainId !== scope.chainId) {
+            return { code: 'denied', message: 'refresh', retry: 'never' }
+          }
+          return { kind: 'found', operation: toOperationSnapshot(storedLatest) }
+        }
+        const receiptScope = getOperationScope(receiptOp)
+        if (receiptScope.walletId !== scope.walletId || receiptScope.chainId !== scope.chainId) {
+          return { code: 'denied', message: 'refresh', retry: 'never' }
+        }
+        return { kind: 'found', operation: structuredClone(receiptOp) }
+      }
+    }
+
     return { kind: 'unresolved' }
   }
 

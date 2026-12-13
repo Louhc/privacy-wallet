@@ -1,16 +1,25 @@
-import type {
-  Approval,
-  AuthorizationInteraction,
-  BackendClient,
-  Operation,
-  OperationAuthPurpose,
-  Quote,
-  SafeError,
-  Scope,
-  WriteCoordinator,
+import {
+  paymentConflictKey,
+  type Approval,
+  type AuthorizationInteraction,
+  type BackendClient,
+  type Id,
+  type Operation,
+  type OperationAuthPurpose,
+  type PendingRequest,
+  type Quote,
+  type SafeError,
+  type Scope,
+  type WriteCoordinator,
 } from '../backend/client'
 import { canonicalValueEqual } from './records'
 import { createOperationRefresh, type OperationSnapshot } from './refresh'
+
+export type RecoveryRefOutcome =
+  | { readonly kind: 'found'; readonly operation: Operation; readonly snapshot: OperationSnapshot | null }
+  | { readonly kind: 'unresolved' }
+  | { readonly kind: 'notAccepted' }
+  | { readonly kind: 'error'; readonly error: SafeError }
 
 type PaymentAction = 'create' | 'approve' | 'authorize' | 'submit' | 'cancel'
 
@@ -49,7 +58,7 @@ export function createPaymentRecovery(
   client: BackendClient, coordinator: WriteCoordinator, scope: Scope, isCurrent: () => boolean,
 ) {
   const refresh = createOperationRefresh(client, scope, isCurrent)
-  const conflictKeys = [JSON.stringify(['payments', scope.walletId, scope.chainId])]
+  const conflictKeys = [paymentConflictKey(scope)]
   let pending: PendingPayment | null = null
   let snapshot: OperationSnapshot | null = null
   let lastKnown: Operation | null = null
@@ -227,8 +236,61 @@ export function createPaymentRecovery(
     }
   }
 
+  async function reconcileByRecoveryRef(recoveryRef: Id): Promise<RecoveryRefOutcome> {
+    if (!isCurrent()) {
+      return { kind: 'unresolved' }
+    }
+    const lookup = await client.listOperations({
+      scope,
+      filters: { kind: 'recoveryRef', recoveryRef },
+      page: { limit: 1 },
+    })
+    if (!isCurrent()) {
+      return { kind: 'unresolved' }
+    }
+    if (!lookup.ok) {
+      return { kind: 'error', error: lookup.error }
+    }
+    if (lookup.result.kind === 'notAccepted') {
+      return { kind: 'notAccepted' }
+    }
+    if (lookup.result.kind !== 'found') {
+      return { kind: 'unresolved' }
+    }
+    const op = lookup.result.operation
+    if (!canonicalValueEqual(op.quote.intent.scope, scope)) {
+      return {
+        kind: 'error',
+        error: { code: 'denied', message: 'refresh', retry: 'never' },
+      }
+    }
+    lastKnown = structuredClone(op)
+    const fresh = await refresh.read(op.operationId, op)
+    if (fresh && isCurrent()) {
+      snapshot = fresh
+      lastKnown = structuredClone(fresh.operation)
+      return { kind: 'found', operation: fresh.operation, snapshot: fresh }
+    }
+    return { kind: 'found', operation: op, snapshot: null }
+  }
+
+  async function discoverPendingRequests(): Promise<readonly PendingRequest[] | null> {
+    if (!isCurrent()) return null
+    const res = await client.listPendingRequests({
+      context: { kind: 'wallet', walletId: scope.walletId, chainId: scope.chainId },
+      page: { limit: 50 },
+    })
+    if (!isCurrent() || !res.ok) return null
+    coordinator.syncServicePendingRequests(
+      `recovery:${scope.walletId}:${scope.chainId}`,
+      res.result.items,
+    )
+    return res.result.items
+  }
+
   return {
-    execute, reconcile, canEstimate, blocked, isCurrent,
+    execute, reconcile, reconcileByRecoveryRef, discoverPendingRequests, canEstimate, blocked, isCurrent,
+    canReconcile: () => isCurrent() && (lastKnown !== null || pending !== null),
     snapshot: () => isCurrent() ? snapshot : null,
     /** The last authoritative operation identity, kept while a refreshed read is unavailable. */
     known: () => isCurrent() ? lastKnown : null,

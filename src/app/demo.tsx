@@ -1,8 +1,12 @@
 import { StrictMode } from 'react'
-import { createRoot } from 'react-dom/client'
-import type { Action } from '../backend/client'
+import { createRoot, type Root } from 'react-dom/client'
+import type { Account, Action, Method, PendingRequest, Progress, Transaction } from '../backend/client'
 import type { MockDeliveryFault } from '../backend/mock/runtime'
-import { createMockClient, createMockService } from '../backend/mock/service'
+import {
+  createMockClient,
+  createMockService,
+  type ResolvePendingRequestPatch,
+} from '../backend/mock/service'
 import { DemoApp } from './DemoApp'
 
 const rootElement = document.getElementById('root')
@@ -13,7 +17,29 @@ if (!rootElement) {
 // Start the standalone demo entry with a clean empty in-memory wallet list so users
 // can create and import fictitious sample wallets from scratch.
 const service = createMockService({ seed: { wallets: [] } })
-const client = createMockClient(service)
+let root: Root | null = null
+
+function mountDemoUi(): void {
+  if (root) {
+    root.unmount()
+  }
+  const freshClient = createMockClient(service)
+  root = createRoot(rootElement!)
+  root.render(
+    <StrictMode>
+      <DemoApp
+        client={freshClient}
+        nowMs={() => service.runtime.nowMs()}
+        environment={{
+          label: 'Demo Preview',
+          allowSampleInteractions: true,
+          demoBannerText:
+            'Offline demo preview using fictitious sample data only. No real keys, signing, proofs, or funds.',
+        }}
+      />
+    </StrictMode>,
+  )
+}
 
 // Record emitted refresh notices and channel frames in memory for demo-only E2E
 // sentinel inspection. This file is never bundled into the native release output.
@@ -72,6 +98,78 @@ service.runtime.emitRawChannelFrame = (channelId, raw) => {
   rotateShieldSpender(chainId: string, value: string) {
     return service.rotateShieldSpender(chainId, value)
   },
+  setNextAuthorizationOutcome(outcome: 'declined') {
+    service.setNextAuthorizationOutcome(outcome)
+  },
+  setPrivateBalances(record: Parameters<typeof service.setPrivateBalances>[0]) {
+    service.setPrivateBalances({ ...record, revision: BigInt(record.revision) })
+  },
+  setPublicAccount(walletId: string, chainId: string, account: Account) {
+    service.setPublicAccount(walletId, chainId, account)
+  },
+  preparePrivateSpend(walletId: string, chainId: string) {
+    service.preparePrivateSpend({ walletId, chainId })
+  },
+  completeArtifactPreparation(walletId: string, chainId: string) {
+    return service.completeArtifactPreparation({ walletId, chainId })
+  },
+  setNetworkMethods(chainId: string, methods: Method[]) {
+    service.setNetworkMethods(chainId, methods)
+  },
+  rejectPreferredMethod(method: Method) {
+    const capabilities = service.getCapabilitiesSnapshot()
+    service.setCapabilities({
+      ...capabilities,
+      methods: capabilities.methods.filter(item => item !== method),
+    })
+  },
+  createClient() {
+    return createMockClient(service)
+  },
+  setNetworkStatusChain(chainId: string, reportedChainId: string) {
+    service.setReportedNetworkChain(chainId, reportedChainId)
+  },
+  rotateBroadcasterFee(chainId: string, assetId: string, units: string) {
+    const current = service.getNetworkBroadcaster(chainId)
+    service.setNetworkBroadcaster(chainId, {
+      ...current,
+      feeUnitsByAsset: { ...current.feeUnitsByAsset, [assetId]: units },
+    })
+  },
+  setProvingProgressSteps(operationId: string, steps: Progress[]) {
+    service.setProvingProgressSteps(operationId, steps)
+  },
+  completeProving(operationId: string) {
+    return service.completeProving(operationId)
+  },
+  setNextSubmissionOutcome(outcome: 'pending' | 'uncertain') {
+    service.setNextSubmissionOutcome(outcome)
+  },
+  recordTransaction(
+    tx: Transaction,
+    options?: { attachToOperation?: boolean; emitRefresh?: boolean },
+  ) {
+    return service.recordTransaction(tx, options)
+  },
+  reverseTransaction(transactionId: string, options?: { emitRefresh?: boolean }) {
+    return service.reverseTransaction(transactionId, options)
+  },
+  recordPendingRequest(
+    request: PendingRequest,
+    options?: { callerId?: string; creationKey?: string; applyHolds?: boolean; emitRefresh?: boolean },
+  ) {
+    return service.recordPendingRequest(request, options)
+  },
+  resolvePendingRequest(
+    recoveryRef: string,
+    patch: ResolvePendingRequestPatch,
+    options?: { emitRefresh?: boolean },
+  ) {
+    return service.resolvePendingRequest(recoveryRef, patch, options)
+  },
+  remountFreshUi() {
+    mountDemoUi()
+  },
   listOperationSummaries() {
     return service.listOperationSummaries()
   },
@@ -89,17 +187,4 @@ service.runtime.emitRawChannelFrame = (channelId, raw) => {
   },
 }
 
-createRoot(rootElement).render(
-  <StrictMode>
-    <DemoApp
-      client={client}
-      nowMs={() => service.runtime.nowMs()}
-      environment={{
-        label: 'Demo Preview',
-        allowSampleInteractions: true,
-        demoBannerText:
-          'Offline demo preview using fictitious sample data only. No real keys, signing, proofs, or funds.',
-      }}
-    />
-  </StrictMode>,
-)
+mountDemoUi()

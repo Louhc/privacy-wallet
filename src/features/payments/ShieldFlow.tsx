@@ -145,6 +145,8 @@ export function ShieldFlow({
   const blocked = quoteHook.blocked || locked || approvalPending || prepPending
   const preparationRequired = account?.kind === 'linked' && account.shieldPreparation === 'required'
 
+  useEffect(() => coordinator.subscribe(() => forceUpdate(value => value + 1)), [coordinator])
+
   // Any change to the reviewed draft, the current configuration or the session
   // invalidates every prior consent.
   useEffect(() => {
@@ -449,7 +451,7 @@ export function ShieldFlow({
         <button
           type="button"
           className="pw-button"
-          disabled={recovery.known() === null}
+          disabled={!recovery.canReconcile()}
           onClick={() => void reconcile()}
         >
           Reconcile operation

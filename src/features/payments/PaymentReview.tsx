@@ -106,6 +106,34 @@ export function PaymentReview({
         </div>
       </dl>
 
+      {intent.kind !== 'shield' ? (
+        <section className="pw-review-method" aria-label="Submission actor and privacy risk">
+          <div data-testid="payment-submission-actor">
+            <strong>Selected submitting actor</strong>
+            <p>
+              {intent.method === 'broadcaster'
+                ? `Broadcaster ${quote.broadcaster?.broadcasterId ?? 'selected by the service'} submits this payment.`
+                : 'Self-Relay submits this payment through the linked public account.'}
+            </p>
+          </div>
+          <div data-testid="payment-privacy-risk">
+            <strong>Privacy risk</strong>
+            {intent.method === 'broadcaster' ? (
+              <p>
+                The Broadcaster may observe request metadata needed to relay and fee this payment.
+                No public signer is required. Broadcaster submission does not guarantee anonymity.
+              </p>
+            ) : (
+              <p>
+                Self-Relay can link this payment to public account{' '}
+                <code>{intent.accountId ?? quote.gasTerms?.accountId ?? 'unavailable'}</code>.
+                Public signing is a separate action after proof and does not guarantee anonymity.
+              </p>
+            )}
+          </div>
+        </section>
+      ) : null}
+
       <section className="pw-review-debits" aria-label="Total debits by payer" data-testid="payment-debits">
         <h4>Total debits by payer</h4>
         <ul>
