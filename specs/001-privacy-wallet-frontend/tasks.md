@@ -13,6 +13,11 @@ description: "Task list for Privacy Wallet Frontend implementation"
 
 **Organization**: Tasks are grouped by user story. Shared contract, transport, session, and UI infrastructure is foundational. Phase 5 implements common submission and recovery before any payment entry point is enabled. Each story can start from prepared state.
 
+**Revision 2026-12-13** — Keep original IDs and evidence. Finish T075–T080 under
+the original demo requirements. **Next run T125–T134 (Phase 6A) before T081.**
+Then continue T081–T124 in dependency order and finish with T135–T137. The
+added IDs cover FR-016–024 and SC-009–013. Do not infer order by sorting IDs.
+
 ## Format: `[ID] [P?] [Story] Description`
 
 - **[P]**: Can run in parallel because it uses different files and has no dependency on another incomplete task.
@@ -153,28 +158,28 @@ lint, type checks, automated tests and production builds.
 
 ### Tests
 
-- [ ] T056 [P] Add failing quote/creation tests for full intent binding, exact fees/net/resources/expiry, changed or expired consent, one-effect keyed creation, and zero initial transactions, common plus quote-specific resources, stale configuration and pre-submit revalidation across all three flows in `tests/unit/execution.test.ts`
-- [ ] T057 [P] Add failing reconciliation tests for lost creation before ID arrival, delayed/unresolved/notAccepted lookup, same-key replay, changed-payload conflict, known-operation reread, and empty-history uncertainty in `tests/unit/reconciliation.test.ts`
-- [ ] T058 [P] Add failing transition tests for prepared snapshots on resume, cancellation versus submission, confirmed stop without broadcast, retained uncertain reservations, zero/one/multiple transactions, replacement, disappearance, stale notices, and reversal after completion in `tests/unit/recovery.test.ts`
-- [ ] T059 Add failing integration tests for lookup-filter mismatches, cancellation and reservation refresh before replacement, prior approval retention, and authoritative refresh of prepared operations before payment entry is enabled in `tests/component/recovery-foundation.test.tsx`
+- [X] T056 [P] Add failing quote/creation tests for full intent binding, exact fees/net/resources/expiry, changed or expired consent, one-effect keyed creation, and zero initial transactions, common plus quote-specific resources, stale configuration and pre-submit revalidation across all three flows in `tests/unit/execution.test.ts`
+- [X] T057 [P] Add failing reconciliation tests for lost creation before ID arrival, delayed/unresolved/notAccepted lookup, same-key replay, changed-payload conflict, known-operation reread, and empty-history uncertainty in `tests/unit/reconciliation.test.ts`
+- [X] T058 [P] Add failing transition tests for prepared snapshots on resume, cancellation versus submission, confirmed stop without broadcast, retained uncertain reservations, zero/one/multiple transactions, replacement, disappearance, stale notices, and reversal after completion in `tests/unit/recovery.test.ts`
+- [X] T059 Add failing integration tests for lookup-filter mismatches, cancellation and reservation refresh before replacement, prior approval retention, and authoritative refresh of prepared operations before payment entry is enabled in `tests/component/recovery-foundation.test.tsx`
 
 ### Implementation
 
-- [ ] T060 Implement intent/quote creation records with exact canonical amounts, tagged destinations/methods, itemized fees, UTC expiry, approval terms, and scoped common and additional resource requirements for private spending according to `data-model.md` `Intent.kind`, `Intent.scope`, `Intent.assetId`, `Intent.units`, `Intent.destination`, `Intent.accountId`, `Intent.spender`, `Intent.method`, `Quote.quoteId`, `Quote.intent`, `Quote.expiresAt`, `Quote.fees`, `Quote.fees[].category`, `Quote.fees[].value`, `Quote.net`, `Quote.approval`, `Quote.resources`, `Approval.accountId`, `Approval.spender`, `Approval.assetId`, `Approval.units`, `Public.kind`, `Public.chainId`, `Public.value`, `Private.kind`, `Private.chainId`, `Private.value` in `src/backend/mock/quotes.ts`
-- [ ] T061 Implement authoritative operation snapshots with zero-or-more transaction IDs, reservations, allowed next actions, authorization, optional progress, and numeric revisions according to `data-model.md` `Operation.operationId`, `Operation.quote`, `Operation.revision`, `Operation.state`, `Operation.allowedNext`, `Operation.authorization`, `Operation.reserved`, `Operation.progress`, `Operation.updatedAt`, `Operation.transactionIds` in `src/backend/mock/operations.ts`
-- [ ] T062 Add deterministic prepared proving, unknown-outcome, empty-transaction, multi-transaction, replacement, and reversed examples with scoped reservations in `src/backend/mock/fixtures/operations.ts`
-- [ ] T063 Implement `list_transactions` and `get_transaction` with scoped, paged list reads and independent approval/deposit/transfer/withdrawal transaction histories with optional hashes/confirmations, successor links, preserved originals, and newer authoritative reversal according to `data-model.md` `Transaction.transactionId`, `Transaction.operationId`, `Transaction.scope`, `Transaction.role`, `Transaction.state`, `Transaction.hash`, `Transaction.confirmations`, `Transaction.replacementId`, `Transaction.revision` in `src/backend/mock/transactions.ts`
-- [ ] T064 Implement `list_operations` with paged browse and scoped creationKey lookup against the shared service receipts. Enforce limit 1 without cursor for lookup, found/unresolved/definitive notAccepted semantics and filter/result matching according to `data-model.md` `Lookup.kind`, `Lookup.operation` in `src/backend/mock/operation-queries.ts`
-- [ ] T065 Implement `estimate_operation` and keyed `create_operation` with current permission/readiness/balance checks, configured spender and verified quote-specific resource checks at creation, exact confirmed-quote binding, expiry checks, atomic receipt/operation acceptance, and no quote-only effects in `src/backend/mock/execution.ts`
-- [ ] T066 Implement quote expiry and material-change guards that invalidate consent/authorization, stop pre-submission advancement, require confirmed cancellation of unbroadcast work and refreshed reservations before replacement, resolve uncertain broadcasts first, retain prior approvals for review, and never release inferred-free reservations in `src/backend/mock/quote-guards.ts`
-- [ ] T067 Implement authoritative `get_operation` refresh, offered-only `cancel_operation`, confirmed-stop reservation release, unresolved broadcast retention, expiry review, and reversal superseding completion in `src/backend/mock/recovery.ts`
-- [ ] T068 Implement shared `authorize_operation` and `submit_operation` for Shield, Transfer and Unshield. Respect allowed transitions, sample-only authorization, current permissions, funds, gas, destinations, method, verified resources and unexpired bound terms. Require fresh sufficient allowance for Shield and confirmed approval if requested. Record distinct transactions and retain uncertain reservations in `src/backend/mock/submission.ts`
-- [ ] T069 [P] Build the shared payment review content for network, asset, exact amount, destination, itemized fee assets, net proceeds, expiry, approval terms, material-change reconsent and a slot for method-specific risk details in `src/features/payments/PaymentReview.tsx`
-- [ ] T070 [P] Build reusable operation status that shows actual service stages, optional measured percent, pending deposit availability, and separate transaction counts without inferring completion in `src/features/payments/OperationStatus.tsx`
-- [ ] T071 Integrate operation snapshots with private pending-deposit/reservation and public allowance refreshes after authoritative updates in `src/session/refresh.ts`
-- [ ] T072 Implement client quote expiry/change invalidation that prevents create/submit under stale consent and requires reconciliation of existing work before a new estimate and review in `src/features/payments/useQuote.ts`
-- [ ] T073 Connect shared client recovery to the write coordinator. Look up the original creation key before retry, block mismatched or unresolved results, require new consent and key after definitive rejection, reload known operations, transactions, balances and allowances and leave conflicting writes disabled in `src/session/recovery.ts`
-- [ ] T074 [P] Build shared explicit sample authorization and submission controls that disable conflicting actions and honor current `allowedNext`, capabilities, lock, permissions, readiness, and quote state in `src/features/payments/ExecutionControls.tsx`
+- [X] T060 Implement intent/quote creation records with exact canonical amounts, tagged destinations/methods, itemized fees, UTC expiry, approval terms, and scoped common and additional resource requirements for private spending according to `data-model.md` `Intent.kind`, `Intent.scope`, `Intent.assetId`, `Intent.units`, `Intent.destination`, `Intent.accountId`, `Intent.spender`, `Intent.method`, `Quote.quoteId`, `Quote.intent`, `Quote.expiresAt`, `Quote.fees`, `Quote.fees[].category`, `Quote.fees[].value`, `Quote.net`, `Quote.approval`, `Quote.resources`, `Approval.accountId`, `Approval.spender`, `Approval.assetId`, `Approval.units`, `Public.kind`, `Public.chainId`, `Public.value`, `Private.kind`, `Private.chainId`, `Private.value` in `src/backend/mock/quotes.ts`
+- [X] T061 Implement authoritative operation snapshots with zero-or-more transaction IDs, reservations, allowed next actions, authorization, optional progress, and numeric revisions according to `data-model.md` `Operation.operationId`, `Operation.quote`, `Operation.revision`, `Operation.state`, `Operation.allowedNext`, `Operation.authorization`, `Operation.reserved`, `Operation.progress`, `Operation.updatedAt`, `Operation.transactionIds` in `src/backend/mock/operations.ts`
+- [X] T062 Add deterministic prepared proving, unknown-outcome, empty-transaction, multi-transaction, replacement, and reversed examples with scoped reservations in `src/backend/mock/fixtures/operations.ts`
+- [X] T063 Implement `list_transactions` and `get_transaction` with scoped, paged list reads and independent approval/deposit/transfer/withdrawal transaction histories with optional hashes/confirmations, successor links, preserved originals, and newer authoritative reversal according to `data-model.md` `Transaction.transactionId`, `Transaction.operationId`, `Transaction.scope`, `Transaction.role`, `Transaction.state`, `Transaction.hash`, `Transaction.confirmations`, `Transaction.replacementId`, `Transaction.revision` in `src/backend/mock/transactions.ts`
+- [X] T064 Implement `list_operations` with paged browse and scoped creationKey lookup against the shared service receipts. Enforce limit 1 without cursor for lookup, found/unresolved/definitive notAccepted semantics and filter/result matching according to `data-model.md` `Lookup.kind`, `Lookup.operation` in `src/backend/mock/operation-queries.ts`
+- [X] T065 Implement `estimate_operation` and keyed `create_operation` with current permission/readiness/balance checks, configured spender and verified quote-specific resource checks at creation, exact confirmed-quote binding, expiry checks, atomic receipt/operation acceptance, and no quote-only effects in `src/backend/mock/execution.ts`
+- [X] T066 Implement quote expiry and material-change guards that invalidate consent/authorization, stop pre-submission advancement, require confirmed cancellation of unbroadcast work and refreshed reservations before replacement, resolve uncertain broadcasts first, retain prior approvals for review, and never release inferred-free reservations in `src/backend/mock/quote-guards.ts`
+- [X] T067 Implement authoritative `get_operation` refresh, offered-only `cancel_operation`, confirmed-stop reservation release, unresolved broadcast retention, expiry review, and reversal superseding completion in `src/backend/mock/recovery.ts`
+- [X] T068 Implement shared `authorize_operation` and `submit_operation` for Shield, Transfer and Unshield. Respect allowed transitions, sample-only authorization, current permissions, funds, gas, destinations, method, verified resources and unexpired bound terms. Require fresh sufficient allowance for Shield and confirmed approval if requested. Record distinct transactions and retain uncertain reservations in `src/backend/mock/submission.ts`
+- [X] T069 [P] Build the shared payment review content for network, asset, exact amount, destination, itemized fee assets, net proceeds, expiry, approval terms, material-change reconsent and a slot for method-specific risk details in `src/features/payments/PaymentReview.tsx`
+- [X] T070 [P] Build reusable operation status that shows actual service stages, optional measured percent, pending deposit availability, and separate transaction counts without inferring completion in `src/features/payments/OperationStatus.tsx`
+- [X] T071 Integrate operation snapshots with private pending-deposit/reservation and public allowance refreshes after authoritative updates in `src/session/refresh.ts`
+- [X] T072 Implement client quote expiry/change invalidation that prevents create/submit under stale consent and requires reconciliation of existing work before a new estimate and review in `src/features/payments/useQuote.ts`
+- [X] T073 Connect shared client recovery to the write coordinator. Look up the original creation key before retry, block mismatched or unresolved results, require new consent and key after definitive rejection, reload known operations, transactions, balances and allowances and leave conflicting writes disabled in `src/session/recovery.ts`
+- [X] T074 [P] Build shared explicit sample authorization and submission controls that disable conflicting actions and honor current `allowedNext`, capabilities, lock, permissions, readiness, and quote state in `src/features/payments/ExecutionControls.tsx`
 
 **Checkpoint**: Pass prepared recovery and submission tests before exposing payments. The service owns all write receipts. Client lookups never infer failure from an empty page.
 
@@ -188,17 +193,51 @@ lint, type checks, automated tests and production builds.
 
 ### Tests for User Story 3
 
-- [ ] T075 [P] [US3] Add failing Shield transition tests for sufficient/insufficient allowance, explicit approval consent, declined/failed/uncertain approval, confirmation wait, fresh allowance checks, and spender changes in `tests/unit/shield.test.ts`
-- [ ] T076 [P] [US3] Add failing Shield review/operation component tests for separate approval/deposit states, unavailable pending funds, precise review details, and unresolved-write disabling in `tests/component/shield.test.tsx`
-- [ ] T077 [P] [US3] Add the failing independent Story 3 offline browser journey for all five approval paths (sufficient, insufficient, declined, failed, uncertain), successful submission after fresh checks and changed-spender rejection in `tests/e2e/us3-shield.spec.ts`
+- [X] T075 [P] [US3] Add failing Shield transition tests for sufficient/insufficient allowance, explicit approval consent, declined/failed/uncertain approval, confirmation wait, fresh allowance checks, and spender changes in `tests/unit/shield.test.ts`
+- [X] T076 [P] [US3] Add failing Shield review/operation component tests for separate approval/deposit states, unavailable pending funds, precise review details, and unresolved-write disabling in `tests/component/shield.test.tsx`
+- [X] T077 [P] [US3] Add the failing independent Story 3 offline browser journey for all five approval paths (sufficient, insufficient, declined, failed, uncertain), successful submission after fresh checks and changed-spender rejection in `tests/e2e/us3-shield.spec.ts`
 
 ### Implementation for User Story 3
 
-- [ ] T078 [US3] Implement Shield allowance gating and `approve_operation_token` with current spender, amount and expiry rechecks so approval and deposit are separate transactions and deposit waits for confirmed approval plus refreshed sufficient allowance for the same account/asset/spender in `src/backend/mock/shield.ts`
-- [ ] T079 [P] [US3] Build Shield amount/private-destination entry and validation using exact available public funds, gas, account association, permissions, and current spender in `src/features/payments/ShieldForm.tsx`
-- [ ] T080 [US3] Build the Shield flow connecting estimate, explicit review/consent, keyed creation, conditional approval consent, refreshed allowance, shared execution controls for authorization when required, explicit `submit_operation`, operation status, and safe negative paths in `src/features/payments/ShieldFlow.tsx`
+- [X] T078 [US3] Implement Shield allowance gating and `approve_operation_token` with current spender, amount and expiry rechecks so approval and deposit are separate transactions and deposit waits for confirmed approval plus refreshed sufficient allowance for the same account/asset/spender in `src/backend/mock/shield.ts`
+- [X] T079 [P] [US3] Build Shield amount/private-destination entry and validation using exact available public funds, gas, account association, permissions, and current spender in `src/features/payments/ShieldForm.tsx`
+- [X] T080 [US3] Build the Shield flow connecting estimate, explicit review/consent, keyed creation, conditional approval consent, refreshed allowance, shared execution controls for authorization when required, explicit `submit_operation`, operation status, and safe negative paths in `src/features/payments/ShieldFlow.tsx`
 
 **Checkpoint**: All five approval cases pass. Successful Shield uses shared submission and creates a separate deposit record only after fresh allowance validation.
+
+---
+
+## Phase 6A: RAILGUN service compatibility (after T080, before T081)
+
+**Goal**: Close the gaps in the production desktop interface while retaining the
+offline demo. Read [the migration](contracts/README.md#planned-migration-after-t080),
+[service obligations](backend-functions.md#planned-railgun-service-contract) and
+[state invariants](data-model.md#railgun-compatibility-after-t080). Inspect completed
+Shield code and tests first. Reuse existing implementations and add missing coverage
+only. This phase grants no live permissions.
+
+### Contract migration · FR-016–024
+
+- [ ] T125 Add failing contract cases for protected vs sample interactions, separate signer scopes, universal and restricted addresses, account selection, Shield preparation, eligibility, full-input holds, fee terms, scanned receipts and pre-ID recovery in `tests/contract/schema.test.ts`, `tests/contract/adapters.test.ts`, `tests/contract/fixtures/messages.json` and `src-tauri/tests/contract_fixtures.rs`. Include denied cross-mode calls, old versions and malformed or secret-bearing fields. Record intended failures before migration.
+- [ ] T126 Migrate `specs/001-privacy-wallet-frontend/contracts/ipc-schema.json` and `backend-functions.md` together to IPC 0.3.0. Fold the planned changes into the field table, message guide and inventory. Update `contracts/check-contract.ps1`, coverage counts and drift tests. Run `npm run contracts:generate`. Preserve handoff history. Do not maintain a second schema.
+- [ ] T127 Align `src/backend/client.ts`, `validation.ts`, both adapters, `src-tauri/src/contract.rs` and probe versions with the new schema. Migrate affected existing fixtures and tests. Verify exact round trips, error mapping, progress, refresh and version rejection. Retain only the unavailable probes and existing grants. Run all contract and Rust checks before UI work.
+
+### Desktop lifecycle and receiving · FR-017, FR-018, FR-024
+
+- [ ] T128 [US1] Add failing protected create, full/view-only restore, public account selection/removal, declined or interrupted unlock, stale callback, receive/copy and signer separation tests in `tests/component/wallet-lifecycle.test.tsx` and `tests/e2e/native-lifecycle.spec.ts`. Extend the transport approach from `tests/e2e/startup.spec.ts` in `tests/e2e/fixtures.ts` for independent fictitious native replies. No production hooks or mock imports in the native graph.
+- [ ] T129 [US1] Extend `src/app/bootstrap.ts`, `src/app/App.tsx`, `src/session/wallet-scope.ts` and `src/features/onboarding/` for capability-driven protected interactions, fresh account reads, safe interruption handling and receive address display/copy. Isolate sample controls in demo composition. Implement fictitious service counterparts in `src/backend/mock/`. Recheck permission revocation, lock and no-service behavior.
+
+### Eligibility, quote terms and Shield convergence · FR-019–022, FR-024
+
+- [ ] T130 [US2] Add failing cases in `tests/unit/holdings.test.ts`, `tests/unit/discovery.test.ts` and `tests/component/holdings.test.tsx` for per-reason PPOI states, ready scan with no eligible funds, equal token symbols, changed deployment, gas without a spender and unavailable eligibility. Preserve the original 10-unit check.
+- [ ] T131 [US2] Extend `src/backend/mock/discovery.ts`, `private-balances.ts`, `public-balances.ts`, `readiness.ts`, `src/session/discovery.ts` and `src/features/holdings/` for scoped identities, authoritative eligibility, exclusive totals, recovery actions and invalidation of stale consent. Reuse the dashboard and readiness controls.
+- [ ] T132 [US3] Audit T075–T080 outcomes. Add missing failing cases for self vs third-party Shield, duplicate or reordered receipts, protected preparation, amounts by payer, mixed fee assets, changed fee recipient and purpose-specific consent in `tests/unit/shield.test.ts`, `tests/unit/execution.test.ts`, `tests/component/payment-shared.test.tsx` and `tests/e2e/us3-shield.spec.ts`.
+- [ ] T133 Extend `src/backend/mock/quotes.ts`, `execution.ts`, `quote-guards.ts`, `operations.ts`, `submission.ts` and `src/features/payments/` shared review and execution controls. Bind fee asset, broadcaster, recipient, gas ceiling and deployment. Check debits separately by source and asset. Remove assumptions of one sample authorization, fee subtraction by token equality, gas-only fees and holds equal to the requested amount.
+- [ ] T134 [US3] Close only verified Shield gaps in `src/backend/mock/shield.ts`, `submission.ts`, `private-balances.ts` and `src/features/payments/ShieldFlow.tsx`. Support explicit protected preparation when required, third-party attribution, self-receipt deduplication and no information leak to the payer. Re-run the five original cases plus T132, protected lifecycle, holdings and contract checks. Record remaining gaps explicitly.
+
+**Checkpoint**: The migrated contract, lifecycle, receive, holdings and Shield
+tests pass. Unsupported private execution remains blocked until Phase 7.
+No production simulation, real credentials, live service or funds.
 
 ---
 
@@ -210,18 +249,18 @@ lint, type checks, automated tests and production builds.
 
 ### Tests for User Story 4
 
-- [ ] T081 [P] [US4] Add failing private-spend tests for atomic competing reservations, sync/resource checks, authorization, submission revalidation, method support, quote expiry during proof, and uncertain broadcast reservations in `tests/unit/private-spend.test.ts`
-- [ ] T082 [P] [US4] Add failing review component tests for private/public address compatibility, all execution details, Broadcaster metadata exposure, Self-Relay account linkage, no anonymity claim, and no silent method fallback in `tests/component/payment-review.test.tsx`
-- [ ] T083 [P] [US4] Add the failing independent Story 4 browser journey for both flows and methods, wrong address type, unavailable method, insufficient funds/permission, changed fees, and pre-creation/during-proof expiry in `tests/e2e/us4-payments.spec.ts`
+- [ ] T081 [P] [US4] Add failing tests for one 10-unit input paying 3, competing spends, separate fee inputs, unavailable change, PPOI, sync/resources, view-only denial despite a public signer, spending authorization before proof, self-relay signing, method and expiry rechecks during proof, and retained uncertain holds in `tests/unit/private-spend.test.ts`
+- [ ] T082 [P] [US4] Add failing review tests for universal/restricted and malformed destinations, per-source debit totals, recipient net, fee recipient/token selection, separate authorization purposes, sender visibility changes, Broadcaster metadata exposure, Self-Relay account linkage, no anonymity claim and no silent fallback in `tests/component/payment-review.test.tsx`
+- [ ] T083 [P] [US4] Add failing journeys for both flows and methods, wrong address type/network, unavailable method, insufficient funds/permissions or fee token, changed broadcaster/fees, declined spending authorization and pre-creation/during-proof expiry in `tests/e2e/us4-payments.spec.ts`
 
 ### Implementation for User Story 4
 
-- [ ] T084 [US4] Implement private transfer and unshield `start_proving` and connect both kinds to the shared `authorize_operation` and `submit_operation` transitions with atomic eligible-fund reservation, current readiness/permission/destination/method checks, authorization binding, and service-only outcomes in `src/backend/mock/spend.ts`
-- [ ] T085 [P] [US4] Build submission-method selection limited to declared capabilities with explicit Broadcaster metadata and Self-Relay public-account linkage disclosures in `src/features/payments/SubmissionMethod.tsx`
-- [ ] T086 [P] [US4] Build private-transfer/public-withdrawal forms with exact amount entry, tagged destination validation, current network/asset/funds/readiness checks, and manual address entry in `src/features/payments/PaymentForm.tsx`
-- [ ] T087 [US4] Extend the shared review slot with the selected submission actor and applicable metadata or linkage risk before consent, without repeating the common fee and amount rendering in `src/features/payments/PaymentReview.tsx`
+- [ ] T084 [US4] Implement service transitions in `src/backend/mock/spend.ts`, `private-balances.ts`, `operations.ts`, `submission.ts` and `service.ts`. Reserve whole invented eligible inputs including fees atomically, bind spending authorization before proving and separate public self-relay signing from Broadcaster submission. Recheck eligibility, resources, scope, destination, fee terms, method and expiry. Keep change unavailable until eligible and retain uncertain holds. No real proving.
+- [ ] T085 [P] [US4] Build capability-driven submission and fee-token selection, public payer requirements, Broadcaster metadata and Self-Relay linkage disclosures in `src/features/payments/SubmissionMethod.tsx`. Allow eligible broadcaster payments without a linked public signer.
+- [ ] T086 [P] [US4] Build private-transfer/public-withdrawal forms with exact amounts, manual address entry, universal/restricted scope, safe service validation errors, asset identity, network, funds, fee and readiness checks in `src/features/payments/PaymentForm.tsx`. Keep address decoding in the service.
+- [ ] T087 [US4] Extend `src/features/payments/PaymentForm.tsx` and `PaymentReview.tsx` with the selected actor, metadata or linkage risk and recipient visibility of the sender address. Offer visibility choices only when supported and bind the selection to review. Reuse common fee and amount rendering.
 - [ ] T088 [P] [US4] Build proof progress with actual stage/sequence, optional measured percentage, keyboard-safe dismissal, and continued backend work after observation stops according to `data-model.md` `Progress.stage`, `Progress.sequence`, `Progress.percent` in `src/features/payments/ProofProgress.tsx`
-- [ ] T089 [US4] Integrate both payment flows and method-specific review with reservations, proof, authorization, submission, safe failures, and no unauthorized method/destination changes in `src/features/payments/PaymentFlow.tsx`
+- [ ] T089 [US4] Integrate both payment flows with method-specific review, held inputs vs debits, expected change, spending authorization before proof, distinct public signing where offered, explicit submission and safe failures in `src/features/payments/PaymentFlow.tsx`. Drive next actions from the service. Reject unauthorized method/destination changes.
 
 **Checkpoint**: Story 4 passes independently for both payment kinds and submission methods, including quote and negative-path guards.
 
@@ -235,15 +274,15 @@ lint, type checks, automated tests and production builds.
 
 ### Tests for User Story 5
 
-- [ ] T090 [P] [US5] Add failing activity component tests for empty/unavailable/locked states, operation actions, independent transaction states, unresolved-write blocking, and keyboard navigation during stalled proof in `tests/component/activity.test.tsx`
-- [ ] T091 [P] [US5] Add the failing independent Story 5 browser journey covering repeated clicks, lost replies, delayed lookup, observation disposal, cancellation races, and newer reversal in `tests/e2e/us5-recovery.spec.ts`
+- [ ] T090 [P] [US5] Add failing tests for scanned receipts without local operations, change vs income, pre-ID holds after restart, denied cross-wallet resolution, empty/unavailable/locked states, independent transactions and keyboard navigation during stalled proof in `tests/component/activity.test.tsx` and `tests/unit/recovery.test.ts`
+- [ ] T091 [P] [US5] Add failing journeys for repeated clicks, lost replies, delayed lookup, detached observation, cancellation races, fresh UI with retained service state but no client key, and reversal of a scanned receipt in `tests/e2e/us5-recovery.spec.ts` and `tests/e2e/native-recovery.spec.ts`. Do not persist the demo to simulate a restart.
 
 ### Implementation for User Story 5
 
-- [ ] T092 [P] [US5] Build bounded activity browsing with opaque cursors, state filters, distinct empty/unavailable/locked states, and latest authoritative operation stages in `src/features/activity/ActivityList.tsx`
-- [ ] T093 [P] [US5] Build operation details with quote/intent context, allowed recovery actions, reservations, progress, and independently refreshed zero/one/multiple transaction records in `src/features/activity/OperationDetails.tsx`
+- [ ] T092 [US5] Extend `src/backend/mock/transactions.ts`, `operation-queries.ts`, `recovery.ts` and `service.ts` with independent scanned records, authorized pending-request discovery and revisions. Build paged browsing with state filters, stable deduplication, empty/unavailable/locked states and actual operation stages in `src/features/activity/ActivityList.tsx`
+- [ ] T093 [P] [US5] Show operation details with quote/intent, recovery actions, reservations, progress, and zero/one/multiple transactions in `src/features/activity/OperationDetails.tsx`. Render independent receipts, fees, change and reversals without inventing an operation.
 - [ ] T094 [P] [US5] Implement progress observation that orders only within the current channel, ignores stale/duplicate notices, disposes late registrations on exit, and re-reads on return without cancelling work in `src/features/activity/useOperationProgress.ts`
-- [ ] T095 [US5] Connect activity details to shared reconciliation, cancellation, detached observation, resumed proof, replacement and reversal updates with fresh scoped reads in `src/features/activity/Activity.tsx`
+- [ ] T095 [US5] Connect `src/features/activity/Activity.tsx`, `src/session/recovery.ts`, `wallet-scope.ts` and `src/backend/write-coordinator.ts`. Rediscover outstanding work after authentication before enabling conflicting writes, including pre-ID uncertainty without a saved key. Refresh balances on receipts, cancellation, resumed proof, replacement and reversal. Never retry from a missing record.
 
 **Checkpoint**: Story 5 passes independently with no duplicate effects, false completion, fabricated progress, or premature reservation release.
 
@@ -257,7 +296,7 @@ lint, type checks, automated tests and production builds.
 
 ### Tests for User Story 6
 
-- [ ] T096 [P] [US6] Add failing contact/settings tests for nonblank labels, duplicate destinations, revisions, full replacement, omitted preference clearing, supported choices, rejection preservation, and wallet isolation in `tests/unit/contacts-settings.test.ts`
+- [ ] T096 [P] [US6] Add failing contact/settings tests for nonblank labels, duplicate destinations, universal and restricted address applicability, malformed address rejection, revisions, full replacement, omitted preference clearing, supported choices, rejection preservation and wallet isolation in `tests/unit/contacts-settings.test.ts`
 - [ ] T097 [P] [US6] Add failing keyboard component tests for contact CRUD/selection, network/address-kind filtering, reviewed-destination immutability, auto-lock/method preferences, and unsupported-setting rejection in `tests/component/contacts-settings.test.tsx`
 - [ ] T098 [P] [US6] Add the failing independent Story 6 browser journey at 1280×800 and 800×600 with keyboard-only CRUD, payment selection, stale edits/deletion, and preference rejection in `tests/e2e/us6-contacts-preferences.spec.ts`
 
@@ -267,7 +306,7 @@ lint, type checks, automated tests and production builds.
 - [ ] T100 [US6] Implement `get_settings` and keyed `update_settings` with wallet-scoped revisions, supported network/method choices, positive auto-lock values, omitted-preference clearing, and last-confirmed-value preservation according to `data-model.md` `Settings.network`, `Settings.autoLockSeconds`, `Settings.preferredMethod`, `Settings.revision` in `src/backend/mock/settings.ts`
 - [ ] T101 [P] [US6] Build the keyboard-accessible contact editor with label, tagged public/private destinations, network, validation, revision conflict review, and explicit delete confirmation in `src/features/contacts/ContactForm.tsx`
 - [ ] T102 [P] [US6] Build bounded contact browsing and create/edit/delete actions with visible focus, reachable narrow-window controls, and wallet-switch isolation in `src/features/contacts/ContactsPanel.tsx`
-- [ ] T103 [P] [US6] Build contact selection that offers only operation/network-compatible destinations and copies the selected destination into the intent without mutable-contact lookups in `src/features/contacts/ContactPicker.tsx`
+- [ ] T103 [P] [US6] Build contact selection for private universal, private restricted and public addresses using service-validated applicability. Copy the compatible destination into the intent without mutable-contact lookups in `src/features/contacts/ContactPicker.tsx`
 - [ ] T104 [P] [US6] Build network, automatic-lock, and preferred-submission settings controls that display confirmed values or explicit rejection and never grant unavailable authority in `src/features/preferences/PreferencesForm.tsx`
 - [ ] T105 [US6] Integrate confirmed network/auto-lock/method settings with session rebinding, old-draft invalidation, service-clock locking, and capability-gated payment defaults in `src/session/preferences.ts`
 - [ ] T106 [US6] Preserve the copied reviewed payment destination and consent when its source contact is edited or deleted, requiring review only for a user-selected payment change in `src/features/payments/PaymentFlow.tsx`
@@ -285,10 +324,10 @@ lint, type checks, automated tests and production builds.
 - [ ] T109 [P] Add cross-story fictitious-sentinel scans of interface persistence, diagnostics, errors, progress, events, and disabled test artifacts after errors, locks, switches, and session close in `tests/e2e/privacy.spec.ts`
 - [ ] T110 [P] Implement production import-graph/bundle inspection that rejects mock fixtures, debug controls, native fallback, dynamic evaluation, and demo/native output crossover in `scripts/check-release-isolation.mjs`
 - [ ] T111 [P] Add Windows WebView2 shell smoke checks for development/built launch, missing/incompatible service, malformed replies, command permissions, blocked external navigation/popups, and no working demo controls in `tests/shell/native-smoke.test.ts`
-- [ ] T112 Verify the generated section and append the final review of the 35-command reference covering inputs, outcomes, authorization, conditional capabilities, reconciliation, recovery, ownership, precision, expiry, listener, and unverified native-handler obligations traced to `backend-functions.md` in `docs/rust-handoff.md`
-- [ ] T113 Run every applicable `quickstart.md` validation command and all six independent browser journeys, inspect both production outputs, and append exact results and outstanding unverified work without raw wallet data to `docs/execution-record.md` and `docs/rust-handoff.md`
+- [ ] T112 Verify the generated reference against the migrated inventory and append a review of every command, outcome, authorization purpose, capability, recovery, ownership, precision, expiry, listener and unverified handler obligation in `docs/rust-handoff.md`. Include a matrix linking FR-016–024 to messages, UI paths, Rust fixtures and desktop scenarios.
+- [ ] T113 Run the pre-freeze checks in `quickstart.md` sections 1–4 and all six independent demo journeys. Inspect both outputs and append exact results and outstanding gaps without raw wallet data to `docs/execution-record.md` and `docs/rust-handoff.md`. Reserve the final unchanged-bundle run for Phase 12.
 
-**Checkpoint**: All six stories, both builds and the verification and reporting gates are complete. Document remaining live dependencies separately.
+**Checkpoint**: All six demo stories and both builds pass. Convergence and unchanged-bundle acceptance remain mandatory.
 
 ---
 
@@ -302,10 +341,13 @@ lint, type checks, automated tests and production builds.
 | 4 | T041–T055 | 2 with prepared wallet responses | Discovery tests, then scoped service handlers |
 | 5 | T056–T074 | 3 and 4 | Independent test suites before shared implementation |
 | 6 | T075–T080 | 5 | Shield tests before service and form |
-| 7 | T081–T089 | 5 | Method and destination controls after service checks |
-| 8 | T090–T095 | 5 with prepared operations | Activity tests, then list, details and observers |
-| 9 | T096–T106 | 4 for records, 7 for payment integration | Record tests, then contact and preference controls |
-| 10 | T107–T113 | 1–9 | Cross-story checks before the final run |
+| 6A | T125–T134 | 6 through T080 | Migration, then native lifecycle, eligibility and Shield convergence |
+| 7 | T081–T089 | 6A through T134 | Method and destination controls after service checks |
+| 8 | T090–T095 | 6A with prepared operations | Activity tests, then list, details and observers |
+| 9 | T096–T106 | 6A for records, 7 for payment integration | Record tests, then contact and preference controls |
+| 10 | T107–T113 | 1–9 including 6A | Cross-story checks before convergence |
+| 11 | T114–T124 | 10 | Inspect existing code and address demonstrated gaps only |
+| 12 | T135–T137 | 11 | Final production replay, freeze and backend handoff |
 
 ### Implementation strategy
 
@@ -316,19 +358,23 @@ lint, type checks, automated tests and production builds.
 - Write failing tests before each story implementation. Define fixtures and
   records before handlers, then connect views. Run [P] tasks concurrently only
   after their dependencies pass and when files do not overlap.
-- Phase 5 is mandatory for every payment path. Use prepared operations and
-  transactions for recovery tests. Phases 6–8 can then run independently.
-  Reconcile uncertain writes before retry. Block conflicting actions throughout.
+- Finish Phase 6 first. Apply Phase 6A before private payments, activity or
+  contact work. Reconcile uncertain writes before retry. Block conflicting actions
+  throughout. Serialize changes to shared service, session and routing files.
 - Integrate contact selection only after the payment forms are ready. Finish
   with all six keyboard journeys, release checks and the Rust handoff.
 - Run the privacy, permission, negative-path and precision checks applicable
   to each phase. Keep progress advisory and live execution disabled.
-- Commit after each task or logical group. Update task status only after the
+- Commit only when explicitly requested. Update task status only after the
   corresponding automated checks pass. Preserve the evidence at every checkpoint.
 
 ---
 
 ## Phase 11: Convergence
+
+The original findings below are historical prompts for verification. Inspect
+current tests and code before implementing any gap. Apply the migrated contract
+and FR-017–024 throughout. Record existing coverage instead of duplicating it.
 
 - [ ] T114 Implement exact 0–18 decimal amount parsing/formatting, non-overlapping public/private/allowance/gas mock handlers, holdings dashboard, and tests (`T042`–`T046`, `T049`–`T051`, `T053`) per FR-005, FR-006, US2/AC1, US2/AC3, SC-003 (missing)
 - [ ] T115 Implement full network/asset discovery with config-change refresh hints, sync/artifact readiness handlers, client discovery gating, and readiness/recovery UI (`T041`, `T047`–`T048`, `T052`, `T054`–`T055`) per FR-007, US2/AC2, plan: discovery (partial)
@@ -337,7 +383,21 @@ lint, type checks, automated tests and production builds.
 - [ ] T118 Implement authoritative operation/transaction/creation-key reconciliation/cancellation/reversal handlers, wire `operationScopeResolver` and refresh topics, build Activity/OperationDetails/progress observation UI, and add tests (`T057`–`T059`, `T061`–`T064`, `T067`, `T070`–`T071`, `T073`, `T090`–`T095`) per FR-012, FR-013, US5/AC1–AC4, SC-006 (partial)
 - [ ] T119 Implement wallet-scoped contacts and preferences mock handlers, keyboard-accessible CRUD/picker/settings UI, reviewed-destination immutability, and tests (`T096`–`T106`) per FR-014, US6/AC1–AC2 (missing)
 - [ ] T120 Add cross-story keyboard/dialog-focus (1280×800 and 800×600), 51-record pagination, and cross-story privacy sentinel E2E verification suites (`T107`–`T109`) per FR-015, SC-007, FR-004 (partial)
-- [ ] T121 Implement production release-isolation bundle check, Windows WebView2 shell smoke tests, final 35-command Rust handoff obligation review, and full `quickstart.md` acceptance run (`T110`–`T113`) per FR-002, FR-016, SC-008, Constitution I (partial)
+- [ ] T121 Verify release isolation, Windows WebView2 smoke tests, the migrated Rust handoff and pre-freeze checks (`T110`–`T113`) per FR-002, FR-016, SC-008 and Constitution I. Close demonstrated gaps before the final production run.
 - [ ] T122 Defer `writeCoordinator.markReconciled` in `src/session/wallet-scope.ts` (`reconcileLockState`) until after `refreshWallets()` and `reloadSelectedWallet()` confirm the authoritative lock state per FR-004, FR-012 (partial)
 - [ ] T123 Add a bounded retry guard to equal-revision conflict refetch recursion in `src/session/wallet-scope.ts` (`reloadSelectedWallet`) per plan: T026 (partial)
 - [ ] T124 Review/justify or remove the unspecified "Rehearsal draft note" input in `src/features/onboarding/WalletSwitcher.tsx` once real payment and contact forms cover lock-clears-form behavior per US1/AC3 (unrequested)
+
+---
+
+## Phase 12: Unchanged production frontend and Rust handoff
+
+**Goal**: Demonstrate SC-009–013 on the actual production bundle after all convergence fixes. See [final acceptance](quickstart.md#5-unchanged-production-frontend).
+
+- [ ] T135 Extend `tests/e2e/fixtures.ts` and `tests/e2e/native-railgun.spec.ts` with independent service profiles and negative controls. Exercise all six desktop stories, both sizes, both submission methods, self and third-party Shield, cold restart and SC-009–013. Verify named IPC requests, progress, refresh, denial and reconciliation. Demonstrate detection of a deliberately incompatible fixture. Fix any gaps with failing tests first.
+- [ ] T136 Implement `acceptance:native` (freeze and verify) and `package:frozen` in `scripts/check-native-compatibility.mjs`, `package.json` and a dedicated Tauri build override. Test that a changed, added or missing file, mismatched schema, skipped profile, skipped path or mock dependency fails the check. Hash all native assets before, between and after runs. Verify and package the retained artifact without rebuilding frontend assets or weakening shell safeguards.
+- [ ] T137 Run the complete [validation guide](quickstart.md) after the last fix. Preserve the exact native bundle as a release artifact, its file and schema digests, coverage matrix, verification command and results in the handoff. Append separate evidence to `docs/execution-record.md` and `docs/rust-handoff.md`. Leave this task open on any missing gate. No live-service claim.
+
+**Checkpoint**: A conforming Rust service can replace the external test responder
+for the agreed wallet scope using the accepted frontend artifact and IPC version.
+Future live-service, cryptographic and on-chain checks remain separate.

@@ -1,8 +1,9 @@
 # Validation guide — Privacy Wallet Frontend
 
-Run from the repository root. Use invented data only. The current repository
-contains the design and schema. Application commands below are an implementation
-target and require the future package manifest and tests.
+Run from the repository root. Use invented data only. Sections 1–4 apply to the
+current implementation as each story lands. Section 5 is mandatory at final
+acceptance after T080, Phase 6A and convergence. Its commands are deliverables
+of T136. Do not substitute earlier demo results for this run.
 
 ## 1. Check the contract now
 
@@ -20,26 +21,29 @@ A successful shape check says nothing about authorization or service behavior.
 
 ## 2. Prepare the implementation environment
 
-Use Node 24 and npm. Desktop validation additionally needs Windows 11 x64,
+Use Node 24 and the npm version in `package.json`. Desktop validation additionally needs Windows 11 x64,
 WebView2, Visual Studio C++ Build Tools with Windows SDK and Rust stable MSVC.
 Check `rustc -vV` for `x86_64-pc-windows-msvc`. Install dependencies with network
-access before isolating the demo. Never supply a wallet key or RPC credential.
+access before isolating the demo. Use `npm ci` on a clean checkout and install
+Chromium once with the verified, pinned local Playwright. Never supply a wallet key
+or RPC credential.
 
 ```powershell
 node --version
 npm --version
 rustc -vV
-npm ci
-npx playwright install chromium
 npm run contracts:check
 npm run lint
 npm run typecheck
-npm run test:unit
+npm run test:setup
 npm run test:contract
+npm test
+cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 cargo test --locked --manifest-path src-tauri/Cargo.toml
 npm run build:demo
-npm run test:e2e
 npm run build
+npm run test:e2e
 npm run tauri -- build --no-bundle
 ```
 
@@ -81,8 +85,10 @@ clear unavailable state and zero working demo controls. Check that blocked exter
 navigation and new windows remain blocked. Test an incompatible version and malformed
 reply with a controlled transport fixture. Label those runs separately from shell launch.
 
-For **SC-008**, reconcile all 35 names, 19 reads and 16 writes with the
-[inventory](backend-functions.md). Confirm every required action is defined and
+For **SC-008**, reconcile every command, read and keyed write with the active
+[inventory](backend-functions.md). The through-T080 baseline is 35 names, 19
+reads and 16 writes. Check the migrated counts again after Phase 6A.
+Confirm every required action is defined and
 conditional capabilities stay hidden when absent. Repeat applicable journeys against
 a future approved service before claiming integration.
 
@@ -92,3 +98,62 @@ mode, outcome and outstanding work to the record. Append interface changes,
 limitations and verification status to the handoff even when no handler changed. Use Pass, Failed, Not Run or Out of Scope. Record browser
 demo, contract, shell, Rust mapping, real service, cryptographic and chain evidence
 separately. Never attach raw wallet data.
+
+## 5. Unchanged production frontend
+
+**Final gate for SC-009–013.** Build both entries as in section 2 after the last
+change. Complete the normal Tauri build first because its default
+`beforeBuildCommand` invokes the frontend build. Use the following planned
+commands for the final run and for reuse. Neither may run a frontend build.
+
+```powershell
+npm run acceptance:native -- --freeze
+npm run acceptance:native -- --verify
+npm run package:frozen
+```
+
+1. Serve the finished `dist/native/index.native.html` without rewriting assets.
+   Before testing, hash each relative path and file content with SHA-256 in a
+   sorted manifest outside the bundle. Include the schema digest, IPC version
+   and immutable artifact identifier. Use a candidate manifest until all checks
+   pass. Never overwrite an accepted baseline during verification.
+2. Use the real native entry, adapter, validation and session code. Extend the
+   test-only transport in `tests/e2e/startup.spec.ts` from outside the bundle.
+   Supply deterministic independent responses at the named Tauri invocation,
+   channel and event boundary. Check outgoing messages and expected ordering.
+   Do not import the demo service to calculate expected results. Do not inject
+   application state, patch UI code, swap adapters or expose a runtime test flag.
+   Use fresh offline contexts and redacted output with traces, screenshots and
+   video disabled. Exercise both window sizes with the keyboard.
+3. Replay both profiles below. Vary only service responses and user choices.
+   Check the manifest before, between and after runs. Require every in-scope
+   action to have a positive case and each restricted action a denied case.
+   Test negative controls separately. A missing service cannot satisfy the
+   positive cases.
+4. Fail on a skipped scenario, changed file set, mismatched digest or version,
+   drift in generated files, fixture code in production, fallback, hidden
+   prerequisite or any required frontend edit. Fix and repeat the full gate
+   before accepting a new baseline. Preserve the tested assets and manifest
+   together outside the source tree as a versioned release artifact.
+5. Verify from the retained artifact. Package the desktop shell against exactly
+   those assets with a dedicated Tauri build configuration that skips the
+   normal frontend build hook. Check the input manifest before and after
+   packaging. Keep CSP, navigation guards and least-privilege grants intact.
+   Launch the package without a service and confirm the unavailable state.
+
+| Case | Minimum coverage and expected result |
+| --- | --- |
+| Profile A · full access | Service-managed create, restore, public account choice, lock/unlock, receive, both submission methods and all three payment kinds. Exercise sufficient and insufficient allowance, third-party and self Shield, same-asset fees, full-input holds, proof progress, operations, contacts and preferences. |
+| Profile B · changed service configuration | Different chain, deployment, token identities including equal symbols, resource versions and fee token. Start with a view-only restore. Deny private spends even with a public signer. Switch to an authorized wallet without a public signer. Permit broadcaster payment using a different fee token, block self-relay and test insufficient fee balance. |
+| Eligibility and addressing | Test universal, restricted, malformed and wrong-kind addresses in forms and contacts. Exercise each FR-019 reason, unavailable eligibility, no spender with gas available, and a changed deployment on the same chain. Display accurate totals and remedies. Never credit another recipient's Shield. |
+| Spending and fees | For one 10-unit input paying 3 with no fee, reject a competing payment of 1 and show no spendable change until the 7 is eligible. Test a separate fee input, gas ceiling, approval gas and protocol deductions. Changed sender visibility or fee recipient requires fresh consent. Denial before proving sends no proof request. No broadcaster payment requests a self-relay signature. |
+| Fresh interface | Retain service state while discarding the entire browser context. Authenticate, rediscover a pre-ID uncertain write, reconcile without replay, scan an independent incoming receipt, then reverse it. Verify isolated balances, receipts, history and no duplicate effects. |
+| Negative controls | Missing, malformed, simulated-only or wrong-version desktop service, unknown action, cancelled native prompt, stale cross-wallet reply, revoked capability, unavailable proof resource, expired quote and changed deployment. No dependent success, secret input or demo controls. |
+
+Record pass/fail counts per profile, story, window size and negative control.
+Attach only the manifest, command versions, redacted outcomes and coverage matrix.
+Browser transport replay establishes frontend compatibility. Rust fixtures,
+actual WebView2 launch and future live integration require their own evidence.
+For backend acceptance, reuse the retained artifact with the approved service
+and repeat the applicable journeys without changing the frontend. If an in-scope
+interaction requires a new field or control, reopen 001 before claiming success.

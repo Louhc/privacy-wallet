@@ -1,0 +1,182 @@
+import type {
+  Approval, BackendClient, Operation, Quote, SafeError, Scope, WriteCoordinator,
+} from '../backend/client'
+import { canonicalValueEqual } from './records'
+import { createOperationRefresh, type OperationSnapshot } from './refresh'
+
+type PaymentAction = 'create' | 'approve' | 'authorize' | 'submit' | 'cancel'
+
+interface PendingPayment {
+  key: string
+  action: PaymentAction
+  quote: Quote
+  known?: Operation
+}
+
+export type PaymentRecovery = ReturnType<typeof createPaymentRecovery>
+
+// Keep this controller for the unlocked session, including while a payment view is
+// detached. A new generation must supply its own controller and current-scope check.
+export function createPaymentRecovery(
+  client: BackendClient, coordinator: WriteCoordinator, scope: Scope, isCurrent: () => boolean,
+) {
+  const refresh = createOperationRefresh(client, scope, isCurrent)
+  const conflictKeys = [JSON.stringify(['payments', scope.walletId, scope.chainId])]
+  let pending: PendingPayment | null = null
+  let snapshot: OperationSnapshot | null = null
+  let lastKnown: Operation | null = null
+  let busy = false
+  let rejectedId: string | null = null
+
+  const blocked = () => !isCurrent() || busy || !!pending || coordinator.isBlocked(conflictKeys)
+  const canEstimate = () => !blocked() && (!snapshot ||
+    (snapshot.operation.state === 'cancelled' && snapshot.operation.reserved.length === 0 &&
+      snapshot.transactions.every(tx => tx.role === 'approval' &&
+        ['confirmed', 'failed', 'dropped', 'reversed'].includes(tx.state))))
+
+  function finish(work: PendingPayment) {
+    pending = null
+    coordinator.markReconciled(work.key)
+  }
+
+  async function reload() {
+    const work = pending
+    let known = work?.known ?? snapshot?.operation ?? lastKnown ?? undefined
+    if (work && !work.known) {
+      if (work.action !== 'create') return
+      const lookup = await client.listOperations({
+        scope, filters: { kind: 'creationKey', key: work.key }, page: { limit: 1 },
+      })
+      if (!isCurrent() || !lookup.ok) return
+      const result = lookup.result
+      if (result.kind === 'notAccepted') {
+        rejectedId = work.quote.quoteId
+        snapshot = null
+        lastKnown = null
+        finish(work)
+        return
+      }
+      if (result.kind !== 'found' || !canonicalValueEqual(result.operation.quote, work.quote)) return
+      known = result.operation
+      work.known = structuredClone(known)
+    }
+    if (!known || !canonicalValueEqual(known.quote.intent.scope, scope)) return
+    lastKnown = structuredClone(known)
+    const fresh = await refresh.read(known.operationId, known)
+    if (!fresh || !isCurrent()) return
+    const op = fresh.operation
+    snapshot = fresh
+    lastKnown = structuredClone(op)
+    if (!work || !fresh.privateBalances || ['uncertain', 'submitting', 'cancelling'].includes(op.state) ||
+        fresh.transactions.some(tx => tx.state === 'unknown')) return
+    // A read of the old state cannot disprove a delayed write.
+    if (work.action === 'submit' && !['pending', 'completed', 'reversed', 'failed'].includes(op.state)) return
+    if (work.action === 'approve' && op.state === 'approvalRequired' &&
+        !fresh.transactions.some(tx => tx.role === 'approval')) return
+    if (work.action === 'cancel' && (op.state !== 'cancelled' || op.reserved.length ||
+        fresh.transactions.some(tx => tx.role !== 'approval'))) return
+    if (work.action === 'authorize' && ['none', 'pending'].includes(op.authorization)) return
+    finish(work)
+  }
+
+  async function reconcile(known?: Operation) {
+    if (busy || !isCurrent()) return
+    busy = true
+    try {
+      if (known && !pending && !snapshot && canonicalValueEqual(known.quote.intent.scope, scope)) {
+        const current = await refresh.read(known.operationId, known)
+        if (current && isCurrent()) {
+          snapshot = current
+          lastKnown = structuredClone(current.operation)
+        }
+      } else {
+        await reload()
+      }
+    } finally {
+      busy = false
+    }
+  }
+
+  async function execute(
+    action: PaymentAction, quote: Quote, approvalConsent?: Approval,
+  ): Promise<SafeError | null> {
+    if (blocked() || !canonicalValueEqual(quote.intent.scope, scope)) return null
+    const operation = snapshot?.operation
+    if (action === 'create') {
+      if (!canEstimate() || quote.quoteId === rejectedId || quote.quoteId === operation?.quote.quoteId) {
+        return null
+      }
+    } else if (!operation || !operation.allowedNext.includes(action) ||
+        !canonicalValueEqual(quote, operation.quote)) return null
+    if (action === 'approve' && (!approvalConsent ||
+        !canonicalValueEqual(approvalConsent, operation?.quote.approval))) return null
+
+    busy = true
+    const key = coordinator.generateIdempotencyKey()
+    const work: PendingPayment = { key, action, quote: structuredClone(quote) }
+    if (action !== 'create' && operation) work.known = structuredClone(operation)
+    const options = {
+      idempotencyKey: key, actionKey: conflictKeys[0] + ':' + action, conflictKeys,
+      holdForReconciliation: true,
+    }
+    try {
+      const operationId = operation?.operationId
+      const send = () => {
+        if (action === 'create') {
+          return coordinator.execute('create_operation', { intent: quote.intent, confirmedQuote: quote }, options)
+        }
+        if (!operationId) return
+        switch (action) {
+          case 'approve': return approvalConsent
+            ? coordinator.execute('approve_operation_token', { operationId, approvalConsent }, options)
+            : undefined
+          case 'cancel': return coordinator.execute('cancel_operation', { operationId }, options)
+          case 'authorize': return coordinator.execute('authorize_operation', {
+            operationId, authorizationInteraction: 'sample',
+          }, options)
+          case 'submit': return coordinator.execute('submit_operation', { operationId }, options)
+        }
+      }
+      const outcome = await send()
+      if (!isCurrent() || !outcome) return null
+      if (outcome.status === 'rejected') {
+        // A definitive rejection needs a fresh read so the actual service state is shown.
+        if (action === 'create') rejectedId = quote.quoteId
+        else if (action === 'approve') {
+          const current = await refresh.read(operation!.operationId, operation!)
+          if (current && isCurrent()) {
+            snapshot = current
+            lastKnown = structuredClone(current.operation)
+          }
+        } else await reload()
+        return outcome.error
+      }
+      if (outcome.status !== 'completed' && outcome.status !== 'unresolved') return null
+      pending = work
+      if (action === 'create') {
+        snapshot = null
+        lastKnown = null
+      }
+      if (outcome.status === 'unresolved') {
+        if (action === 'approve') await reload()
+        return outcome.error
+      }
+      const result = outcome.result
+      if (!canonicalValueEqual(result.quote, work.quote) ||
+          (work.known && result.operationId !== work.known.operationId)) return null
+      work.known = structuredClone(result)
+      await reload()
+      return null
+    } finally {
+      busy = false
+    }
+  }
+
+  return {
+    execute, reconcile, canEstimate, blocked, isCurrent,
+    snapshot: () => isCurrent() ? snapshot : null,
+    /** The last authoritative operation identity, kept while a refreshed read is unavailable. */
+    known: () => isCurrent() ? lastKnown : null,
+    rejected: (quote: Quote) => rejectedId === quote.quoteId,
+  }
+}

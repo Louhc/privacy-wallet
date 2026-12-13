@@ -10,6 +10,7 @@ import {
   type CommandArgs,
   type CommandResult,
   type Failure,
+  type Id,
   type NetworkStatus,
   type Page,
   type Progress,
@@ -26,6 +27,7 @@ import {
   type Scope,
   type Success,
   type Sync,
+  type Transaction,
   type UInt,
   type WriteCallOptions,
   type WriteCommand,
@@ -97,6 +99,32 @@ import {
   type ReadinessStoreContext,
 } from './readiness'
 import {
+  createDefaultOperationsFixtures,
+} from './fixtures/operations'
+import {
+  handleListOperations,
+  type OperationQueryStoreContext,
+} from './operation-queries'
+import { handleCreateOperation, handleEstimateOperation, type ExecutionStore } from './execution'
+import { acknowledgeBalanceRead, handleCancelOperation, handleGetOperation, refreshScope } from './recovery'
+import { handleAuthorizeOperation, handleSubmitOperation } from './submission'
+import {
+  handleApproveOperationToken,
+  settleApprovalInStore,
+  type ApprovalOutcome,
+} from './shield'
+import {
+  getOperationScope,
+  toOperationSnapshot,
+  type MockOperationRecord,
+} from './operations'
+import {
+  getQuoteFromStore,
+  storeQuoteInStore,
+  type MockQuoteRecord,
+  type QuoteStoreContext,
+} from './quotes'
+import {
   createWriteReceiptStore,
   type OperationScopeResolver,
   type WriteReceiptStore,
@@ -107,6 +135,17 @@ import {
   type MockDeliveryFault,
   type MockRuntime,
 } from './runtime'
+import {
+  handleGetTransaction,
+  handleListTransactions,
+  normalizeTransaction,
+  recordTransactionInStore,
+  replaceTransactionInStore,
+  reverseTransactionInStore,
+  updateTransactionStateInStore,
+  type TransactionStoreContext,
+  type UpdateTransactionStatePatch,
+} from './transactions'
 import {
   enforceWalletAutoLocks,
   handleCreateWallet,
@@ -127,6 +166,8 @@ export type {
   MockPublicBalancesRecord,
   MockReservationRecord,
 } from './fixtures/holdings'
+export type { MockOperationRecord } from './operations'
+export type { MockQuoteRecord } from './quotes'
 
 export interface MockServiceSeed {
   callerId?: string
@@ -139,6 +180,8 @@ export interface MockServiceSeed {
   privateBalances?: MockPrivateBalancesRecord[]
   syncStates?: Sync[]
   artifacts?: Artifact[]
+  operations?: MockOperationRecord[]
+  transactions?: Transaction[]
 }
 
 export interface MockServiceOptions {
@@ -230,6 +273,9 @@ export class MockWalletService {
   private syncProgressSteps = new Map<string, Progress[]>()
   private artifacts = new Map<string, Artifact>()
   private artifactProgressSteps = new Map<string, Progress[]>()
+  private quotes = new Map<Id, MockQuoteRecord>()
+  private operations = new Map<Id, MockOperationRecord>()
+  private transactions = new Map<Id, Transaction>()
   private cursors = new Map<string, CursorBinding>()
   private cursorSeq = 0
   private readonly customHandlers = new Map<Command, MockCommandHandler>()
@@ -239,6 +285,13 @@ export class MockWalletService {
   private readonly publicBalancesStore: PublicBalancesStoreContext
   private readonly privateBalancesStore: PrivateBalancesStoreContext
   private readonly readinessStore: ReadinessStoreContext
+  private readonly quoteStore: QuoteStoreContext
+  private readonly transactionStore: TransactionStoreContext
+  private readonly operationQueryStore: OperationQueryStoreContext
+  private readonly executionStore: ExecutionStore
+  private executionSeq = 0
+  private nextSubmissionOutcome: 'pending' | 'uncertain' = 'pending'
+  private nextApprovalOutcome: ApprovalOutcome = 'pending'
 
   constructor(options?: MockServiceOptions) {
     this.runtime = options?.runtime ?? createMockRuntime()
@@ -297,6 +350,60 @@ export class MockWalletService {
       emitRefresh: topic => this.runtime.emitRefresh(topic),
       assertWalletAccess: (callerId, walletId, opts) =>
         this.assertWalletAccess(callerId, walletId, opts),
+    }
+    this.quoteStore = {
+      quotes: this.quotes,
+    }
+    this.transactionStore = {
+      transactions: this.transactions,
+      operations: this.operations,
+      enforceAutoLocks: () => {
+        this.enforceAutoLocks()
+      },
+      nowUtc: () => this.runtime.nowUtc(),
+      emitRefresh: topic => this.runtime.emitRefresh(topic),
+      assertWalletAccess: (callerId, walletId, opts) =>
+        this.assertWalletAccess(callerId, walletId, opts),
+      paginate: (items, page, binding) => this.paginate(items, page, binding),
+    }
+    this.operationQueryStore = {
+      operations: this.operations,
+      receipts: this.receipts,
+      enforceAutoLocks: () => {
+        this.enforceAutoLocks()
+      },
+      assertWalletAccess: (callerId, walletId, opts) =>
+        this.assertWalletAccess(callerId, walletId, opts),
+      paginate: (items, page, binding) => this.paginate(items, page, binding),
+    }
+    this.executionStore = {
+      ...this.transactionStore,
+      ...this.quoteStore,
+      networks: this.networks,
+      privateStore: this.privateBalancesStore,
+      publicStore: this.publicBalancesStore,
+      readiness: this.readinessStore,
+      pendingBalanceReads: new Map(),
+      nowMs: () => this.runtime.nowMs(),
+      nextId: prefix => {
+        let id: string
+        do {
+          id = `${prefix}-${++this.executionSeq}`
+        } while (this.quotes.has(id) || this.operations.has(id) || this.transactions.has(id))
+        return id
+      },
+      takeSubmissionOutcome: () => {
+        const outcome = this.nextSubmissionOutcome
+        this.nextSubmissionOutcome = 'pending'
+        return outcome
+      },
+      takeApprovalOutcome: () => {
+        const outcome = this.nextApprovalOutcome
+        this.nextApprovalOutcome = 'pending'
+        return outcome
+      },
+      emitProgress: (channelId, progress) => this.runtime.emitProgress(channelId, progress),
+      emitRefresh: topic => this.runtime.emitRefresh(topic),
     }
     this.initializeFromSeed()
     this.runtime.onReset(() => {
@@ -370,6 +477,52 @@ export class MockWalletService {
       this.artifacts.set(artifactStateKey(artifact.resourceRef), artifact)
     }
 
+    const defaultOperations = createDefaultOperationsFixtures(seededWallets, nowMs)
+    this.quotes.clear()
+    this.executionStore.pendingBalanceReads.clear()
+    this.nextSubmissionOutcome = 'pending'
+    this.nextApprovalOutcome = 'pending'
+    this.operations.clear()
+    for (const op of structuredClone(this.seed.operations ?? defaultOperations.operations)) {
+      this.operations.set(op.operationId, op)
+      const expiresAtMs = Date.parse(op.quote.expiresAt)
+      this.quotes.set(op.quote.quoteId, {
+        quoteId: op.quote.quoteId,
+        quote: structuredClone(op.quote),
+        createdAtUtc: op.updatedAt,
+        expiresAtMs: Number.isFinite(expiresAtMs) ? expiresAtMs : nowMs,
+      })
+    }
+
+    this.transactions.clear()
+    for (const tx of structuredClone(this.seed.transactions ?? defaultOperations.transactions)) {
+      this.transactions.set(tx.transactionId, normalizeTransaction(tx))
+    }
+
+    // Ensure prepared operation reservations exist in privateBalances without altering
+    // already-seeded spendable buckets or duplicating pre-existing reservation entries.
+    if (this.seed.privateBalances === undefined && this.seed.operations === undefined) {
+      for (const res of defaultOperations.reservations) {
+        const balanceRecord = this.privateBalances.get(
+          privateBalancesKey(res.walletId, res.chainId),
+        )
+        if (!balanceRecord) continue
+        const exists = balanceRecord.reservations.some(
+          existing =>
+            existing.operationId === res.operationId &&
+            existing.assetId === res.assetId &&
+            existing.walletId === res.walletId &&
+            existing.chainId === res.chainId,
+        )
+        if (exists) continue
+        balanceRecord.reservations.push(structuredClone(res))
+        const assetRow = balanceRecord.assets.find(row => row.assetId === res.assetId)
+        if (assetRow) {
+          assetRow.reserved = (BigInt(assetRow.reserved) + BigInt(res.units)).toString()
+        }
+      }
+    }
+
     this.cursors.clear()
     this.cursorSeq = 0
     this.receipts.clear()
@@ -417,6 +570,129 @@ export class MockWalletService {
 
   setOperationScopeResolver(resolver: OperationScopeResolver): void {
     this.operationScopeResolver = resolver
+  }
+
+  setNextSubmissionOutcome(outcome: 'pending' | 'uncertain'): void {
+    this.nextSubmissionOutcome = outcome
+  }
+
+  setNextApprovalOutcome(outcome: ApprovalOutcome): void {
+    this.nextApprovalOutcome = outcome
+  }
+
+  /**
+   * Applies one authoritative approval settlement to a prepared Shield operation.
+   * Only `confirmed` applies the reviewed-spender allowance; an unknown outcome never does.
+   */
+  settleApprovalTransaction(
+    operationId: Id,
+    state: Extract<Transaction['state'], 'included' | 'confirmed' | 'failed' | 'dropped'>,
+    options?: { allowanceUnits?: UInt },
+  ): boolean {
+    return settleApprovalInStore(this.executionStore, operationId, state, options)
+  }
+
+  rotateShieldSpender(chainId: UInt, value: string): boolean {
+    const record = this.networks.get(chainId)
+    if (!record || !record.status.available) return false
+    return this.setNetworkStatus(chainId, {
+      chainId,
+      available: true,
+      proofResources: structuredClone(record.status.proofResources),
+      ...(record.status.height !== undefined ? { height: record.status.height } : {}),
+      shieldSpender: { kind: 'public', chainId, value },
+    }, { emitRefresh: true })
+  }
+
+  listOperationSummaries(): { operationId: Id; kind: string; state: string }[] {
+    return [...this.operations.values()].map(op => ({
+      operationId: op.operationId,
+      kind: op.quote.intent.kind,
+      state: op.state,
+    }))
+  }
+
+  private resolveOperationScope(operationId: string): Scope | undefined {
+    const custom = this.operationScopeResolver?.(operationId)
+    if (custom) return custom
+    const op = this.operations.get(operationId)
+    return op ? getOperationScope(op) : undefined
+  }
+
+  getQuoteRecord(quoteId: Id): MockQuoteRecord | undefined {
+    return getQuoteFromStore(this.quoteStore, quoteId)
+  }
+
+  setQuoteRecord(record: MockQuoteRecord): void {
+    storeQuoteInStore(this.quoteStore, record)
+  }
+
+  getOperationRecord(operationId: Id): MockOperationRecord | undefined {
+    const op = this.operations.get(operationId)
+    return op ? structuredClone(op) : undefined
+  }
+
+  setOperationRecord(record: MockOperationRecord, options?: { emitRefresh?: boolean }): void {
+    this.operations.set(record.operationId, structuredClone(record))
+    if (options?.emitRefresh) {
+      this.runtime.emitRefresh('operations')
+    }
+  }
+
+  listOperationRecords(scope?: Scope): ReturnType<typeof toOperationSnapshot>[] {
+    const out: ReturnType<typeof toOperationSnapshot>[] = []
+    for (const op of this.operations.values()) {
+      const opScope = getOperationScope(op)
+      if (scope && (opScope.walletId !== scope.walletId || opScope.chainId !== scope.chainId)) {
+        continue
+      }
+      out.push(toOperationSnapshot(op))
+    }
+    return out
+  }
+
+  getTransactionRecord(transactionId: Id): Transaction | undefined {
+    const tx = this.transactions.get(transactionId)
+    return tx ? normalizeTransaction(tx) : undefined
+  }
+
+  recordTransaction(
+    tx: Transaction,
+    options?: { attachToOperation?: boolean; emitRefresh?: boolean },
+  ): Transaction {
+    return recordTransactionInStore(this.transactionStore, tx, options)
+  }
+
+  updateTransactionState(
+    transactionId: Id,
+    patch: UpdateTransactionStatePatch,
+    options?: { emitRefresh?: boolean },
+  ): Transaction | undefined {
+    return updateTransactionStateInStore(this.transactionStore, transactionId, patch, options)
+  }
+
+  replaceTransaction(
+    originalTransactionId: Id,
+    replacement: Omit<Transaction, 'operationId' | 'scope' | 'role'> & {
+      operationId?: Id
+      scope?: Scope
+      role?: Transaction['role']
+    },
+    options?: { emitRefresh?: boolean },
+  ): { original: Transaction; replacement: Transaction } | undefined {
+    return replaceTransactionInStore(
+      this.transactionStore,
+      originalTransactionId,
+      replacement,
+      options,
+    )
+  }
+
+  reverseTransaction(
+    transactionId: Id,
+    options?: { emitRefresh?: boolean },
+  ): Transaction | undefined {
+    return reverseTransactionInStore(this.transactionStore, transactionId, options)
   }
 
   reset(): void {
@@ -839,14 +1115,23 @@ export class MockWalletService {
         if (!this.capabilities.actions.includes(requiredAction)) {
           return { code: 'unsupported', message: 'unavailable', retry: 'never' }
         }
-        const resolvedScope = this.operationScopeResolver?.(request.args.operationId)
+        const resolvedScope = this.resolveOperationScope(request.args.operationId)
         if (resolvedScope) {
           const access = this.assertWalletAccess(callerId, resolvedScope.walletId, {
             requireUnlocked: true,
             requireAction: requiredAction,
             chainId: resolvedScope.chainId,
           })
-          return isSafeError(access) ? access : null
+          if (isSafeError(access)) return access
+          // Receipt replay must respect revoked payment permissions as well as
+          // the transition permission. Cancellation remains independently available.
+          const intent = this.operations.get(request.args.operationId)?.quote.intent
+          if (intent && (request.command === 'authorize_operation' || request.command === 'submit_operation')) {
+            if (!access.allowed.includes(intent.kind) || !this.capabilities.actions.includes(intent.kind)) {
+              return { code: 'denied', message: 'refresh', retry: 'never' }
+            }
+          }
+          return null
         }
         return null
       }
@@ -881,13 +1166,13 @@ export class MockWalletService {
       command: request.command,
       idempotencyKey: request.idempotencyKey,
       args: request.args,
-      ...(this.operationScopeResolver !== undefined
-        ? { resolveOperationScope: this.operationScopeResolver }
-        : {}),
+      resolveOperationScope: operationId => this.resolveOperationScope(operationId),
       authorize: () => this.authorizeWrite(request, context.callerId),
       run: async () => {
         if (deferredDelay) {
           await this.runtime.waitForDelay(deferredDelay)
+          const denied = this.authorizeWrite(request, context.callerId)
+          if (denied) return denied
         }
         return this.dispatch(request, context)
       },
@@ -952,11 +1237,17 @@ export class MockWalletService {
       case 'get_public_account':
         return handleGetPublicAccount(this.publicBalancesStore, request, context.callerId)
 
-      case 'get_public_balances':
-        return handleGetPublicBalances(this.publicBalancesStore, request, context.callerId)
+      case 'get_public_balances': {
+        const result = handleGetPublicBalances(this.publicBalancesStore, request, context.callerId)
+        if (!isSafeError(result)) acknowledgeBalanceRead(this.executionStore, result.scope, 'public')
+        return result
+      }
 
-      case 'get_private_balances':
-        return handleGetPrivateBalances(this.privateBalancesStore, request, context.callerId)
+      case 'get_private_balances': {
+        const result = handleGetPrivateBalances(this.privateBalancesStore, request, context.callerId)
+        if (!isSafeError(result)) acknowledgeBalanceRead(this.executionStore, result.scope, 'private')
+        return result
+      }
 
       case 'start_sync':
         return handleStartSync(this.readinessStore, request, context.callerId, context.channelId)
@@ -974,6 +1265,37 @@ export class MockWalletService {
           context.callerId,
           context.channelId,
         )
+
+      case 'estimate_operation':
+        return handleEstimateOperation(this.executionStore, request, context.callerId)
+
+      case 'create_operation':
+        return handleCreateOperation(this.executionStore, request, context.callerId)
+
+      case 'get_operation':
+        return handleGetOperation(this.executionStore, request, context.callerId)
+
+      case 'approve_operation_token':
+        return handleApproveOperationToken(this.executionStore, request, context.callerId)
+
+      case 'authorize_operation':
+        return handleAuthorizeOperation(this.executionStore, request, context.callerId)
+
+      case 'submit_operation':
+        return handleSubmitOperation(this.executionStore, request, context.callerId, context.channelId)
+
+      case 'cancel_operation':
+        return handleCancelOperation(this.executionStore, request, context.callerId)
+
+      case 'list_operations':
+        refreshScope(this.executionStore, request.args.scope, context.callerId)
+        return handleListOperations(this.operationQueryStore, request, context.callerId)
+
+      case 'list_transactions':
+        return handleListTransactions(this.transactionStore, request, context.callerId)
+
+      case 'get_transaction':
+        return handleGetTransaction(this.transactionStore, request, context.callerId)
 
       default:
         return { code: 'unsupported', message: 'unavailable', retry: 'never' } satisfies SafeError

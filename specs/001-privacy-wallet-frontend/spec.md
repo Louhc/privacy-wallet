@@ -4,11 +4,16 @@
 
 **Created**: 2026-12-12
 
-**Status**: Draft
+**Status**: Draft · Revised 2026-12-13 for RAILGUN compatibility
 
-**Input**: Build a desktop privacy wallet that works with fictitious funds today. Define
-the functions a future wallet core must provide so users can follow the same journeys
-when it is connected.
+**Input**: Deliver an offline demo and a production desktop interface that can become
+a RAILGUN wallet by connecting a compatible wallet service alone. After frontend
+acceptance, the exact same production files must support every journey below.
+
+**Delivery boundary** — The original Shield work through T080 keeps its existing
+scope. The additional scenarios below take effect in the subsequent compatibility
+work and are mandatory before final acceptance. Use invented service responses
+throughout this feature. Real custody, proving and settlement require separate approval.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -40,6 +45,13 @@ wallet, import a second sample, switch between them and lock the active one.
 5. **Given** a distinctive fictitious private value in a prepared wallet, **When**
    I trigger an error, lock the wallet and close the session, **Then** the value
    appears in none of the saved interface data, diagnostics, errors or progress notices.
+6. **Given** a compatible desktop service, **When** I create a full wallet, restore a
+   full or view-only wallet, unlock it or select a public funding account, **Then**
+   the service handles protected interactions. I can finish, decline or recover
+   from an interruption without entering secrets in the wallet page.
+7. **Given** a view-only wallet and an available public signer, **When** I review my
+   options, **Then** I can receive and inspect funds but cannot spend private funds.
+   Shield is available only with separate public funding authority and permission.
 
 ### User Story 2 - Know what can be spent (Priority: P1)
 
@@ -62,6 +74,14 @@ pending receipts, a pending deposit and funds reserved by an operation.
 3. **Given** values of different precision, **When** I inspect or enter an amount,
    **Then** its smallest unit survives display and review unchanged. Unsupported
    precision is rejected before confirmation.
+4. **Given** a synchronized wallet with proof resources ready, **When** funds are
+   blocked, awaiting checks or missing a required Private Proof of Innocence (PPOI),
+   **Then** I can see the affected amount, reason and available remedy. Only eligible
+   unreserved funds count toward a payment.
+5. **Given** an unlocked wallet with viewing permission, **When** I receive funds,
+   **Then** I can identify and explicitly copy the complete private receive address,
+   understand which networks accept it and see incoming funds after a scan even if
+   I never created a local payment. Locking clears the receive view.
 
 ### User Story 3 - Move public tokens into the wallet (Priority: P1)
 
@@ -83,6 +103,10 @@ sufficient allowance and repeat with insufficient allowance.
    waits for confirmed approval and a fresh allowance check.
 3. **Given** declined, failed or uncertain approval, **When** I revisit the operation,
    **Then** I see its actual state and no deposit proceeds on assumed approval.
+4. **Given** A funds a Shield to B's private address, **When** the deposit is
+   submitted, **Then** A sees an outgoing operation and no increase to A's private
+   holdings. B learns of the receipt through B's own wallet. A self-deposit is counted
+   once even if a scan arrives before the operation update.
 
 ### User Story 4 - Send privately or withdraw publicly (Priority: P1)
 
@@ -109,6 +133,18 @@ a private recipient and a public destination. Exercise both supported submission
 4. **Given** a wrong address type, unavailable submission method, insufficient funds
    or missing permission, **When** I try to proceed, **Then** the reason is visible
    and no unauthorized payment or silent change of method occurs.
+5. **Given** a broadcaster accepts a different fee token, **When** I choose that
+   token, **Then** I can review the submitting party, fee recipient, debits by asset
+   and funding source, and net receipt. Too little fee token blocks the payment.
+6. **Given** my only eligible input is worth 10 and I send 3 without fees, **When**
+   the input is reserved, **Then** all 10 are unavailable. The expected 7 in change
+   cannot fund another payment until the service reports it eligible.
+7. **Given** a reviewed private payment, **When** I decline spending authorization,
+   **Then** no spending proof or submission proceeds. If I approve, any later
+   authorization for public submission is explained as a separate action.
+8. **Given** a private transfer, **When** I review it, **Then** I know whether the
+   recipient will see my private address. If the service permits a choice, I can
+   change it before consent. An undisclosed change blocks submission.
 
 ### User Story 5 - Recover an interrupted operation (Priority: P1)
 
@@ -131,6 +167,10 @@ unknown broadcast status and one whose prior confirmation was reversed.
 4. **Given** an operation with zero, one or several transactions, **When** I open its
    details, **Then** each transaction has its own status. Replacement, disappearance
    or a chain reversal updates the history even after an earlier confirmation.
+5. **Given** a restarted interface with no saved request key, **When** I authenticate
+   again, **Then** the service restores outstanding work and any unresolved holds,
+   including requests without a known operation number. A new payment cannot bypass
+   those holds. A reversed receipt updates both activity and balances.
 
 ### User Story 6 - Reuse contacts and preferences (Priority: P2)
 
@@ -151,6 +191,9 @@ window to create, select, edit and delete a contact and change allowed preferenc
 2. **Given** a supported network and submission options, **When** I change automatic
    locking or a preferred method, **Then** I see the saved selection or an explicit
    rejection. A preference cannot enable an unavailable action.
+3. **Given** an all-network private address and a network-restricted one, **When**
+   I change network, **Then** I can use only valid destinations for that network.
+   A familiar address prefix alone never makes a destination valid.
 
 ### Edge Cases
 
@@ -191,8 +234,8 @@ window to create, select, edit and delete a contact and change allowed preferenc
 - **FR-007** Users MUST see synchronization and proof readiness, failures and supported
   recovery actions. The wallet MUST block operations whose prerequisites are unmet.
 - **FR-008** Users MUST be able to shield, transfer privately and withdraw publicly
-  in the demo. Each flow MUST validate network, asset, amount, address type where
-  applicable, available funds, fees and current permissions.
+  in the demo and with a compatible desktop service. Each flow MUST validate network,
+  asset, amount, address type where applicable, available funds, fees and permissions.
 - **FR-009** Before confirmation, users MUST see the exact execution details, fees,
   net amount, expiry and applicable submission risks. The wallet MUST avoid anonymity
   guarantees and require a new estimate and consent after expiry or material changes.
@@ -212,9 +255,44 @@ window to create, select, edit and delete a contact and change allowed preferenc
 - **FR-015** Core journeys MUST be usable by keyboard in normal and narrow desktop
   windows, with visible focus, reachable actions and distinct loading, empty, unavailable,
   disabled and error states.
-- **FR-016** The wallet maintainer MUST receive a definition of every required service
-  action, its inputs, outcomes, restrictions and recovery behavior. Connecting a compatible
-  service MUST preserve the reviewed journeys without changing the user-facing workflow.
+- **FR-016** The maintainer MUST receive a versioned definition of every required service
+  action, input, outcome, restriction and recovery path. The accepted production interface
+  MUST work unchanged when a conforming RAILGUN service replaces the test service.
+- **FR-017** The desktop wallet MUST support service-managed onboarding, restore,
+  unlock, public account selection and approval without exposing secrets or offering
+  sample actions. A public signer alone MUST never enable private spending.
+- **FR-018** The wallet MUST support receiving to a RAILGUN private address and
+  distinguish public, network-specific private and universal private destinations.
+  The service MUST validate ownership where required, encoding, network applicability
+  and token identity before acceptance, including addresses from contacts.
+- **FR-019** The wallet MUST distinguish scan progress, proving resources and
+  eligibility. Show pending and blocked deposits, submitted proofs, missing internal
+  and external proofs, and unavailable checks separately where applicable. Show
+  only service-supported remedies. Exclude spent funds and avoid overlapping totals.
+- **FR-020** Shield MUST distinguish the payer from the private recipient. Only a
+  wallet that owns the destination may count the deposit. A payer MUST NOT learn
+  another wallet's balance or private eligibility from operation status. If a
+  protected preparation is needed before estimating, the wallet MUST identify its
+  purpose and allow refusal without approving a payment.
+- **FR-021** Review MUST show the requested amount, recipient net, total debits by
+  asset and payer, protocol deductions, approval and network gas, and any broadcaster
+  fee, token and recipient. Offer supported fee tokens. Distinguish estimates and
+  authorized maximums. For private transfers show whether the sender's address
+  will be disclosed to the recipient. A changed disclosure, payer, deployment,
+  method, fee term or destination MUST invalidate consent. No amount may be
+  charged or deducted twice.
+- **FR-022** The service MUST reserve complete eligible inputs, including fee inputs,
+  atomically. Show held value separately from actual debits and expected change.
+  Spending authorization MUST precede private proof generation. Distinguish it from
+  token approval, public signing and submission. Offer only currently permitted steps.
+- **FR-023** Activity MUST include scanned receipts without a local operation,
+  outgoing payments, fees, change and reversals without counting change as income.
+  After restart, the interface MUST recover unresolved work through authenticated
+  service reads without saving payment requests locally.
+- **FR-024** The service MUST supply supported deployments, assets, address scope,
+  permissions, methods, limits, fees, readiness and finality. Changes MUST refresh
+  affected views and invalidate stale actions. Missing or incompatible information
+  MUST disable dependent actions with a safe explanation.
 
 ### Key Entities
 
@@ -224,9 +302,10 @@ window to create, select, edit and delete a contact and change allowed preferenc
   by availability. An allowance authorizes a particular spender.
 - **Quote** — a time-limited estimate tied to the execution details the user reviews.
 - **Operation and transaction** — a user intention and its zero or more independently
-  tracked on-chain actions. A reservation holds private funds for one operation.
-- **Readiness** — current synchronization and availability of verified resources needed
-  to prove a payment.
+  tracked on-chain actions. A reservation holds whole inputs for one operation.
+  Scanned incoming transactions can exist without a local operation.
+- **Readiness** — synchronization, eligibility and availability of verified resources
+  needed to prove a payment.
 - **Contact and preferences** — labelled destinations and supported user choices.
 
 ## Success Criteria *(mandatory)*
@@ -256,12 +335,33 @@ window to create, select, edit and delete a contact and change allowed preferenc
   request and result or an explicitly conditional capability. No unsupported action
   appears successful. Real-service acceptance requires repeating the applicable journeys
   with that service and recording the results separately.
+- **SC-009** Run the same production interface against two independently specified
+  service configurations with different networks, assets, permissions and fee options.
+  Across the two, exercise all six stories, all three payment kinds and both private
+  submission methods. Require identical production files, no frontend edits, rebuild,
+  regeneration, configuration change, test switch or demo fallback between runs.
+- **SC-010** Complete desktop setup, restore, account selection, lock, unlock and
+  receive scenarios. Reject malformed and wrong-network destinations, allow a valid
+  universal private address and reject every attempted view-only private spend.
+  Zero secret inputs or sample actions appear in the production interface.
+- **SC-011** Exercise each eligibility reason in FR-019, self and third-party Shield
+  and the single-input case in Story 4. Require zero misattributed deposits, duplicate
+  credits, conflicting input reservations or premature spending of change.
+- **SC-012** Verify exact review and debit totals with same-token and different-token
+  fees, insufficient fee funds, changed broadcaster, changed sender visibility
+  and expired terms. Require zero
+  private proofs before spending authorization and zero unapproved submissions.
+- **SC-013** After discarding all interface state, restore an uncertain request
+  without its original key, a scanned receipt and a subsequent reversal. Require
+  zero duplicate effects, fabricated local operations or stale spendable balances.
 
 ## Assumptions
 
-- One test network and fungible tokens suffice for the desktop frontend. The network,
-  assets and supported window sizes remain planning choices. The demonstration uses
-  only invented examples.
+- The supported RAILGUN scope is an EVM wallet for ERC-20 Shield, private transfer,
+  receive and Unshield, one payment asset and one recipient per intent, plus fees.
+  One network is active at a time. The demo may use one invented network. Production
+  acceptance varies the network through service responses. NFTs, swaps, arbitrary
+  contract calls and user-authored batches are separate product extensions.
 - Each story can start from a prepared sample state. Demonstration data is temporary.
   Recovery after a full restart depends on the connected service retaining the operation.
 - Live custody, signing, proof generation, network execution, real funds and real secret

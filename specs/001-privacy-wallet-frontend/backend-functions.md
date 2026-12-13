@@ -1,7 +1,7 @@
 # Wallet service function inventory
 
 This companion to [the frontend specification](spec.md) defines the behavior expected
-from a future wallet service, including a Rust crate if selected. These logical
+from the future Rust wallet service. These logical
 signatures guide planning. They do not define Rust declarations or a second wire schema.
 The versioned contract in `contracts/ipc-schema.json` governs serialized types.
 No implementation or live integration is claimed.
@@ -12,6 +12,7 @@ No implementation or live integration is claimed.
   a wire result reference or field list, and its constraints. A trailing `?`
   means optional. A slash separates alternative result tags. See the
   [contract checks](contracts/check-contract.ps1) for automated comparison.
+  The [planned migration](#planned-railgun-service-contract) applies after T080.
   A result can instead be a safe error with a stable code, message, retry guidance and
   only necessary non-sensitive details. A transport timeout leaves a write unresolved.
 - **W** means a state-changing command. Each W takes an additional idempotency key.
@@ -137,3 +138,30 @@ Confirm real recovery phrase exposure, public account custody, signing and broad
 responsibilities, deployment and wallet permissions before enabling live paths.
 Network choices, fees, proof constraints, confirmation policy and optional capabilities
 must come from the agreed service contract. No concrete protocol values are set here.
+
+## Planned RAILGUN service contract
+
+**Target for Phase 6A, IPC `0.3.0`.** The rows above describe the current
+0.2.0 baseline. The following obligations are required for frontend sign-off.
+During migration, fold them into those rows and the single wire schema together.
+Do not advertise support until both adapters, Rust mappings and fixtures agree.
+
+| Service operations | Required behavior at handoff |
+| --- | --- |
+| Health and capabilities | Advertise the supported RAILGUN profile, exact contract version and independent native interaction, public signing, private spending, receiving, sync and submission capabilities. Reject simulated authority in desktop mode. Never infer a spending key from a linked account. |
+| Network, assets and account discovery | Return deployment/configuration identity, protocol version, token contract identity, gas asset, spender, proof requirements, permitted methods, fee assets and applicable limits. Support equal symbols on distinct contracts. A missing Shield spender must not block independent gas reads or self-relay. |
+| Create, import, unlock, lock and wallet reads | Retain demo-only samples. Offer service-owned create/restore, optional scan origin, protected unlock and full/view-only restore through explicit tagged interactions. Return only public display data, opaque references and safe outcomes. Lock or service loss invalidates continuations. |
+| Public account selection | Add keyed `select_public_account(scope, interaction)` for service-managed selection or disconnection. Re-read the association, balances, permissions and allowance. Invalidate affected consent and never substitute another payer. |
+| Optional Shield preparation | Define keyed `prepare_shield(scope, accountId, interaction)`. Offer it only if the selected account needs protected preparation before quoting. Return preparation status only. Never expose the Shield secret, reuse spending consent or authorize a deposit here. |
+| Private addresses, contacts and recipients | Expose full receive addresses with universal or restricted applicability. Validate encoding, version, network and recipient kind in the service on contact changes, estimate and each applicable write. Validate actual ownership before assigning an incoming amount. |
+| Private balances, sync and artifacts | Expose exclusive balance totals, per-reason eligibility, supported recovery and separate scan, PPOI and proving-resource status. Scope retries to the relevant wallet and network. Use `start_sync` with a declared recovery action for supported scan or eligibility refresh. Return safe reasons when retry is unavailable. |
+| Estimate and create | Bind immutable intent, deployment, asset, payer, method, recipient visibility of the sender address, optional fee token, selected broadcaster and fee recipient, amount convention, itemized debits, net, public gas terms, expiry and resource requirements. Return an actionable reason for an unavailable path. Quoting cannot reserve, spend or silently trigger a signature. |
+| Approve, authorize, prove and submit | Keep approval tied to spender and account. Distinguish authorization purpose and status for Shield preparation if required, spending, and public transaction signing. Obtain spending authorization before proof. Prove only against reserved eligible inputs. Recheck authorization and quote before broadcast. Never send proofs, notes or signatures to the UI. |
+| Operation and transaction reads | Keep creation-key lookup and related transaction links. Allow scoped history reads to include scanned receipts, change and reversals without a local operation. Return stable identities, type, asset, value, status and revisions. Support more than one underlying proof or transaction for a single user intent. |
+| Interrupted requests | Add read-only `list_pending_requests(context, page)`. Return caller-authorized, paged outstanding interactions and unresolved writes, including pre-ID creation. Give an opaque recovery reference, safe state, blocked scope, next action and any known result reference. Permit resolution reads by reference until the outcome is authoritative. Reject references from another caller or scope. |
+
+Use the existing wallet, operation and refresh channels for progress and refetch.
+Never place references, private values or addresses in event payloads. Permit only
+minimal caller-bound setup status before unlock. Require wallet authentication for
+financial recovery. A reference supplies correlation alone. It grants no authority.
+No new live handler, credential flow or blanket permission is approved by this design.

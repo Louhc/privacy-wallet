@@ -16,6 +16,7 @@ import { NativeUnavailable } from './NativeUnavailable'
 import { HoldingsDashboard } from '../features/holdings/HoldingsDashboard'
 import { LockControls } from '../features/onboarding/LockControls'
 import { SampleOnboarding } from '../features/onboarding/SampleOnboarding'
+import { ShieldFlow } from '../features/payments/ShieldFlow'
 import {
   WalletSwitcher,
   getEffectiveWalletPermissions,
@@ -25,6 +26,7 @@ import {
   createSensitiveCleanupRegistry,
 } from '../session/privacy'
 import { createObservationLifecycle } from '../session/records'
+import { readOperationSummary } from '../session/refresh'
 import {
   createDiscoveryController,
   type DiscoveryState,
@@ -47,11 +49,12 @@ export interface AppEnvironment {
 export interface AppProps {
   readonly client: BackendClient
   readonly environment: AppEnvironment
+  readonly nowMs?: () => number
 }
 
 type SectionId = 'overview' | 'payments' | 'activity' | 'contacts' | 'preferences'
 
-export function App({ client, environment }: AppProps) {
+export function App({ client, environment, nowMs }: AppProps) {
   const [bootstrap, setBootstrap] = useState<BootstrapState>(createInitialBootstrapState)
   const [activeSection, setActiveSection] = useState<SectionId>('overview')
   const [announcement, setAnnouncement] = useState('')
@@ -59,16 +62,16 @@ export function App({ client, environment }: AppProps) {
   const lifecycleRef = useRef(createObservationLifecycle())
   const cleanupRef = useRef(createSensitiveCleanupRegistry())
   const bootstrapControllerRef = useRef<ReturnType<typeof createBootstrapController> | null>(null)
+  const writeCoordinator = useMemo(() => createWriteCoordinator(client), [client])
 
   const walletScope = useMemo<WalletScopeController>(() => {
-    const coordinator = createWriteCoordinator(client)
     return createWalletScopeController({
       client,
-      writeCoordinator: coordinator,
+      writeCoordinator,
       lifecycle: lifecycleRef.current,
       cleanup: cleanupRef.current,
     })
-  }, [client])
+  }, [client, writeCoordinator])
 
   const discovery = useMemo(() => createDiscoveryController({ client }), [client])
   const [discoveryState, setDiscoveryState] = useState<DiscoveryState>(() => discovery.getState())
@@ -172,6 +175,19 @@ export function App({ client, environment }: AppProps) {
   const selectedWalletId = scopeState.session.selectedWallet
   const selectedChainId = scopeState.session.chainId
   const selectedGeneration = scopeState.session.generation
+  const [summary, setSummary] = useState<Awaited<ReturnType<typeof readOperationSummary>>>()
+  useEffect(() => {
+    setSummary(undefined)
+    if (activeSection !== 'activity' || !activeWalletUnlocked || !effectivePermissions.has('view') ||
+        selectedWalletId === null || selectedChainId === null || bootstrap.phase !== 'ready') return
+    let active = true
+    void readOperationSummary(client, { walletId: selectedWalletId, chainId: selectedChainId })
+      .then(result => {
+        if (active && walletScope.getState().session.generation === selectedGeneration) setSummary(result)
+      })
+    return () => { active = false }
+  }, [activeSection, activeWalletUnlocked, bootstrap.phase, client, effectivePermissions,
+    scopedRefreshVersion, selectedChainId, selectedGeneration, selectedWalletId, walletScope])
 
   useEffect(() => {
     let active = true
@@ -344,6 +360,57 @@ export function App({ client, environment }: AppProps) {
     }
 
     const { gates } = bootstrap
+
+    if (activeSection === 'payments' && activeWalletUnlocked && effectivePermissions.has('shield') &&
+        selectedWalletId !== null && selectedChainId !== null &&
+        scopeState.session.wallet.kind === 'unlocked') {
+      const network = discoveryState.networks.find(item => item.chainId === selectedChainId)
+      if (!network || discoveryState.selectedWalletId !== selectedWalletId ||
+          discoveryState.selectedChainId !== selectedChainId) {
+        return <StatusView kind="loading" title="Preparing Shield" description="Loading current network, asset and spender configuration." />
+      }
+      return (
+        <ShieldFlow
+          key={`${selectedWalletId}:${selectedChainId}:${selectedGeneration}`}
+          client={client}
+          coordinator={writeCoordinator}
+          scope={{ walletId: selectedWalletId, chainId: selectedChainId }}
+          generation={selectedGeneration}
+          network={network}
+          assets={discoveryState.assets}
+          spender={discoveryState.shieldSpender}
+          walletAddresses={scopeState.session.wallet.addresses}
+          permissions={effectivePermissions}
+          gates={gates}
+          locked={false}
+          {...(nowMs ? { nowMs } : {})}
+        />
+      )
+    }
+
+    if (activeSection === 'activity' && activeWalletUnlocked && effectivePermissions.has('view')) {
+      if (summary === undefined) {
+        return <StatusView kind="loading" title="Refreshing operations" description="Checking wallet activity." />
+      }
+      if (!summary) {
+        return <StatusView kind="unavailable" title="Operations unavailable" description="Check the connection and try again." />
+      }
+      return (
+        <section className="pw-panel" aria-label="Activity summary">
+          <h2 className="pw-panel-title">Operations</h2>
+          {summary.hasMore && <p>Showing the first 50 operations.</p>}
+          {!summary.counts.size && <p>No operations yet.</p>}
+          <dl className="pw-meta-grid">
+            {Array.from(summary.counts, ([state, count]) => (
+              <div key={state} className="pw-meta-item">
+                <dt>{state.replace(/[A-Z]/g, c => ' ' + c.toLowerCase()).replace(/^./, c => c.toUpperCase())}</dt>
+                <dd>{count}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )
+    }
 
     if (activeSection !== 'overview') {
       return (

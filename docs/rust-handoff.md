@@ -296,3 +296,115 @@ No interface changes. IPC `0.2.0` remains authoritative and the generated
   `src-tauri`). Contract generation, Rust mappings, and interactive WebView2
   launch were Not Run in this UI-only checkpoint. Real service, cryptography,
   and on-chain checks remain Out of Scope.
+
+
+## 2026-12-13 - Phase 5 partial: Execution records, prepared fixtures, and query handlers (T056-T064)
+
+No interface changes. IPC `0.2.0` remains authoritative and the generated
+35-command reference block above is unchanged with zero drift.
+
+- **Quote and operation record obligations (T060-T062)**: Implemented mock quote
+  builders/validators (`src/backend/mock/quotes.ts`), authoritative operation
+  snapshot records (`src/backend/mock/operations.ts`), and deterministic prepared
+  proving, unknown-outcome, empty-transaction, multi-transaction, replacement, and
+  reversed examples (`src/backend/mock/fixtures/operations.ts`). Future Rust Core
+  handlers MUST:
+  - Validate canonical unsigned integer units, positive payment amounts, tagged
+    public/private destination compatibility, chain matching, conditional Shield
+    approval terms, UTC `expiresAt`, exact integer net proceeds, and scoped common
+    plus operation-specific proof resources for private spending.
+  - Maintain authoritative `Operation` snapshots with monotonic numeric revisions,
+    zero-or-more deduplicated `transactionIds`, scoped `reserved` values, explicit
+    `allowedNext`, authorization state, optional `progress` (omitted when absent),
+    and UTC `updatedAt`.
+- **Transaction history and operation query obligations (T063-T064)**: Implemented
+  mock `list_transactions`, `get_transaction` (`src/backend/mock/transactions.ts`),
+  and `list_operations` (`src/backend/mock/operation-queries.ts`) wired into
+  `MockWalletService` with operation scope resolution for write authorization.
+  Future Rust Core handlers MUST:
+  - Enforce caller ownership, lock state, supported chain, and `view` permission
+    on `list_operations`, `list_transactions`, and `get_transaction`, plus
+    cross-scope denial when filtering by another wallet/chain's `operationId`.
+  - Support zero, one, or multiple independent transactions per operation, omit
+    absent `hash`/`confirmations`/`replacementId` fields, preserve original
+    records as `replaced` with `replacementId` pointing to the successor, and
+    allow newer authoritative `reversed` revisions to supersede `confirmed`.
+  - Match `list_operations` result branches strictly to `filters.kind` (`page` for
+    `browse`; `found | unresolved | notAccepted` for `creationKey`), require
+    `page.limit === 1` with omitted `cursor` on `creationKey` lookup, return
+    `found` with the latest authoritative snapshot, return `notAccepted` ONLY when
+    an existing definitive failure receipt prevents late acceptance, and return
+    `unresolved` for pending, unresolved, cross-scope, or missing receipts (never
+    inferring failure from empty history).
+- **Unverified handlers and remaining Phase 5 work**: All 35 real native service
+  handlers remain unverified (only the `unavailable` `get_app_health` and
+  `get_capabilities` probes exist in `src-tauri`). `T065-T074` remain open, so
+  `T056-T059` remain in expected TDD red state for unimplemented execution/recovery
+  commands and shared UI. Real service, cryptography, and on-chain checks remain
+  Out of Scope.
+
+## 2026-12-13 — Phase 5 partial (T065–T068, T071–T073)
+
+IPC 0.2.0 is unchanged. Contract checks, generated drift, Rust mappings and shell
+unit tests passed. Browser regressions passed. The mock and client tests now
+cover T056–T059, including receipt loss and cancellation during balance reads.
+The desktop build and interactive WebView2 checks were not run in this increment.
+All 35 live service handlers remain unverified. Real custody, signing, proofs and
+chain settlement are out of scope.
+
+- Bind the full quote to current service terms and one accepted operation.
+  Record the scoped receipt atomically. Recheck authority on replay and after
+  any delay. A missing receipt cannot establish rejection.
+- Revalidate expiry, current spender, linked signer, allowance, proof resources,
+  exact funds, reservations and method at each applicable transition. A confirmed
+  approval stays separate from the deposit. Preserve unknown broadcast holds.
+- Keep invalidated operations visible. Confirm termination before releasing
+  reservations. Require fresh scoped reads, new terms and new consent before
+  replacement. Return newer reversals even after completion.
+- The 60-second demo estimate and mock conflict grouping are simulation choices.
+  Native timing, durable receipts and recovery across restarts remain unverified.
+  Phase 5 review, status and execution controls (T069, T070, T074) remain open.
+
+
+## 2026-12-13 — Phase 5 shared payment UI (T069–T070, T074)
+
+No interface changes. IPC 0.2.0 and the generated 35-command reference block remain
+unchanged. Contract generation, Rust mappings and desktop shell checks were Not Run
+in this frontend-only increment.
+
+- `PaymentReview` displays the bound network, exact asset amount and base units,
+  tagged destination, itemized fee assets, net proceeds, UTC expiry, conditional
+  approval terms and method-specific risk content. Material changes invalidate prior
+  consent in the presented review flow.
+- `OperationStatus` renders only service operation states and progress, omits a
+  percentage when none was measured, keeps pending deposits distinct from spendable
+  balances, and reports transaction history independently of operation state.
+- `ExecutionControls` requires service-offered transitions, an exact unexpired current
+  quote, current network/method/action capabilities, unlocked permissions, readiness,
+  and no conflicting pending action. Sample authorization remains explicit. These are
+  client gates; Rust Core must independently enforce the same authority and binding.
+- All 35 live native service handlers remain unverified. Real service, cryptography
+  and on-chain evidence remain Out of Scope.
+
+## 2026-12-13 — RAILGUN frontend requirements revision
+
+No active interface change. IPC 0.2.0 and the two unavailable probes remain
+in place. Preserve the existing T075–T080 delivery. The [planned migration](../specs/001-privacy-wallet-frontend/backend-functions.md#planned-railgun-service-contract)
+is a Phase 6A obligation for 001. Its proposed IPC 0.3.0 covers service-owned
+protected interactions, payer selection, Shield preparation, receive and eligibility,
+whole-input holds, fee attribution, authorization purposes and restart recovery.
+
+Final handoff requires a tested [unchanged production bundle](../specs/001-privacy-wallet-frontend/quickstart.md#5-unchanged-production-frontend)
+with schema and asset hashes. A later approved Rust service must integrate using
+that artifact and version. Keep simulated responses outside production. No new
+handler, grant, live service, cryptography or on-chain behavior was verified here.
+
+
+## 2026-12-13 — Phase 6 completion: Shield (T075–T080)
+
+No interface changes. IPC `0.2.0` and the generated 35-command reference block remain unchanged with zero drift. No Rust mapping, shell command, permission or package changed; Rust and interactive WebView2 checks were Not Run in this frontend/mock checkpoint.
+
+- `approve_operation_token` must independently verify caller, lock, current `approve` and Shield permissions, linked account/signer, operation ownership and offered transition, exact reviewed account/asset/spender/units consent, current spender, quote terms and expiry. Identical keyed replay returns the original logical outcome; changed consent or duplicate effects are rejected.
+- Approval and deposit are distinct transactions. Inclusion, pending, declined, failed and unknown approval states never authorize a deposit. A deposit requires a confirmed approval followed by a fresh sufficient allowance for the same wallet/chain/account/asset/spender, then the shared authorization and explicit submission guards. Submission rechecks those terms and current allowance again.
+- Unknown outcomes retain conflicting-write blocks and no inferred allowance or private deposit. The client rereads the known operation without repeating the write. Operation revisions are stored and monotonic; an unchanged read must not fabricate a newer revision. Unavailable balance reads may render an operation with unavailable holdings, but cannot complete reconciliation until authoritative balance reads finish.
+- Future Rust handlers must preserve pending versus spendable private balances and independent approval/deposit histories. Sample authorization and all demo fixtures remain outside production. All 35 real native service handlers remain unverified. Real service, cryptography and on-chain evidence remain Out of Scope. Phase 6A owns the planned IPC and RAILGUN compatibility migration.

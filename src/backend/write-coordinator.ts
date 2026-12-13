@@ -26,6 +26,8 @@ export interface TrackedWrite {
 
 export interface CoordinatedWriteOptions {
   actionKey: string
+  /** Keep the scope blocked while payment results and balances are reread. */
+  holdForReconciliation?: boolean
   conflictKeys?: readonly string[]
   idempotencyKey?: Id
   requestId?: Id
@@ -221,7 +223,11 @@ export function createWriteCoordinator(client: BackendClient): WriteCoordinator 
         }
 
         if (response.ok) {
-          trackedByKey.delete(idempotencyKey)
+          if (options.holdForReconciliation) {
+            trackedByKey.set(idempotencyKey, { ...entry, status: 'unresolved' })
+          } else {
+            trackedByKey.delete(idempotencyKey)
+          }
           notify()
           return {
             status: 'completed',

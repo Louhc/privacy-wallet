@@ -233,3 +233,142 @@ application integration.
 
 Phase 4 (`T041-T055`) is complete. Phases 5-10 and the separate convergence
 backlog remain open.
+
+
+## 2026-12-13 - Phase 5 partial: Shared execution tests, records, fixtures, and query handlers (T056-T064)
+
+Windows x64, Node 24.21.0, npm 11.19.0, PowerShell 7.7.1, Playwright Chromium, and
+Rust 1.100.1 (`x86_64-pc-windows-msvc` via rustup). Executed the requested subset
+`T056-T064` only. Verified TDD red state on `T056-T059` (`execution.test.ts`,
+`reconciliation.test.ts`, `recovery.test.ts`, `recovery-foundation.test.tsx`) prior
+to implementing `T060-T064`.
+
+| Scope | Outcome | Command and evidence |
+| --- | --- | --- |
+| Contract and drift | Pass | `npm run contracts:check` and `npm run test:contract` passed with zero generated drift (35 signatures, 19 reads, 16 writes, 3 drift mutations, generator repeatability/marker checks). |
+| Mock quotes, operations, prepared fixtures, transactions, and operation queries (T060-T064) | Pass | `npx vitest run tests/contract tests/unit/amounts.test.ts tests/unit/discovery.test.ts tests/unit/execution-records.test.ts tests/unit/holdings.test.ts tests/unit/mock-wallet.test.ts tests/unit/receipts.test.ts tests/unit/session-bootstrap.test.ts tests/unit/setup.test.tsx tests/component/shell-ui.test.tsx tests/component/wallet-lifecycle.test.tsx tests/component/holdings.test.tsx` passed 13/13 suites (0 unhandled errors). Verified canonical BigInt quote construction/fees/net/approval/expiry/scoped common+specific resources, authoritative operation snapshots and numeric revisions, all six prepared operation fixtures with scoped reservations, paged/scoped `list_transactions` and `get_transaction` with replacement preservation and reversal, and `list_operations` paged browse plus `creationKey` lookup (`limit: 1`, no cursor, `found`/`unresolved`/`notAccepted`, cross-wallet isolation, locked-wallet denial). |
+| Phase 5 full-flow TDD specs (T056-T059) | Failed (expected TDD red) | `tests/unit/execution.test.ts`, `tests/unit/reconciliation.test.ts`, `tests/unit/recovery.test.ts`, and `tests/component/recovery-foundation.test.tsx` compile and lint cleanly with zero unhandled errors and remain in expected TDD red state on commands/UI scheduled for `T065-T074` (`estimate_operation`, `create_operation`, `get_operation`, `cancel_operation`, `submit_operation`, and shared recovery/activity integration). |
+| Existing browser E2E regressions | Pass | `npm run test:e2e` passed 16/16 Chromium tests across `desktop` (1280x800) and `compact` (800x600) (`harness`, `startup`, `us1-wallet`, `us2-holdings`). |
+| Static checks and production build isolation | Pass | `npm run typecheck`, `npm run lint` (`--max-warnings 0`), `npm run test:setup`, `npm run build:demo`, and `npm run build` passed. Inspected `dist/native/assets/*.js`: confirmed zero mock/fixture symbols (`__PW_DEMO_RUNTIME__`, `createMockService`, `MockWalletService`, `op-prepared-res-`, `op-prepared-unknown-`, `sample-transfer-circuit`, `sample-unshield-circuit`, `tx-prepared-approval-`). |
+| Rust mappings and shell unit checks | Pass | With rustup MSVC Cargo first on `PATH`, `cargo test --locked --manifest-path src-tauri/Cargo.toml` passed 4/4 tests (95 accepted / 52 rejected corpus fixtures + probe/navigation unit tests). |
+| WebView2 interactive launch | Not Run | Interactive desktop launch and WebView2 navigation/popup smoke remain scheduled for T111. |
+| Real service | Out of Scope | No approved live Rust quote, operation, transaction, or receipt handlers. |
+| Cryptography | Out of Scope | No real proving circuits, proof generation, custody, or signing. |
+| On-chain | Out of Scope | No RPC transaction broadcast, replacement, or reversal settlement. |
+
+`T056-T064` are complete. Phase 5 remains open for `T065-T074` (execution, quote
+guards, recovery, submission, shared review/status UI, session refresh/recovery,
+and green verification of `T056-T059`); Phases 6-10 remain open.
+
+## 2026-12-13 — Phase 5 partial (T065–T068, T071–T073)
+
+Windows x64, Node 24.21.0, npm 11.19.0, PowerShell 7.6.9, Chromium and
+Rust 1.100.1 MSVC. The four T056–T059 suites failed before implementation.
+New guard, refresh and quote recovery tests also failed before their fixes.
+
+| Scope | Outcome | Evidence |
+| --- | --- | --- |
+| Mock execution and client recovery | Pass | `npm test` passed all 20 Vitest suites with zero unhandled errors, including T056–T059. Checked exact terms, one-effect creation, permission changes, confirmed cancellation, blocked replacements, retained reservations, approval and deposit separation, expiry, reversal, lost replies, mismatched lookups, refresh races and new consent after definitive rejection. |
+| Static and setup | Pass | `npm run lint`, `npm run typecheck` and `npm run test:setup` passed. All four setup checks passed. |
+| IPC | Pass | `npm run contracts:check` and `npm run test:contract` passed with 35 signatures, 19 reads, 16 writes, three drift mutations and unchanged generated outputs. |
+| Frontend builds | Pass | `npm run build:demo` and `npm run build` passed. Both emitted Vite's 500 kB chunk warning. A targeted native bundle scan found no checked demo runtime, fixture or mock service markers. |
+| Browser demo and startup regressions | Pass | After both builds, `npm run test:e2e` passed all 16 existing Chromium checks at 1280×800 and 800×600. These cover the harness, startup, wallet and holdings journeys. Payment coverage comes from unit and component tests. |
+| Rust mappings and shell units | Pass | `cargo test --locked --manifest-path src-tauri/Cargo.toml` passed four tests offline with the MSVC toolchain. |
+| Desktop build and interactive WebView2 | Not Run | No shell or Rust implementation changes. |
+| Real service | Out of Scope | No live handlers verified. |
+| Cryptography | Out of Scope | Only simulated authorization and prepared proof states. |
+| On-chain | Out of Scope | Only fictitious transactions and service-controlled outcomes. |
+
+New mock estimates last 60 seconds to permit expiry before the default five-minute
+lock. Replacement conflicts use wallet, chain, payment kind and asset. The shell
+shows read-only state totals for the first page of up to 50 operations for T059.
+The recovery controller and quote hook are exercised independently of payment forms.
+T069, T070 and T074 remain open. T078 and T084 still own token approval and proving.
+
+
+## 2026-12-13 — Phase 5 shared payment UI (T069–T070, T074)
+
+Windows x64, Node 24.21.0 and npm 11.19.0. Executed only T069, T070 and T074.
+Added focused component tests first and confirmed their initial failure on the three
+missing component modules before implementation.
+
+| Scope | Outcome | Evidence |
+| --- | --- | --- |
+| Shared review, operation status and execution controls | Pass | `npx vitest run tests/component/payment-shared.test.tsx` passed 4/4 tests. Covered exact amount and base-unit display, different fee assets, net, destination, expiry, approval terms, method-risk slot, material-change reconsent, actual service stage and optional measured percent, scoped pending-deposit availability, independent transaction counts, explicit sample authorization, duplicate-click suppression, and lock/permission/capability/readiness/conflict/allowedNext/current-quote gates. |
+| Full Vitest suite | Pass | `npm test` passed all 21 suites with zero unhandled errors, including contract, adapter, execution, recovery and the new shared payment component coverage. |
+| Static and setup checks | Pass | `npm run lint`, `npm run typecheck` and `npm run test:setup` passed; all four setup/import-boundary and generator checks passed. |
+| Frontend builds | Pass | `npm run build:demo` and `npm run build` passed. Both emitted Vite's advisory for chunks over 500 kB. |
+| Browser E2E | Not Run | The new components are reusable payment-flow building blocks and are not connected to a browser journey in this subset. Focused Testing Library checks exercised their rendered controls and content. |
+| Contract generation and drift | Not Run | No schema, generated wire type, adapter or contract fixture changed. Earlier passing evidence is preserved above. |
+| Rust mappings and desktop shell | Not Run | No Rust, shell or native IPC code changed. |
+| Real service | Out of Scope | All live service handlers remain unverified. |
+| Cryptography | Out of Scope | Authorization is explicitly simulated; no real signing or proving occurred. |
+| On-chain | Out of Scope | Only fictitious operation and transaction records were rendered. |
+
+T069, T070 and T074 are complete. Phase 5 implementation is complete through T074;
+later payment, activity, convergence and acceptance tasks remain open.
+
+## 2026-12-13 — RAILGUN frontend requirements revision
+
+Design checkpoint for 001. No implementation task was closed. Keep T075–T080
+on the original demo scope. Phase 6A (T125–T134) follows T080, then T081–T124
+and final production verification (T135–T137). Windows x64, Node 24.21.0,
+npm 11.19.0 and PowerShell 7.6.9.
+
+| Evidence | Status | Result |
+| --- | --- | --- |
+| Requirements and ordering | Pass | Spec Kit prerequisites with -PathsOnly and -RequireTasks -IncludeTasks, git diff --check and in-memory document assertions. Verified 24 requirements, 13 success criteria, 137 distinct tasks in dependency order, 52 local links and unchanged phases 1–6 against the starting working tree. |
+| IPC 0.2.0 | Pass | npm run contracts:check, npm run test:contract and npm test -- tests/contract. Verified the existing 35 signatures, drift checks and two contract suites. No active schema or generated output changes. |
+| Demo journeys | Not Run | Requirements only. No changes to the Shield implementation or its tests. |
+| Rust mappings | Not Run | No mapping changes. |
+| Desktop shell | Not Run | No handler, permission or packaging changes. |
+| Production compatibility | Not Run | SC-009–013 and packaging the retained assets require future implementation. |
+| Live service | Out of Scope | No connected service verified. |
+| Cryptography | Out of Scope | No signing or proving. |
+| On-chain | Out of Scope | No network execution or funds. |
+
+## 2026-12-13 — Phase 6 partial: Shield foundations (T075–T080)
+
+Windows x64, Node 22.23.3 (Node 24 required by package.json; mismatch unchanged), npm 10.9.9 (package.json pins 11.19.0), Vitest 4.1.11. Executed only the requested T075–T080 subset. Tests were written first and confirmed red: `tests/unit/shield.test.ts` and `tests/component/shield.test.tsx` failed before implementation on the missing service handler and missing payment components.
+
+| Scope | Outcome | Evidence |
+| --- | --- | --- |
+| Shield transition unit tests (T075) | Pass | `npx vitest run tests/unit/shield.test.ts` passed 13 tests. Covered no approval with sufficient allowance, separate consent and approval/deposit transactions, declined/failed/uncertain approval, confirmation wait, refreshed spender allowance, expiry, spender rotation, unnecessary approval, and exact funds/gas/signer/permission checks. |
+| Shield backend (T078) | Pass | `src/backend/mock/shield.ts` implements `approve_operation_token` and approval stage refresh/settlement; `src/backend/mock/service.ts` wires it. Exact reviewed terms and current spender/expiry/allowance are rechecked. Only one approval transaction is accepted; uncertain approval retains `unknown` state with no deposit or inferred allowance. No wire schema or generated contract changed. |
+| Shield entry (T079) | Pass | `src/features/payments/ShieldForm.tsx` validates exact amounts, compatible private destinations, public funds, gas, linked account, permissions and the service spender. `tests/component/shield.test.tsx` passed 2 form tests. |
+| Shield flow (T080) | Failed | `src/features/payments/ShieldFlow.tsx` and shared recovery changes were implemented, but `npx vitest run tests/component/shield.test.tsx` failed 6 of 10 tests at the final run. Outstanding: authoritative snapshot refresh after approval settlement, unresolved-write reconciliation, and declined/spender-change UI states. T080 remains open. |
+| Shield component tests (T076) | Failed (partial) | 4/10 component tests passed. The six failures above are realistic gaps, not missing modules. |
+| Story 3 browser journey (T077) | Not Run | `tests/e2e/us3-shield.spec.ts` was written but not executed. Required demo runtime hooks for approval outcomes and settlement are not exposed in `src/app/demo.tsx`. |
+| Full Vitest suite | Failed | `npm test` failed only because of the six T076 component failures; all other 22 suites passed with zero unhandled errors. |
+| Typecheck | Pass | `npx tsc --noEmit` completed without errors after implementation. |
+| Static checks, builds and E2E regressions | Not Run | Not rerun in this partial checkpoint. |
+| Contract and Rust mappings | Not Run | No schema, fixture, adapter or Rust mapping changed. |
+| Demo runtime hooks | Not Run | T077 requires new approval-control hooks in the demo-only entry. |
+| Real service | Out of Scope | No live service handlers verified. |
+| Cryptography | Out of Scope | Authorization is explicitly simulated; no real signing or proving. |
+| On-chain | Out of Scope | Only fictitious operations and transactions were used. |
+
+T075, T078 and T079 are implemented and verified. T076 is partially verified and failed at the final run. T077 and T080 remain open pending the browser runtime hooks and component-flow fixes. No task checkboxes in `tasks.md` were changed in this checkpoint.
+
+
+## 2026-12-13 — Phase 6 completion: Shield (T075–T080)
+
+Windows x64, Node 24.21.0, npm 11.19.0, PowerShell 7.6.9, Vitest 4.1.11 and Playwright Chromium. Executed only the requested T075–T080 subset, continuing from the partial checkpoint above. Fixed authoritative revision handling, approval-state rendering and pending-write gates, unavailable-balance presentation, unresolved-approval refresh, application integration, demo clock injection and demo-only approval controls. Browser scenarios reset the in-memory service between independent approval paths and recreate the sample wallet offline.
+
+| Scope | Outcome | Evidence |
+| --- | --- | --- |
+| Shield transitions (T075/T078) | Pass | `npm test -- tests/unit/shield.test.ts` passed 13 tests. Current account/asset/spender allowance, exact consent, confirmation, expiry and submission guards remain enforced; approval and deposit records stay separate. |
+| Shield components and entry (T076/T079/T080) | Pass | `npm test -- tests/component/shield.test.tsx` passed 10 tests, including exact entry/review, unavailable pending balances, declined and changed-spender states, and duplicate/conflicting-write blocking. `ShieldFlow` is connected in `App.tsx` through the existing coordinator and discovered configuration. |
+| Story 3 browser journey (T077) | Pass | `npm run test:e2e -- tests/e2e/us3-shield.spec.ts` passed 2/2 at 1280×800 and 800×600. Covered sufficient, insufficient, declined, failed and uncertain approval, confirmed approval plus refreshed allowance before deposit, and changed-spender rejection offline. |
+| Full Vitest regression | Pass | `npm test` passed all 23 files with zero unhandled errors. Focused quote-recovery, recovery and payment-refresh regressions also passed. |
+| Browser regression | Pass | After rebuilding both entries, `npm run test:e2e` passed all 18 Chromium checks across both viewports. |
+| Static and setup checks | Pass | `npm run lint`, `npm run typecheck`, `npm run test:setup` and `git diff --check` passed. |
+| IPC contract | Pass | `npm run contracts:check`, `npm run test:contract` and `npm test -- tests/contract` passed with 35 signatures, 19 reads, 16 writes and three drift mutations. No schema or generated output changed. |
+| Frontend builds and isolation | Pass | `npm run build:demo` and `npm run build` passed. Both emitted Vite's advisory for chunks over 500 kB. A targeted `dist/native` scan found no demo runtime, mock service, sample wallet, private address or Shield spender markers. |
+| Rust mappings | Not Run | No Rust source, wire mapping or schema changed in this checkpoint. |
+| Desktop shell and interactive WebView2 | Not Run | No shell, permission or packaging changed. |
+| Real service | Out of Scope | Only the in-memory fictitious demo was verified. |
+| Cryptography | Out of Scope | Authorization remains explicitly simulated; no real signing or proving occurred. |
+| On-chain | Out of Scope | No RPC, broadcast, settlement or real funds were used. |
+
+T075–T080 are complete. Phase 6A (T125–T134) is the next required phase before T081. The unchanged-production acceptance and live-service gates remain later work.

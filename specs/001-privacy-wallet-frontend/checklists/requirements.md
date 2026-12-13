@@ -40,4 +40,11 @@
   Stories 3–4, FR-012–013 in Story 5 and FR-014 in Story 6. SC-007 covers keyboard
   access across stories (FR-015). SC-008 covers the [function inventory](../backend-functions.md)
   and service handoff (FR-016). The inventory lists 35 proposed functions.
-- Marks assess specification quality only. No acceptance scenario has been executed.
+- The 2026-12-13 revision adds desktop conformance across all six stories
+  (FR-016, FR-024, SC-009), protected interactions and receiving (FR-017–018,
+  SC-010), eligibility and attribution (FR-019–020, SC-011), fees and private
+  authorization (FR-021–022, SC-011–012), and cold restart recovery (FR-023,
+  SC-013). The original 35-function inventory remains active through T080.
+  The planned migration is a prerequisite for final acceptance.
+- Marks assess specification quality only. The new compatibility scenarios
+  remain unverified until the corresponding implementation tasks pass.

@@ -52,6 +52,24 @@ service.runtime.emitRawChannelFrame = (channelId, raw) => {
     rec.revision += 1n
     service.setWalletRecord(rec)
   },
+  setNextApprovalOutcome(outcome: 'pending' | 'declined' | 'uncertain') {
+    service.setNextApprovalOutcome(outcome)
+  },
+  settleApprovalTransaction(
+    operationId: string,
+    state: 'included' | 'confirmed' | 'failed' | 'dropped',
+    allowanceUnits?: string,
+  ) {
+    return service.settleApprovalTransaction(operationId, state, {
+      ...(allowanceUnits !== undefined ? { allowanceUnits } : {}),
+    })
+  },
+  rotateShieldSpender(chainId: string, value: string) {
+    return service.rotateShieldSpender(chainId, value)
+  },
+  listOperationSummaries() {
+    return service.listOperationSummaries()
+  },
   getRecordedTelemetry() {
     return {
       refreshEvents: structuredClone(recordedRefreshEvents),
@@ -62,6 +80,7 @@ service.runtime.emitRawChannelFrame = (channelId, raw) => {
     recordedRefreshEvents.length = 0
     recordedProgressFrames.length = 0
     service.reset()
+    service.runtime.emitRefresh('wallet')
   },
 }
 
@@ -69,6 +88,7 @@ createRoot(rootElement).render(
   <StrictMode>
     <App
       client={client}
+      nowMs={() => service.runtime.nowMs()}
       environment={{
         label: 'Demo Preview',
         allowSampleInteractions: true,

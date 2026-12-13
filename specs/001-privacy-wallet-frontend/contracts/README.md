@@ -6,6 +6,35 @@ This directory contains the single versioned wire definition. Point generators h
 This version supports simulation and native compatibility checks. Live custody,
 secret handling, signing and payments remain unavailable.
 
+## Planned migration after T080
+
+The rules and examples below remain the 0.2.0 baseline during the original
+Shield phase. Phase 6A must implement the [RAILGUN service obligations](../backend-functions.md#planned-railgun-service-contract)
+and [state invariants](../data-model.md#railgun-compatibility-after-t080) before
+desktop acceptance. The target is a breaking revision to `0.3.0`. Keep one
+authoritative schema. Reject 0.2.0 after migration, including on reconnect.
+
+- Use closed tagged sample and protected interactions. A valid message in one
+  mode may still be forbidden in the other. New desktop controls must invoke the
+  real native adapter. Never introduce a fallback or a WebView secret field.
+- Extend the existing command families. Plan account selection and conditional
+  Shield preparation writes plus a pending-request read (38 commands, 20 reads
+  and 18 writes, including conditional capabilities). Update the reference,
+  inventory, counts, drift mutations, valid and invalid fixtures, both adapters,
+  bootstrap, shell probe version, Rust mappings and tests as one migration.
+  Keep handler registration and grants restricted to the two probes.
+- Give unavailable, declined, pending, stale, blocked, expired, conflicting
+  and unsupported outcomes safe, distinguishable actions. Recheck capability,
+  authorization purpose, wallet generation and request ownership on resume.
+  A malformed write reply is still uncertain. Use decimal strings for all
+  chain values and fees. Reject ambiguous or unrecognized variants.
+- Resolve the 0.2.0 requirement for a spender on every public-balance read
+  by allowing gas and public balances without allowance data. An omitted
+  spender disables only allowance-dependent paths. Never assume zero allowance.
+- At migration, replace superseded 0.2.0 examples and counts in this guide.
+  At final acceptance archive the exact version and digest with the production
+  asset manifest. Changes within the agreed scope require re-running acceptance.
+
 ## Message exchange
 
 - Validate `get_app_health` and `get_capabilities` on startup and reconnection.

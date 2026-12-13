@@ -10,8 +10,10 @@ import type {
   UInt,
 } from '../client'
 import {
+  SAMPLE_SHIELD_SPENDER,
   spenderAllowanceKey,
   type MockPublicBalancesRecord,
+  type MockPublicTokenBalanceEntry,
 } from './fixtures/holdings'
 import type { MockWalletRecord } from './fixtures/wallets'
 
@@ -50,6 +52,12 @@ export function publicBalancesKey(walletId: string, chainId: UInt, accountId: st
 }
 
 export type LinkedAccount = Extract<Account, { kind: 'linked' }>
+
+export function currentAllowance(token: MockPublicTokenBalanceEntry, spender: Public): UInt {
+  const key = spenderAllowanceKey(spender)
+  if (token.allowancesBySpender) return token.allowancesBySpender[key] ?? '0'
+  return key === spenderAllowanceKey(SAMPLE_SHIELD_SPENDER) ? token.allowance ?? '0' : '0'
+}
 
 /**
  * Verifies wallet access, linked public account ownership, chain binding,
@@ -160,21 +168,12 @@ export function handleGetPublicBalances(
     return { code: 'unavailable', message: 'unavailable', retry: 'readAgain' }
   }
 
-  const key = spenderAllowanceKey(spender)
   const tokens = record.tokens
     .filter(entry => entry.balance.chainId === scope.chainId)
-    .map(entry => {
-      let allowance: UInt = '0'
-      if (entry.allowancesBySpender !== undefined) {
-        allowance = entry.allowancesBySpender[key] ?? '0'
-      } else if (entry.allowance !== undefined) {
-        allowance = entry.allowance
-      }
-      return {
-        balance: structuredClone(entry.balance),
-        allowance,
-      }
-    })
+    .map(entry => ({
+      balance: structuredClone(entry.balance),
+      allowance: currentAllowance(entry, spender),
+    }))
 
   return {
     scope: structuredClone(scope),

@@ -2,7 +2,7 @@
 
 The [specification](spec.md) fixes the user journeys. These decisions fill in the
 choices needed to test them. The [service inventory](backend-functions.md) remains
-the behavioral reference. The project has no application scaffold or lockfiles yet.
+the behavioral reference. Sections 1–6 record the original planning baseline.
 
 ## 1. Runtime and build separation
 
@@ -127,6 +127,28 @@ demo data is unnecessary. Browser coverage cannot validate the native permission
 
 Sources — [Vitest](https://vitest.dev/guide/), [Playwright prerequisites](https://playwright.dev/docs/intro#system-requirements),
 [keyboard](https://playwright.dev/docs/api/class-keyboard), [offline contexts](https://playwright.dev/docs/api/class-browsercontext#browser-context-set-offline).
+
+## 7. RAILGUN integration after T080 · 2026-12-13
+
+**Decision.** Freeze the production bundle and its versioned service boundary
+before handing off to the Rust team. Use the upstream
+[Wallet SDK 10.9.0](https://github.com/Railgun-Community/wallet/tree/5c9d04c844879b8377d91775052e88c836b48730)
+and [Engine 9.6.0](https://github.com/Railgun-Community/engine/tree/6e2614d53a106dd62abad91e7ce03ee4a3956138)
+as reference snapshots. No SDK, deployment or cryptographic parameter is selected.
+
+| Reference | Consequence for frontend acceptance |
+| --- | --- |
+| [Address encoding](https://github.com/Railgun-Community/engine/blob/6e2614d53a106dd62abad91e7ce03ee4a3956138/src/key-derivation/bech32.ts) | Keep selected network separate from universal or restricted private address scope. The service validates the address. |
+| [Balance callbacks](https://docs.railgun.org/developer-guide/wallet/private-balances/balance-and-sync-callbacks) and [chain policy](https://github.com/Railgun-Community/engine/blob/6e2614d53a106dd62abad91e7ce03ee4a3956138/src/poi/poi.ts#L295-L315) | Present service eligibility by reason. A successful scan says nothing about a required proof's status. |
+| [Shield](https://docs.railgun.org/developer-guide/wallet/transactions/shielding/shield-erc-20-tokens) and [treasury deductions](https://docs.railgun.org/community-faqs/readme/costs-and-fees) | Separate public payer, private beneficiary, preparation, allowance and quoted deductions. Avoid hardcoded rates. |
+| [Broadcaster selection](https://docs.railgun.org/developer-guide/wallet/broadcasters) and [private transfer](https://docs.railgun.org/developer-guide/wallet/transactions/private-transfers/private-erc-20-transfers) | Review the fee asset, recipient, submission method and payer. Preserve the bound selection through proving. |
+| [Change outputs](https://github.com/Railgun-Community/engine/blob/6e2614d53a106dd62abad91e7ce03ee4a3956138/src/transaction/transaction-batch.ts#L328-L357) and [spending signature](https://github.com/Railgun-Community/engine/blob/6e2614d53a106dd62abad91e7ce03ee4a3956138/src/transaction/transaction-batch.ts#L479-L555) | Reserve whole inputs in the service. The signature is needed for proof generation. A later public signature is independent. |
+
+**Evidence limits.** Compare two independent sets of service replies through
+the production adapter. A shared implementation of both sides could hide the
+same incorrect assumption. A Rust message round trip checks serialization only.
+Real protocol vectors, deployment verification, native custody and settlement
+remain separate backend acceptance work.
 
 ## Scope decision
 

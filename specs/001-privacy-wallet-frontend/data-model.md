@@ -2,7 +2,9 @@
 
 [Contract](contracts/ipc-schema.json) · [Message semantics](contracts/README.md) · [User scenarios](spec.md)
 
-This document defines relationships and invariants. Field names and serialized
+This document defines relationships and invariants. Through T080 the field table
+describes IPC 0.2.0. [Compatibility changes](#railgun-compatibility-after-t080)
+take priority for the next migration. Field names and serialized
 shapes come from the schema. The simulated service owns its records in memory.
 The UI keeps only the current session's view. Native ownership belongs to Rust Core.
 
@@ -138,3 +140,76 @@ session, window close or navigation, detach observation without cancelling work.
 On return, check compatibility, lock and scope before refreshing operations, holdings,
 sync and resources. Closing the demo destroys the in-memory service and its examples.
 A desktop restart cannot claim recovery without a compatible durable service.
+
+## RAILGUN compatibility after T080
+
+These are semantic requirements for the replacement of the sample-only rules
+above. Incorporate them into the field table and transitions when the schema
+migrates. Only the schema defines wire names. Use fictitious records in tests.
+
+### Identity and capability
+
+- Scope the active wallet by network and deployment revision. Map each asset
+  to its network, token contract and precision. Keep native gas distinct. Detect
+  a changed deployment even if its chain ID and token symbols are unchanged.
+- Keep address applicability separate from transaction scope. A universal
+  `0zk` address can be used on supported networks. An encoded network restriction
+  must match the selected network. The service validates the full address.
+  An explicit copy action may copy the visible receive address only.
+- Offer the intersection of service, network, unlocked wallet, funding account
+  and operation permissions. Check public authority separately from private
+  spending authority. A view-only wallet cannot spend. A broadcaster does not
+  require the user to supply a public gas account for that private payment.
+- Protected interactions expose purpose, pending/declined/completed/interrupted
+  status and an opaque reference when needed. Bind replies to caller, scope,
+  generation and the exact action. Clear stale views on lock or switch. Requery
+  before enabling another request. Never retain credentials or wallet requests
+  in the WebView across restart.
+
+### Balances, eligibility and receipt ownership
+
+1. Apply the service's network policy. Track Shield pending, Shield blocked,
+   proof submitted, missing internal proof, missing external proof and unknown
+   status independently of scan height and artifact availability. Show the
+   reason and service-provided recovery action. Unknown eligibility cannot
+   establish spendability. A blocked deposit must not appear merely in transit.
+2. Count each owned unspent value once. Keep spendable, incoming, pending
+   deposit, reserved and any additional ineligible amounts disjoint. Reason
+   breakdowns explain totals and never add to them. Preserve the original
+   four-category example when all extra amounts are zero. Exclude spent inputs.
+3. A pending self-deposit and a scanned receipt for it share one attribution.
+   A third-party Shield debits the public payer only. Never credit its private
+   balance or disclose the recipient's status to that payer. Deduplicate by
+   service identity, including after reorgs, repeated scans and rediscovery.
+4. Reserve whole eligible input identities including any separate fee inputs
+   atomically before proof. Keep their identities, note data, Merkle paths and
+   nullifiers internal. Return aggregate holds by asset. The held amount can
+   exceed the debit. For one input of 10, paying 3 with no fees holds 10 and
+   leaves 0 available. Only count the 7 change once recognized and eligible.
+   Do not add expected change to holdings or classify it as incoming payment.
+
+### Review, authorization and recovery
+
+- State whether the entered amount is the total funding amount or desired
+  recipient amount. Display each fee's asset and payer, whether included or
+  additional, total debits per source and asset, recipient net and any authorized
+  gas ceiling. Do not subtract fees solely because token IDs match or sum
+  different assets. Check funds separately for each debit. Approval increases
+  allowance only. Its gas must not be charged again at deposit.
+- Bind review to the service quote and terms in the [inventory](backend-functions.md#planned-railgun-service-contract).
+  Changes to deployment, approved payer, beneficiary, sender address disclosure,
+  broadcaster, fee recipient, fee asset or bound terms invalidate consent.
+  A refresh never changes the method
+  silently. Preserve the original uncertain operation while reconciling.
+- Shield uses public authority for any declared preparation, conditional approval
+  and deposit. A required protected preparation must be explicit before quoting
+  and cannot authorize spending. For private spending, review and consent precede
+  spending authorization. Only then may proof generation use the authorized
+  inputs. Self-relay can subsequently request a distinct public signature.
+  Broadcaster submission cannot replace private authorization. Reject out-of-order
+  actions in the service, even when the UI is bypassed.
+- Recover service-owned requests after authentication before enabling conflicting
+  writes. Reattach known operations and unresolved pre-ID requests. A missing
+  key, empty page or detached observer cannot release inputs. Preserve independent
+  transaction statuses, scanned history without a local operation, and corrections
+  after a newer reversal. Never infer private eligibility from public confirmation.
