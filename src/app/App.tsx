@@ -655,7 +655,6 @@ export function App({ client, environment, nowMs, sampleOnboarding: SampleOnboar
           walletLoading={scopeState.walletLoading}
           walletError={scopeState.walletError}
           gates={gates}
-          cleanup={cleanupRef.current}
           onSelectWallet={handleSelectWallet}
           onRefreshWallets={handleRefreshWallets}
           onRefreshPermissions={handleRefreshPermissions}

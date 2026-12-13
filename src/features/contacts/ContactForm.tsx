@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import type { Contact, Destination, SafeError } from '../../backend/client'
 import { formatSafeErrorForDisplay } from '../../session/privacy'
 
@@ -19,6 +19,38 @@ export interface ContactFormProps {
   readonly onReload: () => void
 }
 
+function partitionDestinations(contact: Contact | null, chainId: string): {
+  readonly publicValue: string
+  readonly universalValue: string
+  readonly restrictedValue: string
+  readonly preserved: readonly Destination[]
+} {
+  if (!contact) {
+    return { publicValue: '', universalValue: '', restrictedValue: '', preserved: [] }
+  }
+  const publicIndex = contact.destinations.findIndex(
+    item => item.kind === 'public' && item.chainId === chainId,
+  )
+  const universalIndex = contact.destinations.findIndex(
+    item => item.kind === 'private' && item.applicability === 'universal',
+  )
+  const restrictedIndex = contact.destinations.findIndex(
+    item => item.kind === 'private' && item.applicability === 'restricted' && item.chainId === chainId,
+  )
+  const editableIndices = new Set(
+    [publicIndex, universalIndex, restrictedIndex].filter(index => index >= 0),
+  )
+  const preserved = contact.destinations
+    .filter((_item, index) => !editableIndices.has(index))
+    .map(item => structuredClone(item))
+  return {
+    publicValue: publicIndex >= 0 ? contact.destinations[publicIndex]!.value : '',
+    universalValue: universalIndex >= 0 ? contact.destinations[universalIndex]!.value : '',
+    restrictedValue: restrictedIndex >= 0 ? contact.destinations[restrictedIndex]!.value : '',
+    preserved,
+  }
+}
+
 export function ContactForm({
   contact,
   chainId,
@@ -30,6 +62,7 @@ export function ContactForm({
   onReload,
 }: ContactFormProps) {
   const prefix = useId()
+  const partitioned = useMemo(() => partitionDestinations(contact, chainId), [contact, chainId])
   const [label, setLabel] = useState('')
   const [publicValue, setPublicValue] = useState('')
   const [universalValue, setUniversalValue] = useState('')
@@ -38,11 +71,11 @@ export function ContactForm({
 
   useEffect(() => {
     setLabel(contact?.label ?? '')
-    setPublicValue(contact?.destinations.find(item => item.kind === 'public')?.value ?? '')
-    setUniversalValue(contact?.destinations.find(item => item.kind === 'private' && item.applicability === 'universal')?.value ?? '')
-    setRestrictedValue(contact?.destinations.find(item => item.kind === 'private' && item.applicability === 'restricted')?.value ?? '')
+    setPublicValue(partitioned.publicValue)
+    setUniversalValue(partitioned.universalValue)
+    setRestrictedValue(partitioned.restrictedValue)
     setValidation('')
-  }, [contact])
+  }, [contact, partitioned])
 
   const formattedError = error ? formatSafeErrorForDisplay(error) : null
 
@@ -57,6 +90,7 @@ export function ContactForm({
     if (restrictedValue.trim()) {
       destinations.push({ kind: 'private', applicability: 'restricted', chainId, value: restrictedValue.trim() })
     }
+    destinations.push(...partitioned.preserved.map(item => structuredClone(item)))
     if (!label.trim()) {
       setValidation('Enter a nonblank contact label.')
       return
@@ -91,6 +125,24 @@ export function ContactForm({
         <label className="pw-label" htmlFor={`${prefix}-restricted`}>Private restricted address (chain {chainId}, optional)</label>
         <input id={`${prefix}-restricted`} className="pw-input" value={restrictedValue} onChange={event => setRestrictedValue(event.target.value)} autoComplete="off" />
       </div>
+      {partitioned.preserved.length > 0 ? (
+        <div className="pw-hint" data-testid="contact-preserved-destinations">
+          Preserved destinations on other networks or additional entries ({partitioned.preserved.length}):
+          <ul>
+            {partitioned.preserved.map(destination => (
+              <li key={JSON.stringify(destination)}>
+                <code>{destination.value}</code>
+                {' — '}
+                {destination.kind === 'public'
+                  ? `Public, chain ${destination.chainId}`
+                  : destination.applicability === 'universal'
+                    ? 'Private, universal'
+                    : `Private, chain ${destination.chainId}`}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       <p className="pw-hint">Addresses are validated by the service. Reviewed payments keep their copied destination.</p>
       {validation ? <p className="pw-field-error" role="alert">{validation}</p> : null}
       {conflict ? (

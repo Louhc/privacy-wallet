@@ -49,17 +49,27 @@ function createNativePreviewPlugin(nativeDir: string): Plugin {
 
 export default async function startPreview() {
   const demoDir = resolve(process.cwd(), 'dist', 'demo')
-  const nativeDir = resolve(process.cwd(), 'dist', 'native')
+  const nativeOverride = process.env['PW_NATIVE_DIST_DIR']
+  const nativeDir = nativeOverride ? resolve(nativeOverride) : resolve(process.cwd(), 'dist', 'native')
+  const nativeOnly = process.env['PW_NATIVE_ONLY'] === '1'
+  const skipBuild = process.env['PW_NO_AUTO_BUILD'] === '1' || Boolean(nativeOverride) || nativeOnly
 
-  if (!existsSync(resolve(demoDir, 'index.demo.html'))) {
+  if (!nativeOnly && !existsSync(resolve(demoDir, 'index.demo.html'))) {
+    if (skipBuild) {
+      throw new Error(`Demo bundle missing at ${demoDir} while PW_NO_AUTO_BUILD is active.`)
+    }
     await build({ mode: 'demo', logLevel: 'silent' })
   }
   if (!existsSync(resolve(nativeDir, 'index.native.html'))) {
+    if (skipBuild) {
+      throw new Error(`Native bundle missing at ${nativeDir} while frozen/no-build mode is active.`)
+    }
     await build({ mode: 'native', logLevel: 'silent' })
   }
 
   const server = await preview({
-    mode: 'demo',
+    mode: nativeOnly ? 'native' : 'demo',
+    ...(nativeOnly ? { build: { outDir: nativeDir } } : {}),
     plugins: [createNativePreviewPlugin(nativeDir)],
   })
   return () => server.close()

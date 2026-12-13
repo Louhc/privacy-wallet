@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { App } from '../../src/app/App'
+import type { Contact } from '../../src/backend/client'
+import { ContactForm } from '../../src/features/contacts/ContactForm'
 import { createMockClient, createMockService } from '../../src/backend/mock/service'
 import { createMockRuntime } from '../../src/backend/mock/runtime'
 import { SAMPLE_FULL_WALLET_ID } from '../../src/backend/mock/fixtures/wallets'
@@ -159,5 +161,91 @@ describe('Contact and preference components (T097)', () => {
 
     runtime.advanceSeconds(3)
     await waitFor(() => expect(screen.queryByRole('region', { name: /wallet preferences/i })).not.toBeInTheDocument())
+  })
+})
+
+describe('Chain-scoped ContactForm editing (T145)', () => {
+  it('scopes public and restricted private inputs to the active chainId and preserves destinations on other networks', async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi.fn()
+    const multiChainContact: Contact = {
+      contactId: 'contact-multi-1',
+      label: 'Cross-Network Partner',
+      destinations: [
+        { kind: 'public', chainId: '2002', value: '0xOtherChainPublic' },
+        { kind: 'private', applicability: 'restricted', chainId: '2002', value: '0zk1OtherChainRestricted' },
+        { kind: 'private', applicability: 'universal', value: '0zk1SharedUniversal' },
+      ],
+      revision: '4',
+    }
+
+    const { rerender } = render(
+      <ContactForm
+        contact={multiChainContact}
+        chainId="1001"
+        pending={false}
+        error={null}
+        conflict={false}
+        onSubmit={onSubmit}
+        onCancel={vi.fn()}
+        onReload={vi.fn()}
+      />,
+    )
+
+    // Chain 1001 fields must NOT load chain 2002 destinations.
+    expect(screen.getByLabelText(/^public address/i)).toHaveValue('')
+    expect(screen.getByLabelText(/private restricted address/i)).toHaveValue('')
+    expect(screen.getByLabelText(/private universal address/i)).toHaveValue('0zk1SharedUniversal')
+
+    // Editing the label and adding a chain 1001 public address preserves all chain 2002 destinations untouched.
+    const labelInput = screen.getByLabelText(/contact label/i)
+    await user.clear(labelInput)
+    await user.type(labelInput, 'Cross-Network Updated')
+    await user.type(screen.getByLabelText(/^public address/i), '0xChain1001Public')
+    await user.click(screen.getByRole('button', { name: /save contact/i }))
+
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+    expect(onSubmit).toHaveBeenLastCalledWith({
+      label: 'Cross-Network Updated',
+      revision: '4',
+      destinations: expect.arrayContaining([
+        { kind: 'public', chainId: '1001', value: '0xChain1001Public' },
+        { kind: 'private', applicability: 'universal', value: '0zk1SharedUniversal' },
+        { kind: 'public', chainId: '2002', value: '0xOtherChainPublic' },
+        { kind: 'private', applicability: 'restricted', chainId: '2002', value: '0zk1OtherChainRestricted' },
+      ]),
+    })
+    expect(onSubmit.mock.calls[0]![0].destinations).toHaveLength(4)
+
+    // Clearing all chain 1001 and universal inputs still succeeds when other-network destinations remain preserved.
+    await user.clear(screen.getByLabelText(/^public address/i))
+    await user.clear(screen.getByLabelText(/private universal address/i))
+    await user.click(screen.getByRole('button', { name: /save contact/i }))
+    expect(onSubmit).toHaveBeenCalledTimes(2)
+    expect(onSubmit).toHaveBeenLastCalledWith({
+      label: 'Cross-Network Updated',
+      revision: '4',
+      destinations: [
+        { kind: 'public', chainId: '2002', value: '0xOtherChainPublic' },
+        { kind: 'private', applicability: 'restricted', chainId: '2002', value: '0zk1OtherChainRestricted' },
+      ],
+    })
+
+    // Switching active chainId to 2002 loads chain 2002 destinations into the editable fields.
+    rerender(
+      <ContactForm
+        contact={multiChainContact}
+        chainId="2002"
+        pending={false}
+        error={null}
+        conflict={false}
+        onSubmit={onSubmit}
+        onCancel={vi.fn()}
+        onReload={vi.fn()}
+      />,
+    )
+    expect(screen.getByLabelText(/^public address/i)).toHaveValue('0xOtherChainPublic')
+    expect(screen.getByLabelText(/private restricted address/i)).toHaveValue('0zk1OtherChainRestricted')
+    expect(screen.getByLabelText(/private universal address/i)).toHaveValue('0zk1SharedUniversal')
   })
 })

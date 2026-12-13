@@ -543,3 +543,165 @@ describe('private payment submission controls and review (T082)', () => {
     expect(onDismiss).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('Self-Relay accountId synchronization in PaymentForm (T144)', () => {
+  it('syncs submission.accountId when linked account resolves asynchronously or changes and invalidates active consent on payer change', async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi.fn<(draft: PaymentDraft) => void>()
+    const onEdit = vi.fn()
+    const verifiedArtifacts = SAMPLE_COMMON_PROOF_RESOURCES.map(resourceIdVersion => ({
+      resourceRef: { scope, ...resourceIdVersion },
+      stage: 'verified' as const,
+      canRetry: false,
+      revision: '1',
+    }))
+    const publicBalancesFor = (accountId: string) => ({
+      scope,
+      accountId,
+      gas: { chainId: SAMPLE_CHAIN_ID, assetId: 'asset-sgas', units: '500000000000000000' },
+      tokens: [],
+      revision: '1',
+    })
+    const accountB: Account = {
+      kind: 'linked',
+      accountId: 'sample-acct-b',
+      address: { kind: 'public', chainId: SAMPLE_CHAIN_ID, value: 'sample-pub-addr-b' },
+      signerAvailable: true,
+      shieldPreparation: 'notRequired',
+    }
+
+    const renderForm = (account: Account | null, accountIdForBalances?: string) => (
+      <PaymentForm
+        kind="transfer"
+        preferredMethod="selfRelay"
+        assets={assets}
+        network={{ ...SAMPLE_NETWORK }}
+        networkStatus={status}
+        privateBalances={privateBalances}
+        privateBalancesError={null}
+        publicBalances={accountIdForBalances ? publicBalancesFor(accountIdForBalances) : null}
+        publicBalancesError={null}
+        sync={sync}
+        syncError={null}
+        artifacts={verifiedArtifacts}
+        artifactsError={null}
+        account={account}
+        permissions={permissions}
+        gates={gatesFor()}
+        onSubmit={onSubmit}
+        onEdit={onEdit}
+      />
+    )
+
+    // Initially mounted with account=null while preferredMethod is selfRelay.
+    const { rerender } = render(renderForm(null))
+    const form = within(screen.getByRole('region', { name: /private transfer details/i }))
+    await user.type(form.getByLabelText('Amount', { exact: true }), '3')
+    await user.type(form.getByLabelText(/private destination address/i), '0zk1sample-universal-recipient')
+    expect(form.getByRole('button', { name: /continue to review/i })).toBeDisabled()
+
+    // Account resolves asynchronously -> submission.accountId must bind explicitly.
+    rerender(renderForm(linkedAccount, linkedAccount.accountId))
+    await waitFor(() => {
+      expect(form.getByRole('button', { name: /continue to review/i })).toBeEnabled()
+    })
+    await user.click(form.getByRole('button', { name: /continue to review/i }))
+    expect(onSubmit).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        method: 'selfRelay',
+        accountId: linkedAccount.accountId,
+      }),
+    )
+
+    // Payer account changes -> active quote/consent invalidated via onEdit and new accountId bound.
+    const editCallsBeforeSwitch = onEdit.mock.calls.length
+    rerender(renderForm(accountB, accountB.accountId))
+    await waitFor(() => {
+      expect(onEdit.mock.calls.length).toBeGreaterThan(editCallsBeforeSwitch)
+    })
+    await waitFor(() => {
+      expect(form.getByRole('button', { name: /continue to review/i })).toBeEnabled()
+    })
+    await user.click(form.getByRole('button', { name: /continue to review/i }))
+    expect(onSubmit).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        method: 'selfRelay',
+        accountId: accountB.accountId,
+      }),
+    )
+
+    // Disconnecting the public account invalidates consent and blocks Self-Relay review.
+    const editCallsBeforeDisconnect = onEdit.mock.calls.length
+    rerender(renderForm({ kind: 'absent' }))
+    await waitFor(() => {
+      expect(onEdit.mock.calls.length).toBeGreaterThan(editCallsBeforeDisconnect)
+    })
+    expect(form.getByRole('button', { name: /continue to review/i })).toBeDisabled()
+  })
+
+  it('binds explicit accountId on default selfRelay PaymentFlow estimate and invalidates active review on payer change', async () => {
+    const user = userEvent.setup()
+    const service = createMockService({ seed: { operations: [], transactions: [] } })
+    service.setPrivateBalances({
+      walletId: scope.walletId,
+      chainId: scope.chainId,
+      eligibilityStatus: 'ready',
+      assets: [
+        {
+          assetId: SAMPLE_ASSET_SUSD.assetId,
+          spendable: '10000000',
+          incoming: '0',
+          pendingDeposit: '0',
+          reserved: '0',
+          ineligible: '0',
+          inputs: [{ inputId: 'fictitious-component-susd', units: '10000000' }],
+          eligibility: [],
+        },
+      ],
+      reservations: [],
+      revision: 1n,
+    })
+    service.preparePrivateSpend(scope)
+    const client = createMockClient(service)
+    const estimateSpy = vi.spyOn(client, 'estimateOperation')
+
+    render(
+      <PaymentFlow
+        kind="transfer"
+        preferredMethod="selfRelay"
+        client={client}
+        coordinator={createWriteCoordinator(client)}
+        scope={scope}
+        generation={1}
+        network={{ ...SAMPLE_NETWORK }}
+        networkStatus={status}
+        assets={assets}
+        permissions={permissions}
+        gates={gatesFor(service)}
+        locked={false}
+        nowMs={() => service.runtime.nowMs()}
+      />,
+    )
+
+    const flow = await screen.findByRole('region', { name: /send private transfer/i })
+    const form = within(within(flow).getByRole('region', { name: /private transfer details/i }))
+    await user.type(form.getByLabelText('Amount', { exact: true }), '3')
+    await user.type(form.getByLabelText(/private destination address/i), '0zk1sample-valid-recipient')
+    await waitFor(() => {
+      expect(form.getByRole('button', { name: /continue to review/i })).toBeEnabled()
+    })
+    await user.click(form.getByRole('button', { name: /continue to review/i }))
+    await user.click(within(flow).getByRole('button', { name: /request estimate/i }))
+
+    const review = await within(flow).findByRole('region', { name: /payment review/i })
+    expect(within(review).getByTestId('payment-privacy-risk')).toHaveTextContent('sample-acct-a')
+    expect(estimateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        intent: expect.objectContaining({
+          method: 'selfRelay',
+          accountId: 'sample-acct-a',
+        }),
+      }),
+    )
+  })
+})

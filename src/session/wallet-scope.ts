@@ -98,6 +98,8 @@ export interface WalletScopeController {
   clearOnboardingError(): void
 }
 
+const MAX_CONFLICT_REFETCH_RETRIES = 2
+
 /**
  * Coordinates wallet selection, onboarding, locking/unlocking, permission reloads,
  * disconnection, and resume transitions.
@@ -362,11 +364,13 @@ export function createWalletScopeController(
     return true
   }
 
-  async function reloadSelectedWallet(): Promise<boolean> {
+  async function reloadSelectedWalletInternal(
+    conflictRetries = 0,
+  ): Promise<{ confirmed: boolean; unlocked: boolean }> {
     const walletId = state.session.selectedWallet
     if (walletId === null) {
       setState({ walletLoading: false, walletError: null })
-      return false
+      return { confirmed: false, unlocked: false }
     }
 
     const capturedGeneration = state.session.generation
@@ -381,7 +385,7 @@ export function createWalletScopeController(
       state.session.selectedWallet !== walletId ||
       !queries.isCurrent('get_wallet', token)
     ) {
-      return false
+      return { confirmed: false, unlocked: false }
     }
 
     if (!res.ok) {
@@ -389,7 +393,7 @@ export function createWalletScopeController(
         walletLoading: false,
         walletError: res.error,
       })
-      return false
+      return { confirmed: false, unlocked: false }
     }
 
     const snapshot = res.result
@@ -402,12 +406,23 @@ export function createWalletScopeController(
 
     if (merge.outcome === 'stale' || merge.outcome === 'staleGeneration' || merge.outcome === 'invalidRevision') {
       setState({ walletLoading: false })
-      return false
+      return { confirmed: false, unlocked: false }
     }
 
     if (merge.shouldRefetch) {
       versionedWallet = merge.record
-      return reloadSelectedWallet()
+      if (conflictRetries >= MAX_CONFLICT_REFETCH_RETRIES) {
+        setState({
+          walletLoading: false,
+          walletError: {
+            code: 'conflict',
+            message: 'refresh',
+            retry: 'readAgain',
+          },
+        })
+        return { confirmed: false, unlocked: false }
+      }
+      return reloadSelectedWalletInternal(conflictRetries + 1)
     }
 
     versionedWallet = merge.record
@@ -437,7 +452,12 @@ export function createWalletScopeController(
         await reloadPublicAccount()
       }
     }
-    return unlocked
+    return { confirmed: true, unlocked }
+  }
+
+  async function reloadSelectedWallet(): Promise<boolean> {
+    const result = await reloadSelectedWalletInternal(0)
+    return result.unlocked
   }
 
   async function selectWallet(walletId: Id | null): Promise<void> {
@@ -653,20 +673,34 @@ export function createWalletScopeController(
   async function reconcileLockState(): Promise<boolean> {
     const walletId = state.session.selectedWallet
     if (walletId === null) {
-      await refreshWallets()
-      setState({ lockAmbiguous: false })
+      const listed = await refreshWallets()
+      if (listed && state.session.selectedWallet === null) {
+        for (const tracked of writeCoordinator.listTrackedWrites()) {
+          if (tracked.command === 'lock_wallet' || tracked.command === 'unlock_wallet') {
+            writeCoordinator.markReconciled(tracked.idempotencyKey)
+          }
+        }
+        setState({ lockAmbiguous: false })
+      }
       return false
     }
 
-    // Reconcile tracked lock/unlock writes after fresh authoritative read.
-    for (const tracked of writeCoordinator.listTrackedWrites()) {
-      if (tracked.command === 'lock_wallet' || tracked.command === 'unlock_wallet') {
-        writeCoordinator.markReconciled(tracked.idempotencyKey)
+    const listed = await refreshWallets()
+    if (!listed || state.session.selectedWallet !== walletId) {
+      return false
+    }
+
+    const reload = await reloadSelectedWalletInternal(0)
+    if (reload.confirmed && state.session.selectedWallet === walletId) {
+      // Reconcile tracked lock/unlock writes only after authoritative reads confirm lock state.
+      for (const tracked of writeCoordinator.listTrackedWrites()) {
+        if (tracked.command === 'lock_wallet' || tracked.command === 'unlock_wallet') {
+          writeCoordinator.markReconciled(tracked.idempotencyKey)
+        }
       }
     }
 
-    await refreshWallets()
-    return reloadSelectedWallet()
+    return reload.unlocked
   }
 
   async function unlockActiveWallet(

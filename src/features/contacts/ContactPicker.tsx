@@ -5,11 +5,15 @@ export interface ContactPickerProps {
   readonly client: BackendClient
   readonly walletId: Id
   readonly chainId: string
-  readonly kind: 'transfer' | 'unshield'
+  readonly kind: 'shield' | 'transfer' | 'unshield'
   readonly onSelect: (destination: Destination) => void
 }
 
-function applicable(destination: Destination, kind: 'transfer' | 'unshield', chainId: string): boolean {
+function applicable(
+  destination: Destination,
+  kind: 'shield' | 'transfer' | 'unshield',
+  chainId: string,
+): boolean {
   if (kind === 'unshield') return destination.kind === 'public' && destination.chainId === chainId
   return destination.kind === 'private' &&
     (destination.applicability === 'universal' || destination.chainId === chainId)

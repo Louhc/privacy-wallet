@@ -193,6 +193,9 @@ export function ActivityList({
   const pendingErrorFormatted = pendingRequestsError
     ? formatSafeErrorForDisplay(pendingRequestsError)
     : null
+  const opsErrorFormatted = operationsError
+    ? formatSafeErrorForDisplay(operationsError)
+    : null
   const txErrorFormatted = transactionsError
     ? formatSafeErrorForDisplay(transactionsError)
     : null
@@ -296,6 +299,11 @@ export function ActivityList({
         <>
           <section className="pw-panel" aria-label="Operations">
             <h3 className="pw-subsection-title">Operations</h3>
+            {opsErrorFormatted ? (
+              <p className="pw-hint" role="alert">
+                {opsErrorFormatted.title}. {opsErrorFormatted.guidance}
+              </p>
+            ) : null}
             {dedupedOperations.length === 0 ? (
               <p className="pw-hint">
                 {stateFilter === 'all'

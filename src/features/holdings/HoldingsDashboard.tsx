@@ -11,12 +11,13 @@ import type {
   Scope,
   Sync,
   SyncAction,
+  Value,
 } from '../../backend/client'
 import type { CapabilityGates } from '../../app/bootstrap'
 import type { DiscoveryState } from '../../session/discovery'
 import type { SensitiveCleanupRegistry } from '../../session/privacy'
 import { StatusView } from '../../ui/StatusView'
-import { formatExactUnits, sumExactUnits } from './amounts'
+import { formatExactUnits, sumExactUnits, validateAssetDecimals } from './amounts'
 import { ReadinessGate } from './ReadinessGate'
 import { ReadinessPanel } from './ReadinessPanel'
 
@@ -248,7 +249,9 @@ export function HoldingsDashboard({
   }
 
   function metadata(assetId: string) {
-    return discovery.assets.find(item => item.asset.assetId === assetId) ?? null
+    return discovery.assets.find(
+      item => item.asset.chainId === scope.chainId && item.asset.assetId === assetId,
+    ) ?? null
   }
 
   function exactValue(assetId: string, units: string): string {
@@ -258,6 +261,37 @@ export function HoldingsDashboard({
     return formatted.ok
       ? `${formatted.display} ${asset.asset.symbol}`
       : `${units} base units (${asset.asset.symbol}; display precision unsupported)`
+  }
+
+  function exactGasValue(gas: Value): string {
+    const gasAsset = discovery.status?.available ? discovery.status.gasAsset : null
+    if (gasAsset && gasAsset.chainId === gas.chainId && gasAsset.assetId === gas.assetId) {
+      const precision = validateAssetDecimals(gasAsset.decimals)
+      if (!precision.ok) {
+        return `${gas.units} base units (${gasAsset.symbol}; display precision unsupported)`
+      }
+      const formatted = formatExactUnits(gas.units, gasAsset.decimals)
+      return formatted.ok
+        ? `${formatted.display} ${gasAsset.symbol}`
+        : `${gas.units} base units (${gasAsset.symbol}; display precision unsupported)`
+    }
+    return exactValue(gas.assetId, gas.units)
+  }
+
+  function renderAssetIdentity(assetId: string) {
+    const asset = metadata(assetId)?.asset ?? null
+    if (!asset) return <code>{assetId}</code>
+    return (
+      <span className="pw-asset-identity">
+        <strong>{asset.symbol}</strong>{' '}
+        <span className="pw-hint">
+          (<code>{asset.assetId}</code>
+          {asset.contract.value !== asset.assetId ? (
+            <> · <code>{asset.contract.value}</code></>
+          ) : null})
+        </span>
+      </span>
+    )
   }
 
   const privateRows = data.privateBalances?.assets ?? []
@@ -302,7 +336,7 @@ export function HoldingsDashboard({
               </p>
               <div className="pw-meta-item" data-testid="gas-balance">
                 <strong>Network gas:</strong>{' '}
-                {exactValue(data.publicBalances.gas.assetId, data.publicBalances.gas.units)}
+                {exactGasValue(data.publicBalances.gas)}
                 <span className="pw-disclosure">Gas is never added to token or private balances.</span>
               </div>
               <div className="pw-table-scroll" tabIndex={0} aria-label="Public token balances">
@@ -313,7 +347,7 @@ export function HoldingsDashboard({
                   <tbody>
                     {data.publicBalances.tokens.map(token => (
                       <tr key={token.balance.assetId}>
-                        <th scope="row">{metadata(token.balance.assetId)?.asset.symbol ?? token.balance.assetId}</th>
+                        <th scope="row">{renderAssetIdentity(token.balance.assetId)}</th>
                         <td data-testid={`public-balance-${token.balance.assetId}`}>
                           {exactValue(token.balance.assetId, token.balance.units)}
                         </td>
@@ -369,7 +403,7 @@ export function HoldingsDashboard({
                       return (
                         <tr key={row.assetId} data-testid={`private-asset-${row.assetId}`}>
                           <th scope="row">
-                            {symbol}
+                            {renderAssetIdentity(row.assetId)}
                             {row.eligibility.length > 0 ? (
                               <ul className="pw-readiness-list" aria-label={`${symbol} eligibility reasons`}>
                                 {row.eligibility.map(entry => (

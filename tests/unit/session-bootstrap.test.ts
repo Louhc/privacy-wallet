@@ -43,14 +43,80 @@ describe('Bootstrap compatibility and capability gates (T024)', () => {
     expect(demoState.gates.importSample).toBe(true)
     expect(demoState.gates.sampleInteractionsAllowed).toBe(true)
 
-    // Native builds disable sample interactions and simulated signing even if backend advertises them.
+    // Native builds reject sample/simulated authority as incompatible with DISABLED_GATES (T138).
     const nativePolicyState = await runBootstrapCheck(client, { allowSampleInteractions: false })
-    expect(nativePolicyState.phase).toBe('ready')
+    expect(nativePolicyState.phase).toBe('incompatible')
+    expect(nativePolicyState.capabilities).toBeNull()
+    expect(nativePolicyState.gates).toBe(DISABLED_GATES)
+    expect(nativePolicyState.error).toEqual({
+      code: 'incompatible',
+      message: 'unavailable',
+      retry: 'never',
+    })
     expect(nativePolicyState.gates.sampleInteractionsAllowed).toBe(false)
     expect(nativePolicyState.gates.createSample).toBe(false)
     expect(nativePolicyState.gates.importSample).toBe(false)
     expect(nativePolicyState.gates.canSign()).toBe(false)
     expect(nativePolicyState.gates.signing).toBe('unavailable')
+  })
+
+  it('rejects every simulated or sample authority capability when allowSampleInteractions is false (T138)', async () => {
+    const protectedBaseline: Capabilities = {
+      contractVersion: '0.3.0',
+      profile: 'railgun',
+      networks: ['1001'],
+      actions: ['view', 'receive', 'shield', 'transfer', 'unshield'],
+      methods: ['broadcaster', 'selfRelay'],
+      interactions: 'protected',
+      publicSigning: 'protected',
+      privateSpending: 'protected',
+      userPreparation: false,
+      shieldPreparation: false,
+      createSample: false,
+      importSample: false,
+      createProtected: true,
+      restoreProtected: true,
+    }
+
+    const service = createMockService()
+    const client = createMockClient(service)
+
+    // Clean protected desktop service succeeds.
+    service.setCapabilities(protectedBaseline)
+    const ready = await runBootstrapCheck(client, { allowSampleInteractions: false })
+    expect(ready.phase).toBe('ready')
+    expect(ready.gates.protectedInteractionsAllowed).toBe(true)
+    expect(ready.gates.sampleInteractionsAllowed).toBe(false)
+    expect(ready.gates.canSign()).toBe(true)
+    expect(ready.gates.canSpendPrivately()).toBe(true)
+
+    const simulatedVariants: readonly { label: string; patch: Partial<Capabilities> }[] = [
+      { label: 'profile: "sample"', patch: { profile: 'sample' } },
+      { label: 'interactions: "simulated"', patch: { interactions: 'simulated' } },
+      { label: 'publicSigning: "simulated"', patch: { publicSigning: 'simulated' } },
+      { label: 'privateSpending: "simulated"', patch: { privateSpending: 'simulated' } },
+      { label: 'createSample: true', patch: { createSample: true } },
+      { label: 'importSample: true', patch: { importSample: true } },
+    ]
+
+    for (const variant of simulatedVariants) {
+      const candidate: Capabilities = { ...protectedBaseline, ...variant.patch }
+      expect(
+        evaluateCapabilityGates(candidate, { allowSampleInteractions: false }),
+        `evaluateCapabilityGates should reject ${variant.label}`,
+      ).toBe(DISABLED_GATES)
+
+      service.setCapabilities(candidate)
+      const checked = await runBootstrapCheck(client, { allowSampleInteractions: false })
+      expect(checked.phase, `runBootstrapCheck should reject ${variant.label}`).toBe('incompatible')
+      expect(checked.capabilities).toBeNull()
+      expect(checked.gates).toBe(DISABLED_GATES)
+      expect(checked.error).toEqual({
+        code: 'incompatible',
+        message: 'unavailable',
+        retry: 'never',
+      })
+    }
   })
 
   it('fails visibly on unavailable, incompatible, and malformed replies without simulated fallback', async () => {

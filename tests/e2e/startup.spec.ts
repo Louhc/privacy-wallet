@@ -136,4 +136,83 @@ test.describe('Startup compatibility and entry isolation (T013)', () => {
       await expect(navButtons.nth(i)).toBeDisabled()
     }
   })
+
+  test('native entry rejects simulated or sample service authority as incompatible without demo controls (T138)', async ({
+    context,
+  }) => {
+    const nativePage = await context.newPage()
+    await nativePage.addInitScript(() => {
+      const win = window as unknown as Record<string, unknown>
+      win['isTauri'] = true
+      win['__TAURI_INTERNALS__'] = {
+        invoke: async (cmd: string, payload: { request?: { requestId?: string; command?: string } }) => {
+          if (cmd === 'plugin:event|listen') return 1
+          if (cmd === 'plugin:event|unlisten') return undefined
+          const requestId = payload?.request?.requestId ?? 'r1'
+          if (cmd === 'get_app_health') {
+            return {
+              kind: 'success',
+              version: '0.3.0',
+              command: 'get_app_health',
+              requestId,
+              result: { status: 'ready' },
+            }
+          }
+          if (cmd === 'get_capabilities') {
+            return {
+              kind: 'success',
+              version: '0.3.0',
+              command: 'get_capabilities',
+              requestId,
+              result: {
+                contractVersion: '0.3.0',
+                profile: 'sample',
+                networks: ['1001'],
+                actions: ['view', 'receive', 'shield'],
+                methods: ['broadcaster'],
+                interactions: 'simulated',
+                publicSigning: 'simulated',
+                privateSpending: 'simulated',
+                userPreparation: false,
+                shieldPreparation: false,
+                createSample: true,
+                importSample: true,
+                createProtected: false,
+                restoreProtected: false,
+              },
+            }
+          }
+          return {
+            kind: 'failure',
+            version: '0.3.0',
+            command: payload?.request?.command ?? cmd,
+            requestId,
+            error: { code: 'unavailable', message: 'unavailable', retry: 'never' },
+          }
+        },
+        transformCallback: () => 1,
+        unregisterCallback: () => undefined,
+      }
+      win['__TAURI_EVENT_PLUGIN_INTERNALS__'] = {
+        unregisterListener: () => undefined,
+      }
+    })
+
+    const response = await nativePage.goto('/native/index.native.html')
+    expect(response?.ok()).toBe(true)
+
+    await expect(nativePage.locator('[data-bootstrap-phase="incompatible"]')).toBeVisible()
+    await expect(nativePage.locator('[data-status-kind="error"]')).toBeVisible()
+    await expect(nativePage.locator('[data-status-kind="error"]')).toContainText(/incompatible/i)
+
+    await expect(nativePage.locator('[data-demo-banner="true"]')).toHaveCount(0)
+    await expect(nativePage.getByRole('button', { name: /sample/i })).toHaveCount(0)
+
+    const navButtons = nativePage.getByRole('navigation', { name: /wallet sections/i }).getByRole('button')
+    const count = await navButtons.count()
+    expect(count).toBeGreaterThan(0)
+    for (let i = 0; i < count; i += 1) {
+      await expect(navButtons.nth(i)).toBeDisabled()
+    }
+  })
 })

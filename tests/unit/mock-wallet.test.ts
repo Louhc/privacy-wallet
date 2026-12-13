@@ -360,4 +360,119 @@ describe('Mock wallet lifecycle and session isolation (T030)', () => {
     expect(controller.getState().session.lockState).toBe('locked')
     expect(controller.getState().session.wallet?.kind).toBe('locked')
   })
+
+  it('defers markReconciled in reconcileLockState until refreshWallets and reloadSelectedWallet confirm lock state (T122)', async () => {
+    const runtime = createMockRuntime()
+    const service = createMockService({ runtime })
+    const client = createMockClient(service)
+    const writeCoordinator = createWriteCoordinator(client)
+    const lifecycle = createObservationLifecycle()
+    const cleanup = createSensitiveCleanupRegistry()
+
+    const controller = createWalletScopeController({
+      client,
+      writeCoordinator,
+      lifecycle,
+      cleanup,
+      initialChainId: '1001',
+    })
+
+    await controller.selectWallet(SAMPLE_FULL_WALLET_ID)
+    expect(controller.getState().session.lockState).toBe('unlocked')
+
+    // Trigger an ambiguous lock reply so lock_wallet remains unresolved in the coordinator
+    runtime.scheduleFault({ command: 'lock_wallet', kind: 'drop', afterAccept: true })
+    await controller.lockActiveWallet()
+
+    expect(controller.getState().lockAmbiguous).toBe(true)
+    expect(
+      writeCoordinator.listTrackedWrites().some(item => item.command === 'lock_wallet'),
+    ).toBe(true)
+
+    // 1. If list_wallets fails during reconciliation, lock_wallet MUST stay unresolved
+    runtime.scheduleFault({ command: 'list_wallets', kind: 'drop' })
+    await controller.reconcileLockState()
+    expect(
+      writeCoordinator.listTrackedWrites().some(item => item.command === 'lock_wallet'),
+    ).toBe(true)
+    expect(controller.getState().lockAmbiguous).toBe(true)
+
+    // 2. If list_wallets succeeds but get_wallet fails, lock_wallet MUST still stay unresolved
+    runtime.scheduleFault({ command: 'get_wallet', kind: 'drop' })
+    await controller.reconcileLockState()
+    expect(
+      writeCoordinator.listTrackedWrites().some(item => item.command === 'lock_wallet'),
+    ).toBe(true)
+    expect(controller.getState().lockAmbiguous).toBe(true)
+
+    // 3. Once both list_wallets and get_wallet confirm authoritative locked state, lock_wallet is marked reconciled
+    await controller.reconcileLockState()
+    expect(
+      writeCoordinator.listTrackedWrites().some(item => item.command === 'lock_wallet'),
+    ).toBe(false)
+    expect(controller.getState().lockAmbiguous).toBe(false)
+    expect(controller.getState().session.lockState).toBe('locked')
+  })
+
+  it('bounds equal-revision conflict refetch recursion in reloadSelectedWallet (T123)', async () => {
+    const runtime = createMockRuntime()
+    const service = createMockService({ runtime })
+    const baseClient = createMockClient(service)
+    let getWalletCalls = 0
+
+    // Wrap client so get_wallet returns distinct conflicting payloads at the same numeric revision on every call
+    const conflictClient: typeof baseClient = {
+      ...baseClient,
+      async getWallet(args, options) {
+        getWalletCalls += 1
+        if (getWalletCalls > 15) {
+          return {
+            ok: false,
+            command: 'get_wallet',
+            requestId: 'req-cap',
+            error: { code: 'unavailable', message: 'refresh', retry: 'readAgain' },
+          }
+        }
+        const res = await baseClient.getWallet(args, options)
+        if (!res.ok || res.result.kind !== 'unlocked') {
+          return res
+        }
+        return {
+          ...res,
+          result: {
+            ...res.result,
+            revision: '5',
+            accountId: `sample-acct-conflict-${getWalletCalls}`,
+          },
+        }
+      },
+    }
+
+    const writeCoordinator = createWriteCoordinator(conflictClient)
+    const lifecycle = createObservationLifecycle()
+    const cleanup = createSensitiveCleanupRegistry()
+
+    const controller = createWalletScopeController({
+      client: conflictClient,
+      writeCoordinator,
+      lifecycle,
+      cleanup,
+      initialChainId: '1001',
+    })
+
+    // First select loads revision '5' with ['view', 'shield']
+    await controller.selectWallet(SAMPLE_FULL_WALLET_ID)
+    expect(controller.getState().session.wallet?.revision).toBe('5')
+
+    const callsBeforeReload = getWalletCalls
+    // Reload returns conflicting payload at same revision '5' repeatedly — must terminate cleanly with bounded retries
+    const result = await controller.reloadSelectedWallet()
+    const callsDuringReload = getWalletCalls - callsBeforeReload
+
+    expect(result).toBe(false)
+    expect(callsDuringReload).toBeGreaterThan(1)
+    expect(callsDuringReload).toBeLessThanOrEqual(4)
+    expect(controller.getState().walletLoading).toBe(false)
+    expect(controller.getState().walletError?.code).toBe('conflict')
+  })
 })

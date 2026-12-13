@@ -81,11 +81,27 @@ export const DISABLED_GATES: CapabilityGates = Object.freeze({
   canPrepareShield: () => false,
 })
 
+export function hasSimulatedOrSampleAuthority(capabilities: Capabilities): boolean {
+  return (
+    capabilities.profile === 'sample' ||
+    capabilities.interactions === 'simulated' ||
+    capabilities.publicSigning === 'simulated' ||
+    capabilities.privateSpending === 'simulated' ||
+    capabilities.createSample === true ||
+    capabilities.importSample === true
+  )
+}
+
 export function evaluateCapabilityGates(
   capabilities: Capabilities | null,
   options: BootstrapOptions,
 ): CapabilityGates {
   if (!capabilities || capabilities.contractVersion !== CONTRACT_VERSION) {
+    return DISABLED_GATES
+  }
+
+  const allowSample = options.allowSampleInteractions === true
+  if (!allowSample && hasSimulatedOrSampleAuthority(capabilities)) {
     return DISABLED_GATES
   }
 
@@ -96,7 +112,6 @@ export function evaluateCapabilityGates(
   const actionSet = new Set<Action>(actions)
   const methodSet = new Set<Method>(methods)
 
-  const allowSample = options.allowSampleInteractions === true
   const sampleMode = allowSample && capabilities.interactions === 'simulated'
   const protectedMode = !allowSample && capabilities.interactions === 'protected'
   const signing: Capabilities['publicSigning'] =
@@ -215,6 +230,16 @@ export async function runBootstrapCheck(
   }
 
   if (caps.result.contractVersion !== CONTRACT_VERSION) {
+    return {
+      phase: 'incompatible',
+      capabilities: null,
+      gates: DISABLED_GATES,
+      error: { code: 'incompatible', message: 'unavailable', retry: 'never' },
+      checkedCount,
+    }
+  }
+
+  if (options.allowSampleInteractions !== true && hasSimulatedOrSampleAuthority(caps.result)) {
     return {
       phase: 'incompatible',
       capabilities: null,

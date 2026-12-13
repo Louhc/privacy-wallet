@@ -107,9 +107,10 @@ test.describe('User Story 1 - Open and protect a wallet (T032)', () => {
     await page.getByRole('button', { name: /sample-wallet-a/i }).click()
     await expect(page.getByText(`sample-priv-${sentinel}`)).toBeVisible()
 
-    const draftInput = page.getByLabel(/rehearsal draft note/i)
-    await draftInput.fill(sentinel)
-    await expect(draftInput).toHaveValue(sentinel)
+    await expect(page.getByLabel(/rehearsal draft note/i)).toHaveCount(0)
+    const amountInput = page.getByLabel(/^amount$/i)
+    await amountInput.fill(sentinel)
+    await expect(amountInput).toHaveValue(sentinel)
 
     // Trigger an error containing sentinel in malformed reply, verify sentinel never leaks into UI errors
     await page.evaluate(s => {
@@ -124,19 +125,23 @@ test.describe('User Story 1 - Open and protect a wallet (T032)', () => {
     await page.getByRole('button', { name: /refresh permissions/i }).click()
     await expect(page.locator('[data-error-code="invalid"]')).toBeVisible()
 
-    // Manual lock hides private address and clears draft immediately
+    // Manual lock hides private address and clears form immediately
     await page.getByRole('button', { name: /^lock wallet$/i }).click()
     await expect(page.getByRole('button', { name: /unlock sample wallet/i })).toBeVisible()
     await expect(page.locator('body')).not.toContainText(sentinel)
 
-    // Unlock via keyboard retrieves current state without restoring old draft
+    // Unlock via keyboard retrieves current state without restoring old form input
     await page.getByRole('button', { name: /unlock sample wallet/i }).focus()
     await page.keyboard.press('Enter')
     await expect(page.getByText(`sample-priv-${sentinel}`)).toBeVisible()
-    await expect(page.getByLabel(/rehearsal draft note/i)).toHaveValue('')
+    await expect(page.getByLabel(/^amount$/i)).toHaveValue('')
 
-    // 6. Service-clock timed auto-lock hides private data immediately and blocks continuation
-    await page.getByLabel(/rehearsal draft note/i).fill(sentinel)
+    // 6. Service-clock timed auto-lock hides real Contact form draft immediately and blocks continuation
+    await page.getByRole('button', { name: 'Contacts' }).click()
+    await page.getByRole('button', { name: /create contact/i }).click()
+    const contactLabel = page.getByLabel(/contact label/i)
+    await contactLabel.fill(sentinel)
+    await expect(contactLabel).toHaveValue(sentinel)
     await page.evaluate(() => {
       const hook = (window as unknown as { __PW_DEMO_RUNTIME__?: DemoRuntimeHook })
         .__PW_DEMO_RUNTIME__
@@ -145,6 +150,7 @@ test.describe('User Story 1 - Open and protect a wallet (T032)', () => {
     await expect(page.getByRole('button', { name: /unlock sample wallet/i })).toBeVisible()
     await expect(page.locator('body')).not.toContainText(sentinel)
     await expect(page.getByRole('button', { name: 'Payments' })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'Contacts' })).toBeDisabled()
 
     // 7. Scan storage, diagnostics, events, progress, and console for the sentinel
     const storageDump = await page.evaluate(async () => {

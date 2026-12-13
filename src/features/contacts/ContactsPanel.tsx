@@ -7,6 +7,7 @@ import type {
   WriteCoordinator,
 } from '../../backend/client'
 import { formatSafeErrorForDisplay } from '../../session/privacy'
+import { compareRevisions } from '../../session/records'
 import { ReviewDialog } from '../../ui/ReviewDialog'
 import { StatusView } from '../../ui/StatusView'
 import { ContactForm, type ContactEditableValues } from './ContactForm'
@@ -20,6 +21,27 @@ export interface ContactsPanelProps {
 }
 
 type EditorState = { readonly mode: 'create' } | { readonly mode: 'edit'; readonly contact: Contact }
+
+function mergeContactsByRevision(
+  existing: readonly Contact[],
+  incoming: readonly Contact[],
+): Contact[] {
+  const result = [...existing]
+  const indexById = new Map<Id, number>()
+  for (let i = 0; i < result.length; i++) {
+    indexById.set(result[i]!.contactId, i)
+  }
+  for (const contact of incoming) {
+    const existingIndex = indexById.get(contact.contactId)
+    if (existingIndex === undefined) {
+      indexById.set(contact.contactId, result.length)
+      result.push(contact)
+    } else if (compareRevisions(contact.revision, result[existingIndex]!.revision) >= 0) {
+      result[existingIndex] = contact
+    }
+  }
+  return result
+}
 
 export function ContactsPanel({
   client,
@@ -150,11 +172,21 @@ export function ContactsPanel({
           <h2 className="pw-panel-title">Wallet contacts</h2>
           <p className="pw-hint">Contacts belong only to this wallet. Selecting one copies a compatible address into a payment draft.</p>
         </div>
-        <button type="button" className="pw-button pw-button-primary" onClick={() => {
-          setError(null)
-          setConflict(false)
-          setEditor({ mode: 'create' })
-        }}>Create contact</button>
+        <div className="pw-actions pw-actions-inline">
+          <button
+            type="button"
+            className="pw-button"
+            disabled={status === 'loading'}
+            onClick={() => void load()}
+          >
+            Refresh contacts
+          </button>
+          <button type="button" className="pw-button pw-button-primary" onClick={() => {
+            setError(null)
+            setConflict(false)
+            setEditor({ mode: 'create' })
+          }}>Create contact</button>
+        </div>
       </div>
       {status === 'loading' && contacts.length === 0 ? (
         <StatusView kind="loading" title="Loading contacts" description="Reading this wallet’s contacts from the service." />
@@ -204,9 +236,10 @@ export function ContactsPanel({
           const reply = await client.listContacts({ context: { walletId }, page: { limit: 20, cursor: nextCursor } })
           if (!reply.ok) {
             setError(reply.error)
+            setNextCursor(undefined)
             return
           }
-          setContacts(current => [...current, ...reply.result.items])
+          setContacts(current => mergeContactsByRevision(current, reply.result.items))
           setNextCursor(reply.result.nextCursor)
         }}>Load more contacts</button>
       ) : null}

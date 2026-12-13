@@ -340,6 +340,7 @@ export function Activity({
       setOperationsCursor(reply.result.page.nextCursor)
     } else if (!reply.ok) {
       setOperationsError(reply.error)
+      setOperationsCursor(undefined)
     }
   }
 
@@ -359,6 +360,7 @@ export function Activity({
       setTransactionsCursor(reply.result.nextCursor)
     } else {
       setTransactionsError(reply.error)
+      setTransactionsCursor(undefined)
     }
   }
 

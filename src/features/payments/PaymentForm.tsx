@@ -109,19 +109,43 @@ export function PaymentForm({
   const [amount, setAmount] = useState('')
   const [destinationValue, setDestinationValue] = useState('')
   const [destinationApplicability, setDestinationApplicability] = useState<'universal' | 'restricted'>('universal')
-  const [submission, setSubmission] = useState<SubmissionSelection>(() => ({
-    method: preferredMethod && networkStatus.methods.includes(preferredMethod) && gates.canUseMethod(preferredMethod)
-      ? preferredMethod
-      : networkStatus.methods.includes('broadcaster')
-        ? 'broadcaster'
-        : networkStatus.methods[0] ?? 'broadcaster',
-    ...(networkStatus.feeAssets[0] !== undefined ? { feeAssetId: networkStatus.feeAssets[0] } : {}),
-    ...(account?.kind === 'linked' ? { accountId: account.accountId } : {}),
-  }))
+  const [submission, setSubmission] = useState<SubmissionSelection>(() => {
+    const initialMethod: Method =
+      preferredMethod && networkStatus.methods.includes(preferredMethod) && gates.canUseMethod(preferredMethod)
+        ? preferredMethod
+        : networkStatus.methods.includes('broadcaster')
+          ? 'broadcaster'
+          : networkStatus.methods[0] ?? 'broadcaster'
+    return initialMethod === 'broadcaster'
+      ? {
+          method: 'broadcaster',
+          ...(networkStatus.feeAssets[0] !== undefined ? { feeAssetId: networkStatus.feeAssets[0] } : {}),
+        }
+      : {
+          method: 'selfRelay',
+          ...(account?.kind === 'linked' ? { accountId: account.accountId } : {}),
+        }
+  })
   const [senderVisibility, setSenderVisibility] = useState<SenderVisibility>(
     () => networkStatus.senderVisibility?.[0] ?? 'hidden',
   )
   const [submissionBlocked, setSubmissionBlocked] = useState(true)
+  const linkedAccountId = account?.kind === 'linked' ? account.accountId : undefined
+
+  useEffect(() => {
+    if (submission.method !== 'selfRelay') return
+    if (submission.accountId === linkedAccountId) return
+    onEdit?.()
+    setSubmission(current => {
+      if (current.method !== 'selfRelay' || current.accountId === linkedAccountId) {
+        return current
+      }
+      return {
+        method: 'selfRelay',
+        ...(linkedAccountId !== undefined ? { accountId: linkedAccountId } : {}),
+      }
+    })
+  }, [submission.method, submission.accountId, linkedAccountId, onEdit])
 
   useEffect(() => {
     if (!selectedDestination) return
@@ -219,6 +243,7 @@ export function PaymentForm({
       reasons.push('The linked public payer has no gas available for Self-Relay.')
     } else if (
       account?.kind !== 'linked' ||
+      submission.accountId !== account.accountId ||
       publicBalances.accountId !== account.accountId ||
       publicBalances.scope.chainId !== network.chainId
     ) {

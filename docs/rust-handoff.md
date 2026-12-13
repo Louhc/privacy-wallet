@@ -727,3 +727,221 @@ and shared frontend modules.
   mappings and interactive WebView2 launch were Not Run because no Rust or shell files changed.
   Every real native contact/settings handler beyond the two unavailable compatibility probes
   remains unverified. Real service, cryptography and on-chain evidence remain Out of Scope.
+
+
+## 2026-12-13 — Phase 10 full IPC 0.3.0 handoff review and FR-016–024 matrix (T112)
+
+**Interface changes**: None. The generated command reference block above matches the migrated
+IPC `0.3.0` schema (`specs/001-privacy-wallet-frontend/contracts/ipc-schema.json`) and
+inventory (`specs/001-privacy-wallet-frontend/backend-functions.md`) across all **38 commands**
+(**20 reads** and **18 keyed writes**) with zero drift (`npm run contracts:check` and
+`npm run test:contract` passed). Convergence fixes T122–T124 changed client session/UI
+behavior only (deferring lock-write reconciliation until authoritative lock confirmation,
+bounding equal-revision conflict refetch recursion, and removing the unspecified rehearsal
+draft input) and changed no wire schema, Rust `serde` type, shell probe, or capability grant.
+
+### 1. Command-by-command obligation and verification review (38 commands)
+
+Every native handler in `src-tauri/` other than the two `unavailable` compatibility probes
+(`get_app_health`, `get_capabilities`) is **Unimplemented / Unverified** in the shipped shell;
+even the two probes remain **Unverified for live service execution** until an approved Rust
+Core service replaces them. Every write command requires an envelope `idempotencyKey`, atomic
+service-owned receipt storage, identical-replay result return with current delivery `requestId`,
+and `conflict` on changed payload. Every command may return `Failure` with a closed `SafeError`
+(`code`, `message`, `retry`) containing zero secrets or private payloads.
+
+| Access | Command | Outcomes & progress | Authorization / capability / ownership / precision / expiry / listener obligations | Native shell status |
+| --- | --- | --- | --- | --- |
+| Read | `get_app_health` | `Success({ status: ready \| unavailable })` or `Failure` | Exact `0.3.0` version match; must report `unavailable` until real Rust Core is ready; never trigger demo fallback. | Probe returns `unavailable`; live service **Unverified** |
+| Read | `get_capabilities` | `Success(Capabilities)` or `Failure` | Declares `contractVersion`, `profile` (`railgun` vs `sample`), `networks`, `actions`, `methods`, `interactions`, `publicSigning`, `privateSpending`, and conditional features (`userPreparation`, `shieldPreparation`, `createProtected`, `restoreProtected`, `selectAccount`, `senderVisibility`). Desktop must reject simulated authority; linked public signer never implies private spending. | Probe returns `unavailable`; live service **Unverified** |
+| Read | `list_networks` | `Success(Page<Network>)` or `Failure` | Bounded `page.limit` 1..50, opaque cursor bound to caller/command/scope/filter/order. Return only supported networks. | **Unimplemented / Unverified** |
+| Read | `get_network_status` | `Success(NetworkStatus)` (`available: true \| false`) or `Failure` | Distinguish unsupported chain (`unsupported`) vs unreachable (`available: false`). Available branch provides `deploymentId`, `protocolVersion`, distinct `gasAsset`, optional `shieldSpender` (chain-bound), `proofResources`, `methods`, `feeAssets`, optional `senderVisibility`, and `limits`. Missing spender disables allowance/Shield only; never blocks gas reads or self-relay. Emit `network` refresh after config/deployment changes. | **Unimplemented / Unverified** |
+| Read | `list_assets` | `Success(Page<Asset>)` or `Failure` | Reject unsupported chains; scope by `chainId` and `contract` address (supporting equal symbols across contracts); supply canonical `decimals` string (desktop UI enforces 0–18 before scaling; never infer missing precision). | **Unimplemented / Unverified** |
+| Read | `list_wallets` | `Success(Page<WalletSummary>)` or `Failure` | Caller-scoped, bounded page; omit private details while locked (`walletId`, `locked`, `revision` only). | **Unimplemented / Unverified** |
+| Write | `create_wallet` | `Success(Onboarded)` (`completed \| pending \| interrupted \| declined`) or `Failure` | Mode-enforced `setup`: `sample` rejected in desktop mode; `protected` (`purpose: createWallet`, `walletType: full`) requires `createProtected`. Never pass recovery phrases or keys over IPC. Emit `wallet` refresh on commit. | **Unimplemented / Unverified** |
+| Write | `import_wallet` | `Success(Onboarded)` or `Failure` | Mode-enforced `importChoice`: `sample` demo-only; `protected` (`purpose: restoreWallet`, `walletType: full \| viewOnly`) requires `restoreProtected`. Optional `scanOrigin` must bind to supported `chainId` with canonical `height`. Emit `wallet` refresh on commit. | **Unimplemented / Unverified** |
+| Read | `get_wallet` | `Success(Wallet)` (`locked \| unlocked`) or `Failure` | Caller/wallet ownership check. Locked snapshot minimized to `{ kind, walletId, revision }`. Unlocked returns authoritative `allowed` actions, `walletType` (informational only), universal/restricted receive `addresses`, optional `accountId`, and monotonic numeric `revision`. | **Unimplemented / Unverified** |
+| Write | `unlock_wallet` | `Success(Wallet)` or `Failure` | Mode-enforced `unlockInteraction` (`sample` vs `protected` `purpose: unlockWallet`). Declined/interrupted unlock keeps wallet locked and never echoes credentials. Emit `wallet` refresh on commit. | **Unimplemented / Unverified** |
+| Write | `lock_wallet` | `Success({ kind: 'locked', walletId, revision })` or `Failure` | Caller/wallet ownership check; advance numeric `revision`; cancel no active broadcast; service-clock auto-lock must also enforce lock independently and emit `wallet` refresh. | **Unimplemented / Unverified** |
+| Read | `get_public_account` | `Success(Account)` (`linked \| absent`) or `Failure` | Scope (`walletId`, `chainId`) + unlocked + `view` checks. Reports `accountId`, chain-bound `address`, `signerAvailable`, and `shieldPreparation` (`notRequired \| required \| ready`). Never infer private spend permission from `signerAvailable`. | **Unimplemented / Unverified** |
+| Write | `select_public_account` | `Success(Account)` or `Failure` | Requires `selectAccount` capability/permission and unlocked wallet. Supports `protected` (`purpose: selectAccount`), demo `sample`, and `disconnect`. Commit invalidates prior payer-bound consent and emits `wallet` / `balances` refresh. | **Unimplemented / Unverified** |
+| Read | `get_public_balances` | `Success(PublicBalances)` or `Failure` | Scope + linked `accountId` + chain checks. Returns distinct native `gas` and ERC-20 `tokens` balances in canonical base-unit strings. Include `allowance` only when `spender` is supplied and matches current chain/network configuration; omitted `spender` never implies zero allowance. | **Unimplemented / Unverified** |
+| Read | `get_private_balances` | `Success(PrivateBalances)` or `Failure` | Requires unlocked wallet + `view`. Disjoint non-overlapping buckets (`spendable`, `incoming`, `pendingDeposit`, `reserved`, `ineligible`), `eligibilityStatus`, and explanatory `eligibility` per-reason entries (`shieldPending`, `shieldBlocked`, `proofSubmitted`, `missingInternalProof`, `missingExternalProof`, `unknown`) that never add to totals. Exclude spent inputs. | **Unimplemented / Unverified** |
+| Write | `start_sync` | `Success(Sync)` + optional `Channel` progress or `Failure` | Requires `sync` permission, supported chain, and requested `action` (`scan \| refreshEligibility \| retryProofs`) in `supportedActions`. Return safe `unavailableReason` when blocked. Accepted request never implies readiness. Emit `sync` / `balances` refresh on state changes. | **Unimplemented / Unverified** |
+| Read | `get_sync_status` | `Success(Sync)` or `Failure` | Scope + `view`. Separates scan heights/stage from `eligibilityStage` (`ready \| checking \| degraded \| unavailable`), `supportedActions`, `canRetry`, optional `unavailableReason`, UTC `updatedAt`, and `revision`. | **Unimplemented / Unverified** |
+| Read | `get_artifact_status` | `Success(Artifact)` or `Failure` | Scoped `resourceRef` (`scope`, `resourceId`, `version`). Only `stage: verified` enables proving; download alone is insufficient. | **Unimplemented / Unverified** |
+| Write | `ensure_artifacts` | `Success(Artifact)` + optional `Channel` progress or `Failure` | Conditional on `userPreparation`. Scoped to wallet/chain/resource/version; emit advisory ordered progress frames; commit verified stage and emit `artifacts` refresh. | **Unimplemented / Unverified** |
+| Write | `prepare_shield` | `Success(ShieldPreparation)` or `Failure` | Conditional on `shieldPreparation` when `Account.shieldPreparation === 'required'`. Purpose-bound `protected` (`purpose: prepareShield`) or demo `sample`. Never exposes Shield secret or authorizes a deposit. | **Unimplemented / Unverified** |
+| Read | `estimate_operation` | `Success(Quote)` or `Failure` | Validates permissions, readiness, address encoding/kind/chain applicability, asset contract, balances, deployment, and any required Shield preparation. Binds `deploymentId`, `intent`, `amountMode`, `beneficiary`, `senderVisibility`, `broadcaster`, `gasTerms`, itemized `fees` (with `payer`, `treatment`, optional `maxValue` and `recipient`), per-source `debits`, optional `expectedChange`/`estimatedHolds`, `net`, optional `approval`, required `resources`, and UTC `expiresAt`. Pure read: zero reservations or side effects. | **Unimplemented / Unverified** |
+| Write | `create_operation` | `Success(Operation)` or `Failure` | Revalidates exact `intent` + `confirmedQuote` binding, deployment, spender, unexpired `expiresAt`, permissions, readiness, balances, and verified common + quote-specific resources. Atomically persists receipt and initial operation snapshot (zero initial transactions). Rejects expired (`expired`) or changed (`changed`) quotes. Emit `operations` refresh after commit. | **Unimplemented / Unverified** |
+| Write | `approve_operation_token` | `Success(Operation)` or `Failure` | Shield only when `approveToken` is in `allowedNext`. Mode-enforced `approvalConsent` (`protected` `purpose: approveToken` or demo `sample`). Rechecks chain, account, asset, current spender, exact units, and expiry. Records separate `approval` transaction; deposit remains blocked until confirmed approval plus refreshed sufficient allowance for the same spender. | **Unimplemented / Unverified** |
+| Write | `start_proving` | `Success(Operation)` + optional `Channel` progress or `Failure` | Offered only after `authorization.privateSpend === 'granted'`. Atomically reserves complete eligible private inputs (including fee inputs) without exposing note identities; rechecks eligibility, resources, deployment, terms, and expiry. Emits advisory ordered progress frames; detaching observer never cancels proving. | **Unimplemented / Unverified** |
+| Write | `authorize_operation` | `Success(Operation)` or `Failure` | Mode-enforced `authorizationInteraction` with explicit `purpose` matching `authorization.nextPurpose` (`privateSpend` before proving; separate `publicSign` for Shield deposit or `selfRelay` broadcast). Broadcaster never requests `publicSign`; view-only wallet never receives `privateSpend`. | **Unimplemented / Unverified** |
+| Write | `submit_operation` | `Success(Operation)` + optional `Channel` progress or `Failure` | Rechecks quote binding, deployment, expiry, permissions, readiness, holds, required authorizations, and (for Shield) refreshed sufficient spender allowance. Records distinct transaction(s). Third-party Shield debits payer only without leaking recipient private balance/eligibility. Uncertain broadcast transitions to `uncertain` and retains all holds. | **Unimplemented / Unverified** |
+| Write | `cancel_operation` | `Success(Operation)` or `Failure` | Allowed only when `cancel` is in `allowedNext`. Releases whole-input holds only after Rust Core confirms work stopped without broadcast. Rejects cancellation when broadcast is uncertain or already attempted. | **Unimplemented / Unverified** |
+| Read | `list_operations` | `Success(Lookup)` (`page \| found \| unresolved \| notAccepted`) or `Failure` | Strictly matches result branch to `filters.kind` (`browse` -> `page`; `creationKey` / `recoveryRef` -> `found \| unresolved \| notAccepted`, enforcing `limit = 1` and omitted `cursor`). Denies cross-wallet/cross-caller references. Returns `notAccepted` only on durable definitive rejection. | **Unimplemented / Unverified** |
+| Read | `get_operation` | `Success(Operation)` or `Failure` | Caller/wallet ownership check. Authoritative snapshot for resume, expiry review, reversal superseding prior completion, and reservation reconciliation. | **Unimplemented / Unverified** |
+| Read | `list_transactions` | `Success(Page<Transaction>)` or `Failure` | Scoped, bounded page with optional `operationId` filter. Includes both `local` and `scanned` (`receive`, `change`) records without inventing `operationId`. Preserves originals alongside replacements and newer reversals; deduplicates self-Shield via `attributionId`. | **Unimplemented / Unverified** |
+| Read | `get_transaction` | `Success(Transaction)` or `Failure` | Caller/wallet ownership check. Reflects authoritative `state` (`pending`, `included`, `confirmed`, `replaced`, `dropped`, `failed`, `reversed`, `unknown`), optional `hash`/`confirmations`/`replacementId`, and monotonic `revision`. | **Unimplemented / Unverified** |
+| Read | `list_pending_requests` | `Success(Page<PendingRequest>)` or `Failure` | Cold-restart rediscovery without saved client keys. Minimal caller-bound `onboarding` context allowed pre-unlock; `wallet` context requires unlocked wallet authentication. Returns opaque `recoveryRef`, `state`, `blockedScope` (including pre-ID holds), `nextAction`, and optional `resultRef`; never echoes `idempotencyKey` or private payloads. | **Unimplemented / Unverified** |
+| Read | `list_contacts` | `Success(Page<Contact>)` or `Failure` | Caller/wallet ownership, unlocked state, and `contacts` permission. Bounded opaque pagination. Preserves public, universal private, and restricted private destination tagging. | **Unimplemented / Unverified** |
+| Write | `create_contact` | `Success(Contact)` or `Failure` | Validates nonblank label, address encoding, chain support, and unique typed destinations without interchanging address kinds. Emit `contacts` refresh on commit. | **Unimplemented / Unverified** |
+| Write | `update_contact` | `Success(Contact)` or `Failure` | Full replacement requiring current numeric `revision`; returns `conflict` on stale revision and preserves confirmed record. Must never mutate already reviewed payment intents or quotes. | **Unimplemented / Unverified** |
+| Write | `delete_contact` | `Success({ contactId, deleted })` or `Failure` | Requires `context.expectedRevision`; returns `conflict` on stale revision; never reports deletion on uncertain outcome. Must never mutate reviewed payment destinations. | **Unimplemented / Unverified** |
+| Read | `get_settings` | `Success(Settings)` or `Failure` | Caller/wallet ownership, unlocked state, and `settings` permission. Returns confirmed `network`, `autoLockSeconds`, optional `preferredMethod`, and `revision`. | **Unimplemented / Unverified** |
+| Write | `update_settings` | `Success(Settings)` or `Failure` | Full replacement requiring current `revision`; validates supported available network/method and positive canonical decimal `autoLockSeconds`; clears `preferredMethod` when omitted; preserves last confirmed settings on rejection. Settings never grant authority. | **Unimplemented / Unverified** |
+
+### 2. Cross-cutting Rust Core obligations summary
+
+- **Authorization purposes & capabilities**: Separate `privateSpend` (must precede `start_proving`),
+  `publicSign` (Shield deposit / `selfRelay` broadcast only; never requested for Broadcaster),
+  `approveToken`, `prepareShield`, `selectAccount`, `createWallet`, `restoreWallet`, and
+  `unlockWallet`. Every sensitive command independently re-verifies caller, unlocked state,
+  wallet-specific `allowed` actions, and global capabilities.
+- **Recovery, durability & idempotency**: Rust Core durably stores write receipts and pre-ID
+  pending requests across restarts, commits state transitions before emitting `wallet-refresh`
+  events, denies cross-wallet/cross-caller `recoveryRef` queries, and returns `notAccepted`
+  only when late acceptance is impossible.
+- **Precision & accounting**: All monetary base units, revisions, heights, and lock durations
+  are canonical unsigned decimal strings. Desktop UI rejects precision outside 0–18 before
+  scaling. Private balances are strictly disjoint; whole eligible inputs (including fee inputs)
+  are reserved atomically; change outputs are never counted as income and stay unspendable
+  until eligible.
+- **Expiry & material changes**: Quote expiry or changes to deployment, spender, broadcaster,
+  fee recipient/asset, gas ceiling, payer, beneficiary, or sender visibility halt pre-submission
+  advancement, invalidate consent, require confirmed cancellation before replacement, and
+  preserve prior approvals for fresh allowance checks.
+- **Listeners, progress & privacy**: Progress channels are advisory and sequence-ordered only
+  within the active channel; listener disposal never cancels backend work. `wallet-refresh`
+  events carry topic names only (zero addresses, keys, amounts, or references).
+
+### 3. Requirements traceability matrix (FR-016–FR-024)
+
+| Requirement | IPC `0.3.0` messages | Frontend UI & session paths | Rust contract fixtures & shell checks | Desktop & browser scenarios |
+| --- | --- | --- | --- | --- |
+| **FR-016** Versioned contract & unchanged production handoff | All 38 commands, `Version = "0.3.0"`, `SafeError`, `Channel`, `Refresh` (`contracts/ipc-schema.json`) | `src/backend/client.ts`, `src/backend/validation.ts`, `src/backend/native/client.ts`, `src/app/native.tsx`, `scripts/check-release-isolation.mjs` | `src-tauri/src/contract.rs`, `src-tauri/tests/contract_fixtures.rs` (`accepted_corpus_passes_schema_serde_and_exact_json_roundtrip`, `rejected_corpus_fails_schema_and_structural_cases_fail_serde`), `tests/contract/{schema,adapters}.test.ts` | `tests/e2e/startup.spec.ts`, `tests/shell/native-smoke.test.ts`; Phase 12 `SC-009` frozen-bundle dual-profile replay (T135–T137, pending) |
+| **FR-017** Protected onboarding, restore, unlock, account selection & signer separation | `get_capabilities`, `create_wallet`, `import_wallet`, `unlock_wallet`, `lock_wallet`, `get_public_account`, `select_public_account` | `src/app/bootstrap.ts`, `src/session/wallet-scope.ts`, `src/features/onboarding/{ProtectedOnboarding,LockControls,PublicAccountControl,WalletSwitcher}.tsx` | `tests/contract/fixtures/messages.json` (protected vs sample variants, cross-mode denials, secret-field rejection) + `src-tauri/tests/contract_fixtures.rs` | `tests/component/wallet-lifecycle.test.tsx`, `tests/e2e/native-lifecycle.spec.ts`, `tests/e2e/us1-wallet.spec.ts`; Phase 12 `SC-010` (pending) |
+| **FR-018** Private receiving & universal/restricted/public addressing | `get_wallet`, `list_contacts`, `create_contact`, `update_contact`, `delete_contact`, `estimate_operation` (`Public`, `Private` with `universal \| restricted`) | `src/features/onboarding/ReceiveAddresses.tsx`, `src/features/contacts/{ContactsPanel,ContactForm,ContactPicker}.tsx`, `src/features/payments/{ShieldForm,PaymentForm}.tsx` | `tests/contract/fixtures/messages.json` (universal/restricted private & public destinations, malformed & wrong-chain rejection) + `src-tauri/tests/contract_fixtures.rs` | `tests/e2e/native-lifecycle.spec.ts`, `tests/e2e/us4-payments.spec.ts`, `tests/e2e/us6-contacts-preferences.spec.ts`, `tests/unit/contacts-settings.test.ts`; Phase 12 `SC-010` (pending) |
+| **FR-019** Scan progress, proof resources & PPOI eligibility separation | `get_private_balances` (`eligibilityStatus`, `eligibility[]`), `get_sync_status`, `start_sync`, `get_artifact_status`, `ensure_artifacts` | `src/features/holdings/{HoldingsDashboard,ReadinessPanel,ReadinessGate}.tsx`, `src/session/discovery.ts` | `tests/contract/fixtures/messages.json` (all 6 `EligibilityReason` values, `SyncAction`, `UnavailableRetryReason`) + `src-tauri/tests/contract_fixtures.rs` | `tests/unit/holdings.test.ts`, `tests/component/holdings.test.tsx`, `tests/e2e/us2-holdings.spec.ts`; Phase 12 `SC-011` (pending) |
+| **FR-020** Shield payer vs recipient attribution & protected preparation | `get_public_account`, `prepare_shield`, `estimate_operation` (`beneficiary`), `create_operation`, `approve_operation_token`, `submit_operation`, `list_transactions` (`attributionId`) | `src/features/payments/{ShieldForm,ShieldFlow,PaymentReview,ExecutionControls}.tsx` | `tests/contract/fixtures/messages.json` (`prepare_shield`, `ShieldPreparation`, `beneficiary: self \| thirdParty`, `attributionId`) + `src-tauri/tests/contract_fixtures.rs` | `tests/unit/shield.test.ts`, `tests/component/shield.test.tsx`, `tests/e2e/us3-shield.spec.ts`; Phase 12 `SC-011` (pending) |
+| **FR-021** Exact multi-asset fees, payer debits, gas ceilings & sender visibility | `get_network_status` (`gasAsset`, `feeAssets`, `senderVisibility`, `limits`), `estimate_operation` (`Quote`, `QuoteFee`, `SourceDebit`, `BroadcasterTerms`, `GasTerms`), `create_operation` | `src/features/payments/{SubmissionMethod,PaymentForm,PaymentReview,PaymentFlow,useQuote}.tsx` | `tests/contract/fixtures/messages.json` (`QuoteFee` with `payer`/`treatment`/`maxValue`/`recipient`, `SourceDebit`, `SenderVisibility`) + `src-tauri/tests/contract_fixtures.rs` | `tests/unit/execution.test.ts`, `tests/component/{payment-shared,payment-review}.test.tsx`, `tests/e2e/us4-payments.spec.ts`; Phase 12 `SC-012` (pending) |
+| **FR-022** Atomic whole-input holds & ordered spending authorization before proof | `authorize_operation` (`privateSpend` vs `publicSign`), `start_proving`, `submit_operation`, `cancel_operation`, `get_operation` (`Operation.reserved`, `expectedChange`, `authorization`) | `src/features/payments/{ExecutionControls,ProofProgress,PaymentFlow}.tsx`, `src/features/activity/OperationDetails.tsx` | `tests/contract/fixtures/messages.json` (`OperationAuthorization`, `OperationAuthPurpose`, `start_proving`, `reserved`/`expectedChange`) + `src-tauri/tests/contract_fixtures.rs` | `tests/unit/private-spend.test.ts`, `tests/component/payment-review.test.tsx`, `tests/e2e/us4-payments.spec.ts`; Phase 12 `SC-011` & `SC-012` (pending) |
+| **FR-023** Scanned receipts, change vs income, reversals & cold-restart recovery | `list_transactions`, `get_transaction` (`source: scanned`, `role: receive \| change`, `state: reversed`), `list_pending_requests`, `list_operations` (`filters.kind = recoveryRef \| creationKey`), `get_operation` | `src/features/activity/{Activity,ActivityList,OperationDetails,useOperationProgress}.tsx`, `src/session/{recovery,wallet-scope,refresh}.ts`, `src/backend/write-coordinator.ts` | `tests/contract/fixtures/messages.json` (`PendingRequest`, `BlockedScope`, `recoveryRef` lookup, scanned `Transaction` without `operationId`) + `src-tauri/tests/contract_fixtures.rs` | `tests/unit/{reconciliation,recovery}.test.ts`, `tests/component/activity.test.tsx`, `tests/e2e/{us5-recovery,native-recovery}.spec.ts`; Phase 12 `SC-013` (pending) |
+| **FR-024** Service-driven configuration, refresh invalidation & fail-closed gating | `get_app_health`, `get_capabilities`, `list_networks`, `get_network_status`, `list_assets`, `get_settings`, `update_settings`, `Refresh` (`wallet-refresh`) | `src/app/bootstrap.ts`, `src/session/{discovery,preferences,reducer,records,wallet-scope}.ts`, `src/features/preferences/PreferencesForm.tsx` | `tests/contract/fixtures/messages.json` (`deploymentId`, omitted `shieldSpender`, `Refresh` topics, version/config rejection) + `src-tauri/tests/contract_fixtures.rs` | `tests/unit/discovery.test.ts`, `tests/unit/session-bootstrap.test.ts`, `tests/e2e/{accessibility,pagination,privacy,us2-holdings,us6-contacts-preferences}.spec.ts`; Phase 12 `SC-009` (pending) |
+
+
+## 2026-12-13 — Phase 10 pre-freeze verification checkpoint (T113)
+
+**Interface changes**: None. IPC `0.3.0`, the generated 38-command reference block, both
+adapters, Rust `serde` mappings, shell probes (`get_app_health`, `get_capabilities`), and
+main-window capability grants remain unchanged.
+
+- **Demo & browser verification**: **Pass** — `npm run build:demo`, `npm run build`,
+  `npm run check:release-isolation` (49 native source modules, 3 native / 3 demo bundle files,
+  zero mock/debug/eval/crossover leaks), `npm test` (28 Vitest files), `npm run test:setup`
+  (8/8), and `npm run test:e2e` (56/56 across 1280×800 and 800×600, including all six stories,
+  accessibility, 51-record pagination, and privacy sentinel scans).
+- **Contract verification**: **Pass** — `npm run contracts:check` (0 drift),
+  `npm run test:contract` (38 signatures, 20 reads, 18 writes, 8 drift mutations, 2 generator
+  checks), and `tests/contract/{schema,adapters}.test.ts`.
+- **Rust mappings verification**: **Pass** — `rustc 1.100.1` (`x86_64-pc-windows-msvc`),
+  `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, and
+  `cargo test --locked` (2 lib probe/navigation tests + 2 `contract_fixtures` round-trip/rejection
+  tests).
+- **Desktop shell verification**: **Pass** — `npm run tauri -- build --no-bundle` produced
+  `src-tauri/target/release/privacy-wallet.exe`, and `npm run test:shell`
+  (`tests/shell/native-smoke.test.ts`) verified Windows WebView2 `158.0.4370.61`, release/debug
+  launch smoke checks, strict CSP, least-privilege main-window capabilities, blocked external
+  navigation/popups, and missing/unavailable/incompatible/malformed native replies with zero
+  demo controls.
+- **Unverified / Out of Scope**: **Out of Scope** for live wallet service execution (36/38
+  handlers unimplemented; 2 probes return `unavailable` only), cryptography, and on-chain
+  operations. Phase 12 (`T135–T137`: unchanged production bundle freeze/verify and `SC-009`–`SC-013`
+  dual-profile acceptance) remains open.
+
+
+
+## 2026-12-13 — Phase 13 convergence fixes (T138, T142–T145)
+
+**Interface changes**: None. IPC `0.3.0`, the generated 38-command reference block, both
+adapters, Rust `serde` mappings, shell probes (`get_app_health`, `get_capabilities`), and
+main-window capability grants remain unchanged.
+
+**Frontend behavior updates within existing IPC `0.3.0` obligations**:
+- Desktop bootstrap (`src/app/bootstrap.ts`, T138) now fails closed (`phase: "incompatible"`,
+  `DISABLED_GATES`) whenever a service advertises simulated or sample authority
+  (`profile: "sample"`, `interactions: "simulated"`, `publicSigning: "simulated"`,
+  `privateSpending: "simulated"`, `createSample`, or `importSample`) in native desktop mode.
+- Shield destination entry (`ShieldForm.tsx`, `ShieldFlow.tsx`, `ContactPicker.tsx`, T142),
+  native gas/token identity rendering (`HoldingsDashboard.tsx`, T143), Self-Relay payer
+  binding (`PaymentForm.tsx`, T144), and chain-scoped contact editing (`ContactForm.tsx`,
+  T145) now conform strictly to existing IPC `0.3.0` message shapes without schema changes.
+
+- **Demo & browser verification**: **Pass** — `npm run lint`, `npm run typecheck`,
+  `npm run test:setup` (8/8), `npm test` (28 files), `npm run build:demo`, `npm run build`,
+  `npm run check:release-isolation`, and `npm run test:e2e` (58/58 across 1280×800 and 800×600).
+- **Contract verification**: **Pass** — `npm run contracts:check` (0 drift) and
+  `tests/contract/{schema,adapters}.test.ts`.
+- **Desktop shell verification**: **Pass** — `npm run test:shell` (`tests/shell/native-smoke.test.ts`
+  including T138 simulated-authority rejection, Rust `--lib` probe/navigation checks, and WebView2 smoke).
+- **Rust mappings verification**: **Not Run** (no schema or Rust source changes since T113).
+- **Real service / Cryptography / On-chain**: **Out of Scope**. Phase 12/13 freeze and
+  dual-profile unchanged-bundle acceptance (`T135–T137`, `T139–T141`) remain open.
+
+
+
+## 2026-12-13 — Phase 13 final frozen production artifact and Rust handoff (T139–T141)
+
+**Interface changes**: None. IPC `0.3.0`, the generated 38-command reference block above, both adapters, Rust `serde` mappings, the two `unavailable` shell probes (`get_app_health`, `get_capabilities`), strict CSP, navigation/new-window denial guards, and main-window capability grants remain unchanged. Added `src-tauri/tauri.frozen.conf.json` (`build.beforeBuildCommand: ""`) and `scripts/check-native-compatibility.mjs` solely to freeze, verify, and package the exact unchanged production frontend artifact without rebuilding assets or weakening shell safeguards.
+
+### Frozen production artifact for Rust Core integration
+
+A conforming Rust Core implementation for `001-privacy-wallet-frontend` must bind directly to IPC `0.3.0` and reuse this exact verified frontend artifact without editing, regenerating, or rebuilding frontend assets:
+
+- **Retained release artifact directory (outside source tree)**: `D:\workspace\privacy-wallet-release-artifacts\001-privacy-wallet-frontend-0.3.0\` (`bundle/` + `manifest.json`)
+- **Immutable artifact ID**: `privacy-wallet-native-ipc-0.3.0-4f710e27f572`
+- **IPC contract version**: `0.3.0`
+- **Schema SHA-256** (`specs/001-privacy-wallet-frontend/contracts/ipc-schema.json`): `91c3c70338fa191a52aebdbc91b00967365388ace26e776592aebaff27a93e3e`
+- **Bundle root digest**: `c444f15349c6659225ba879e62a6535dff006ecd7889b97e1ee431de3798b2a4`
+- **File digests**:
+  - `assets/index-CWYdJaoL.css` (11,753 bytes): `7f8f39e852441613966e20a113f8b767fc6ffcac073dca1c12ee69bd78ec81c0`
+  - `assets/index.native-Cs-LnM98.js` (896,283 bytes): `dc9d9df63f43e3f79d1d06c2a6a316345615d58bc4921d2c2042c471c73b9664`
+  - `index.native.html` (566 bytes): `3615e7e16154c4bd65a0cf09fad3e5d8f8b2bb7b7dd319488390a177f618b86a`
+- **Re-verification and frozen packaging commands** (neither runs a frontend build):
+  - `npm run acceptance:native -- --verify`
+  - `npm run package:frozen`
+
+### Verification status by category (`quickstart.md` §§1–5)
+
+- **Contract (`SC-008`)**: **Pass** — `check-contract.ps1`, `npm run contracts:check` (0 drift), `npm run test:contract`, and `tests/contract/{schema,adapters}.test.ts` (38 commands: 20 reads, 18 keyed writes).
+- **Rust mappings (`src-tauri/`)**: **Pass** — `rustc 1.100.1` (`x86_64-pc-windows-msvc`), `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` (2 lib probe/navigation tests + 2 `contract_fixtures` round-trip/rejection tests).
+- **Demo & unit/component verification**: **Pass** — `npm run lint`, `npm run typecheck`, `npm run test:setup` (14/14 including tamper-detection tests), `npm test` (28 files), `npm run build:demo`, `npm run build`, `npm run check:release-isolation`, and `npm run test:e2e` (74/74 across 1280×800 and 800×600).
+- **Unchanged production frontend transport replay (`SC-009`–`SC-013`)**: **Pass** — `acceptance:native -- --freeze` and `acceptance:native -- --verify` both passed **16/16** (Profile A: 6/6, Profile B + eligibility + cold restart + negative controls + incompatible-fixture detection: 10/10; `desktop`: 8/8, `compact`: 8/8; 0 skipped) with identical file digests before, between, and after runs.
+- **Desktop shell & frozen packaging**: **Pass** — `npm run tauri -- build --no-bundle`, `npm run test:shell` (Windows WebView2 smoke), and `npm run package:frozen` built `src-tauri/target/release/privacy-wallet.exe` from the retained artifact without running `beforeBuildCommand`, verified manifest hashes before and after packaging, preserved CSP/navigation/capability guards, and launched cleanly without a service.
+- **Real service / Cryptography / On-chain**: **Out of Scope** — browser transport replay establishes frontend compatibility only. All 36 non-probe native handlers remain unimplemented and all 38 live service handlers remain unverified until an approved Rust Core service is integrated and re-tested against this frozen artifact.
+
+
+
+## 2026-12-13 — Phase 12 final unchanged-bundle acceptance confirmation (T135–T137)
+
+**Interface changes**: None. No wire schema (`IPC 0.3.0`), generated reference/validator, frontend source file, adapter, Rust `serde` mapping, shell probe command, CSP, navigation guard, or capability grant changed. Only `tests/e2e/native-railgun.spec.ts` was extended to close remaining T135 coverage gaps (keyboard contact deletion, protocol/same-asset fee and gas-ceiling assertions, declined `privateSpend` before proving, compact viewport propagation on cold restart, and unknown capability action rejection), confirming the exact same deterministic native production artifact without frontend edits or rebuilds.
+
+- **Retained release artifact directory**: `D:\workspace\privacy-wallet-release-artifacts\001-privacy-wallet-frontend-0.3.0\` (`bundle/` + `manifest.json`, `frozenAt: 2026-12-13T12:55:55.009Z`)
+- **Immutable artifact ID**: `privacy-wallet-native-ipc-0.3.0-4f710e27f572`
+- **Schema SHA-256** (`specs/001-privacy-wallet-frontend/contracts/ipc-schema.json`, IPC `0.3.0`): `91c3c70338fa191a52aebdbc91b00967365388ace26e776592aebaff27a93e3e`
+- **Bundle root digest**: `c444f15349c6659225ba879e62a6535dff006ecd7889b97e1ee431de3798b2a4`
+  - `assets/index-CWYdJaoL.css` (11,753 bytes): `7f8f39e852441613966e20a113f8b767fc6ffcac073dca1c12ee69bd78ec81c0`
+  - `assets/index.native-Cs-LnM98.js` (896,283 bytes): `dc9d9df63f43e3f79d1d06c2a6a316345615d58bc4921d2c2042c471c73b9664`
+  - `index.native.html` (566 bytes): `3615e7e16154c4bd65a0cf09fad3e5d8f8b2bb7b7dd319488390a177f618b86a`
+- **Verification & frozen packaging commands** (neither runs a frontend build):
+  - `npm run acceptance:native -- --verify`
+  - `npm run package:frozen`
+
+### Phase 12 verification status by category
+
+- **Contract (`SC-008`)**: **Pass** — `check-contract.ps1` (38 signatures, 20 reads, 18 writes, 8 drift mutations), `npm run contracts:check` (0 drift), `npm run test:contract`, and `tests/contract/{schema,adapters}.test.ts`.
+- **Rust mappings (`src-tauri/`)**: **Pass** — `rustc 1.100.1` (`x86_64-pc-windows-msvc`), `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` (2 lib + 2 `contract_fixtures` tests).
+- **Demo, static & unit/component**: **Pass** — `npm run lint` (0 warnings), `npm run typecheck`, `npm run test:setup` (14/14 including tamper-detection tests), `npm test` (28 files), `npm run build:demo`, `npm run build`, `npm run check:release-isolation`, and `npm run test:e2e` (74/74 across `1280×800` and `800×600`).
+- **Unchanged production frontend transport replay (`SC-009`–`SC-013`)**: **Pass** — `acceptance:native -- --freeze` and `acceptance:native -- --verify` passed **16/16** (Profile A: 6/6, Profile B + negative controls + incompatible fixture: 10/10; `desktop`: 8/8, `compact`: 8/8; 0 skipped) with identical file digests before, between, and after runs.
+- **Desktop shell & frozen packaging**: **Pass** — `npm run tauri -- build --no-bundle`, `npm run test:shell` (Windows WebView2 smoke), and `npm run package:frozen` (`launchChecked=true`, manifest unchanged before/after packaging, `dist/native` untouched).
+- **Real service / Cryptography / On-chain**: **Out of Scope** — browser transport replay establishes frontend compatibility only; all 36 non-probe native handlers remain unimplemented and all 38 live handlers remain unverified until Rust Core integration repeats the applicable journeys against this retained artifact.

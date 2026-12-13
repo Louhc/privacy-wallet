@@ -24,6 +24,7 @@ import type { DiscoveredAsset } from '../../session/discovery'
 import { formatSafeErrorForDisplay } from '../../session/privacy'
 import { canonicalValueEqual } from '../../session/records'
 import { createPaymentRecovery } from '../../session/recovery'
+import { ContactPicker } from '../contacts/ContactPicker'
 import { ExecutionControls } from './ExecutionControls'
 import { OperationStatus } from './OperationStatus'
 import { PaymentReview } from './PaymentReview'
@@ -101,6 +102,7 @@ export function ShieldFlow({
 }: ShieldFlowProps) {
   const approvalConsentId = useId()
   const [draft, setDraft] = useState<ShieldDraft | null>(null)
+  const [selectedContactDestination, setSelectedContactDestination] = useState<Private | null>(null)
   const [account, setAccount] = useState<Account | null>(null)
   const [publicBalances, setPublicBalances] = useState<PublicBalances | null>(null)
   const [publicBalancesError, setPublicBalancesError] = useState<SafeError | null>(null)
@@ -246,6 +248,15 @@ export function ShieldFlow({
   }
   if (!gates.canPerformAction('approve')) {
     approvalReasons.push('Current service capabilities do not support a token approval.')
+  }
+
+  function editShield(): void {
+    setDraft(null)
+    setReviewConsent(false)
+    setApprovalConsent(false)
+    setNotice(null)
+    setSelectedContactDestination(null)
+    quoteHook.invalidate()
   }
 
   async function requestEstimate(): Promise<void> {
@@ -420,6 +431,20 @@ export function ShieldFlow({
         </section>
       ) : null}
 
+      {permissions.has('contacts') && gates.canPerformAction('contacts') ? (
+        <ContactPicker
+          client={client}
+          walletId={scope.walletId}
+          chainId={scope.chainId}
+          kind="shield"
+          onSelect={destination => {
+            if (destination.kind !== 'private') return
+            editShield()
+            setSelectedContactDestination(structuredClone(destination))
+          }}
+        />
+      ) : null}
+
       <ShieldForm
         assets={assets}
         gasAsset={gasAsset}
@@ -429,8 +454,10 @@ export function ShieldFlow({
         publicBalancesError={publicBalancesError}
         spender={spender}
         walletAddresses={walletAddresses}
+        selectedDestination={selectedContactDestination}
         permissions={permissions}
         gates={gates}
+        onEdit={editShield}
         onSubmit={next => {
           setDraft(next)
           setReviewConsent(false)

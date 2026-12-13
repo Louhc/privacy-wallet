@@ -147,11 +147,13 @@ import {
   type ApprovalOutcome,
 } from './shield'
 import {
+  createOperationRecord,
   getOperationScope,
   toOperationSnapshot,
   type MockOperationRecord,
 } from './operations'
 import {
+  createQuoteRecord,
   defaultBroadcasterConfig,
   getQuoteFromStore,
   storeQuoteInStore,
@@ -1181,6 +1183,61 @@ export class MockWalletService {
       }
     }
     return reversed
+  }
+
+  invalidateCursors(): void {
+    this.cursors.clear()
+  }
+
+  seedCompletedOperations(scope: Scope, count: number): number {
+    const existing = this.listOperationRecords(scope).length
+    const needed = Math.max(0, count - existing)
+    const nowMs = this.runtime.nowMs()
+    const status = this.networks.get(scope.chainId)?.status
+    const commonProofResources = status?.available ? status.proofResources : []
+    for (let i = 1; i <= needed; i++) {
+      const idNum = String(existing + i).padStart(3, '0')
+      const quoteId = `quote-page-${scope.walletId}-${idNum}`
+      const operationId = `op-page-${scope.walletId}-${idNum}`
+      const built = createQuoteRecord({
+        quoteId,
+        intent: {
+          kind: 'transfer',
+          scope: { walletId: scope.walletId, chainId: scope.chainId },
+          assetId: 'asset-susd',
+          units: String(1_000_000 + i),
+          destination: {
+            kind: 'private',
+            applicability: 'universal',
+            value: `0zk1sample-page-${idNum}`,
+          },
+          method: 'broadcaster',
+          feeAssetId: 'asset-susd',
+        },
+        nowMs: nowMs - i * 1000,
+        commonProofResources,
+      })
+      if ('code' in built) {
+        throw new Error(`Failed seeding quote ${quoteId}: ${built.code}`)
+      }
+      storeQuoteInStore(this.quoteStore, built)
+      const record = createOperationRecord({
+        operationId,
+        quote: built.quote,
+        nowUtc: new Date(nowMs - i * 1000).toISOString(),
+        state: 'completed',
+        allowedNext: [],
+        authorization: {
+          privateSpend: 'granted',
+          publicSign: 'notRequired',
+        },
+        reserved: [],
+        transactionIds: [],
+      })
+      this.operations.set(record.operationId, record)
+    }
+    this.runtime.emitRefresh('operations')
+    return this.listOperationRecords(scope).length
   }
 
   reset(): void {

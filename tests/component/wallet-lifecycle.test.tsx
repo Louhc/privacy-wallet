@@ -212,10 +212,11 @@ describe('Wallet lifecycle components (T031)', () => {
       expect(screen.getByText('sample-priv-addr-a')).toBeInTheDocument()
     })
 
-    // Enter a distinctive fictitious sentinel in the session draft form
-    const draftInput = screen.getByLabelText(/rehearsal draft note/i)
-    await user.type(draftInput, sentinel)
-    expect(draftInput).toHaveValue(sentinel)
+    // Confirm unspecified rehearsal draft input is removed (T124); use real holdings amount input
+    expect(screen.queryByLabelText(/rehearsal draft note/i)).toBeNull()
+    const amountInput = await screen.findByLabelText(/^amount$/i)
+    await user.type(amountInput, sentinel)
+    expect(amountInput).toHaveValue(sentinel)
 
     // Trigger a malformed/transport error on lock -> must stay masked, require fresh read, and never leak sentinel
     runtime.scheduleFault({
@@ -238,11 +239,11 @@ describe('Wallet lifecycle components (T031)', () => {
     await waitFor(() => {
       expect(screen.getByText('sample-priv-addr-a')).toBeInTheDocument()
     })
-    // Draft was cleared on lock and NOT restored!
-    expect(screen.getByLabelText(/rehearsal draft note/i)).toHaveValue('')
+    // Real form input was cleared on lock and NOT restored!
+    expect(await screen.findByLabelText(/^amount$/i)).toHaveValue('')
 
-    // Confirmed manual lock and sample unlock
-    await user.type(screen.getByLabelText(/rehearsal draft note/i), sentinel)
+    // Confirmed manual lock and sample unlock also clear real form input
+    await user.type(screen.getByLabelText(/^amount$/i), sentinel)
     await user.click(screen.getByRole('button', { name: /^lock wallet$/i }))
 
     await waitFor(() => {
@@ -255,8 +256,8 @@ describe('Wallet lifecycle components (T031)', () => {
     await waitFor(() => {
       expect(screen.getByText('sample-priv-addr-a')).toBeInTheDocument()
     })
-    // Fresh unlock state never restores prior form draft
-    expect(screen.getByLabelText(/rehearsal draft note/i)).toHaveValue('')
+    // Fresh unlock state never restores prior form input
+    expect(await screen.findByLabelText(/^amount$/i)).toHaveValue('')
     expect(document.body.textContent ?? '').not.toContain(sentinel)
   })
 
@@ -326,6 +327,22 @@ describe('Wallet lifecycle components (T031)', () => {
       screen.getByRole('heading', { name: /incompatible wallet service/i }),
     ).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /sample/i })).toBeNull()
+  })
+
+  it('rejects simulated or sample authority in desktop mode as incompatible with zero working actions (T138)', async () => {
+    const sampleService = createMockService()
+    renderProtectedApp(createMockClient(sampleService))
+
+    await waitFor(() => {
+      expect(document.querySelector('[data-bootstrap-phase="incompatible"]')).not.toBeNull()
+    })
+    expect(screen.getByTestId('native-unavailable')).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: /incompatible wallet service/i }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /sample/i })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Overview' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Payments' })).toBeDisabled()
   })
 })
 

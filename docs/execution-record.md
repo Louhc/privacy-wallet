@@ -616,3 +616,188 @@ no schema, generated file, native adapter, Rust source or shell capability grant
 T096–T106 are complete and marked `[X]` in `tasks.md`. Phase 9 is complete. Cross-story
 accessibility/pagination/privacy, release/shell checks, convergence and unchanged-bundle acceptance
 remain open in Phases 10–12.
+
+
+
+## 2026-12-13 — Phase 10 cross-story polish, release isolation, shell smoke, handoff review, and T122–T124 convergence fixes (T107–T113, T122–T124)
+
+Windows 11 x64, WebView2 `158.0.4370.61`, Node `v24.21.0`, npm `11.19.0`, PowerShell `7.7.1`,
+Rust `1.100.1` (`x86_64-pc-windows-msvc` via rustup proxies prepended to `PATH`), Vitest `4.1.11`,
+and Playwright Chromium `1.65.1`. Executed only the requested IDs `T107–T113` and `T122–T124`
+(leaving `T114–T121` and Phase 12 `T135–T137` open). The requirements checklist passed 16/16.
+No wire schema, generated contract file, native adapter, Rust `serde` type, shell probe, or
+capability grant changed.
+
+| Scope | Outcome | Evidence |
+| --- | --- | --- |
+| T122–T123 pre-implementation TDD red state | Failed (expected TDD red) | Added unit tests in `tests/unit/mock-wallet.test.ts` verifying deferred lock-write reconciliation and bounded equal-revision conflict refetch recursion; `npm test -- tests/unit/mock-wallet.test.ts` exited 1 before editing `src/session/wallet-scope.ts`. |
+| T122–T124 convergence fixes | Pass | Deferred `writeCoordinator.markReconciled` in `src/session/wallet-scope.ts` (`reconcileLockState`) until both `refreshWallets()` and `reloadSelectedWalletInternal()` confirm the authoritative lock state; added `MAX_CONFLICT_REFETCH_RETRIES = 2` guard returning a safe `conflict` error on repeated equal-revision conflicts; removed the unspecified "Rehearsal draft note" input from `src/features/onboarding/WalletSwitcher.tsx` (updating `src/app/App.tsx`, `tests/component/wallet-lifecycle.test.tsx`, and `tests/e2e/us1-wallet.spec.ts` to verify lock-clears-form behavior against real holdings and contact forms). |
+| T110 production release isolation | Pass | Implemented `scripts/check-release-isolation.mjs` (`npm run check:release-isolation`) and `tests/setup/release-isolation.test.mjs`. Verified 49 reachable native source modules and 3 native / 3 demo built bundle files with zero mock adapters/fixtures, debug controls, native fallback, dynamic evaluation, or demo/native output crossover. Negative setup tests confirm rejection of injected leaks. |
+| T107–T109 cross-story E2E suites (demo + native unavailable) | Pass | Added `tests/e2e/accessibility.spec.ts` (keyboard navigation, visible focus, dialog focus trap/return, scroll access, and loading/empty/unavailable/disabled/locked/error states across stories 1–6), `tests/e2e/pagination.spec.ts` (51-record contacts, operations, and scanned transactions pagination, duplicate/missing-item checks, stale-cursor error and recovery in `ContactsPanel.tsx` and `Activity.tsx`/`ActivityList.tsx`, and wallet-switch isolation), and `tests/e2e/privacy.spec.ts` (cross-story fictitious-sentinel scans across DOM, storage, diagnostics, console, errors, events, progress, and session close with disabled traces/screenshots/video). |
+| T111 Windows WebView2 shell smoke checks | Pass | Added `tests/shell/native-smoke.test.ts` and `vitest.shell.config.ts` (`npm run test:shell`). Verified `tauri.conf.json`, strict CSP, least-privilege `capabilities/main.json`, `build.rs`/`lib.rs` command registration and blocked external navigation/popups (`cargo test --locked --manifest-path src-tauri/Cargo.toml --lib`), missing/unavailable/incompatible/malformed native bootstrap states with zero demo controls, WebView2 runtime `158.0.4370.61`, and clean non-crashing launches of both `src-tauri/target/release/privacy-wallet.exe` and `vite --mode native` + `src-tauri/target/debug/privacy-wallet.exe`. |
+| T112 migrated IPC 0.3.0 handoff review | Pass | Verified zero drift between the generated 38-command reference and `specs/001-privacy-wallet-frontend/backend-functions.md` (`npm run contracts:check`, `npm run test:contract`) and appended the command-by-command obligation review and `FR-016`–`FR-024` traceability matrix to `docs/rust-handoff.md`. |
+| Pre-freeze static, setup, and contract checks (quickstart §1–§2) | Pass | `npm run contracts:check` (0 drift), `npm run lint` (0 warnings), `npm run typecheck` (0 errors), `npm run test:setup` (8/8), and `npm run test:contract` (38 signatures, 20 reads, 18 writes, 8 drift mutations, 2 generator checks) all passed. |
+| Full Vitest suite (unit, component, contract) | Pass | `npm test` passed all 28 files with 0 unhandled errors. |
+| Rust mappings and shell crate verification (quickstart §2) | Pass | With `rustc 1.100.1` (`x86_64-pc-windows-msvc`), `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check`, `cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings`, `cargo test --locked --manifest-path src-tauri/Cargo.toml` (2 lib tests + 2 `contract_fixtures` tests), and `npm run tauri -- build --no-bundle` (`src-tauri/target/release/privacy-wallet.exe`) all passed. |
+| Frontend builds and full E2E regression (quickstart §2–§3) | Pass | `npm run build:demo` (`dist/demo/`, 87 modules) and `npm run build` (`dist/native/`, 65 modules) passed (existing Vite >500 kB chunk advisory). `npm run check:release-isolation` passed. `npm run test:e2e` passed **56/56** across 1280×800 (`desktop`) and 800×600 (`compact`), covering all six independent demo stories plus startup, native lifecycle, native recovery, accessibility, 51-record pagination, and privacy sentinel scans. |
+| Desktop shell smoke (quickstart §4) | Pass | `npm run test:shell` passed `tests/shell/native-smoke.test.ts` on Windows x64 with WebView2 `158.0.4370.61` (automated launch & process-liveness smoke check plus Rust navigation/probe tests and native bootstrap checks; no manual interactive GUI click-through recorded). |
+| Real service | Out of Scope | Only the fictitious in-memory mock service, independent native IPC test responders, and the two `unavailable` Rust shell probes were exercised. All 38 live native wallet handlers remain unverified. |
+| Cryptography | Out of Scope | No real custody, key handling, signing, PPOI proof generation, or zero-knowledge proving occurred. |
+| On-chain | Out of Scope | No RPC, broadcast, settlement, or real funds were used. |
+
+**Outstanding work / gaps**:
+- Convergence verification prompts `T114–T121` were outside this requested range and remain open in `tasks.md`.
+- Phase 12 (`T135–T137`: unchanged production bundle freeze/verify manifest, dual-profile `SC-009`–`SC-013` replay, and `package:frozen` desktop packaging without rebuilding frontend assets) remains mandatory before final acceptance.
+- All 36 non-probe native wallet commands in `src-tauri/` remain unimplemented, and all 38 live service handlers remain unverified pending backend integration.
+
+`T107–T113` and `T122–T124` are complete and marked `[X]` in `tasks.md`. Phase 10 is complete.
+
+
+
+## 2026-12-13 — Phase 13 convergence fixes (T138, T142–T145)
+
+Windows 11 x64, Node `v24.21.0`, npm `11.19.0`, Vitest `4.1.11`, and Playwright Chromium `1.65.1`.
+Executed only the requested Phase 13 IDs `T138` and `T142–T145` (leaving `T114–T121`, `T135–T137`,
+and `T139–T141` untouched). The requirements checklist passed 16/16. Every task followed TDD:
+failing unit/component/E2E tests were written first, confirmed failing before edits, and verified
+passing afterwards. No IPC wire schema, generated contract file, native adapter, Rust `serde`
+mapping, shell command, or capability grant changed.
+
+| Scope | Outcome | Evidence |
+| --- | --- | --- |
+| T138, T142–T145 pre-implementation TDD red states | Failed (expected TDD red) | Confirmed failures before implementation via `npm test -- tests/unit/session-bootstrap.test.ts tests/component/wallet-lifecycle.test.tsx` (T138), `npm test -- tests/component/shield.test.tsx` (T142), `npm test -- tests/component/holdings.test.tsx` (T143), `npm test -- tests/component/payment-review.test.tsx` (T144), and `npm test -- tests/component/contacts-settings.test.tsx` (T145). |
+| T138 native simulated-authority rejection | Pass | Added `hasSimulatedOrSampleAuthority` in `src/app/bootstrap.ts`; both `evaluateCapabilityGates` and `runBootstrapCheck` now reject `profile: "sample"`, `interactions: "simulated"`, `publicSigning: "simulated"`, `privateSpending: "simulated"`, `createSample: true`, or `importSample: true` when `allowSampleInteractions` is `false`, returning `phase: "incompatible"`, `capabilities: null`, and `DISABLED_GATES`. Verified in `tests/unit/session-bootstrap.test.ts`, `tests/component/wallet-lifecycle.test.tsx`, `tests/shell/native-smoke.test.ts`, and `tests/e2e/startup.spec.ts` (both viewports). Updated `tests/component/shield.test.tsx` T134 protected fixture to set `profile: "railgun"`. |
+| T142 Shield manual private scope and contact picker | Pass | Added universal vs. chain-restricted applicability selection for manual private destinations in `src/features/payments/ShieldForm.tsx`, extended `src/features/contacts/ContactPicker.tsx` to accept `kind="shield"` (filtering to compatible private destinations), and integrated capability-gated `<ContactPicker>` in `src/features/payments/ShieldFlow.tsx` preserving immutable copied destinations on contact edit/delete. Verified in `tests/component/shield.test.tsx`. |
+| T143 native gas formatting & equal-symbol token identity | Pass | Updated `src/features/holdings/HoldingsDashboard.tsx` to format native gas balances via `discovery.status.gasAsset` (validating 0–18 decimals before scaling and falling back safely on unsupported decimals) and display `assetId` and contract address alongside `symbol` in public and private holdings tables. Verified in `tests/component/holdings.test.tsx`. |
+| T144 Self-Relay `accountId` synchronization | Pass | Synchronized `submission.accountId` in `src/features/payments/PaymentForm.tsx` when `method === "selfRelay"` as the linked public `account` resolves asynchronously, changes, or disconnects (invoking `onEdit` to invalidate active quotes/consent on payer change and enforcing explicit `accountId` match before review). Verified in `tests/component/payment-review.test.tsx`. |
+| T145 chain-scoped `ContactForm` edits | Pass | Scoped edited public and restricted private destination fields in `src/features/contacts/ContactForm.tsx` to the active `chainId` while preserving destinations belonging to other networks (and any additional entries) untouched across edits and `chainId` switches. Verified in `tests/component/contacts-settings.test.tsx`. |
+| Static, setup, and contract drift checks | Pass | `npm run lint` (0 warnings), `npm run typecheck` (0 errors), `npm run test:setup` (8/8), and `npm run contracts:check` (0 drift) all passed. |
+| Full Vitest suite (unit, component, contract) | Pass | `npm test` passed all 28 test files with 0 unhandled errors. |
+| Production builds & release isolation | Pass | `npm run build:demo` (`dist/demo/`, 87 modules), `npm run build` (`dist/native/`, 65 modules), and `npm run check:release-isolation` (49 native source modules, 3 native / 3 demo bundle files) passed. |
+| Browser E2E regression (demo + native transport) | Pass | `npm run test:e2e` passed **58/58** across 1280×800 (`desktop`) and 800×600 (`compact`), including the new T138 simulated-authority native negative-control check in `tests/e2e/startup.spec.ts`. |
+| Desktop shell smoke | Pass | `npm run test:shell` passed `tests/shell/native-smoke.test.ts` (including the new T138 simulated-authority native bootstrap check, Rust lib probe/navigation test, and Windows WebView2 launch smoke). |
+| Rust mappings (`src-tauri` full suite) | Not Run | No IPC schema, generated type, or Rust source changed in `T138` or `T142–T145` (`cargo test --lib` ran inside `test:shell`; full `cargo clippy` / `contract_fixtures` unchanged since T113). |
+| Real service | Out of Scope | Only the fictitious in-memory mock service, independent native IPC test responders, and existing unavailable shell probes were exercised. |
+| Cryptography | Out of Scope | No real custody, key handling, signing, PPOI proof generation, or zero-knowledge proving occurred. |
+| On-chain | Out of Scope | No RPC, broadcast, settlement, or real funds were used. |
+
+**Outstanding work / gaps**:
+- Convergence prompts `T114–T121` and final unchanged-production-bundle acceptance tasks `T135–T137` / `T139–T141` remain open in `tasks.md`.
+
+`T138` and `T142–T145` are complete and marked `[X]` in `tasks.md`. Phase 13 remains open pending `T139–T141`.
+
+
+
+## 2026-12-13 — Phase 13 unchanged production bundle acceptance and freeze (T139–T141)
+
+Windows 11 x64, Node `v24.21.0`, npm `11.19.0`, PowerShell `7.7.1`, Rust `rustc 1.100.1` (`x86_64-pc-windows-msvc`), Vitest `4.1.11`, and Playwright Chromium `1.65.1`.
+Executed the requested Phase 13 IDs `T139–T141` (leaving `T114–T121` and `T135–T137` untouched per scope rules). The specification quality checklist passed 16/16. No IPC `0.3.0` wire schema, generated message/validator, Rust `serde` mapping, shell probe command, or main-window capability grant changed.
+
+### Frozen production release artifact
+
+- **Artifact directory (outside source tree)**: `D:\workspace\privacy-wallet-release-artifacts\001-privacy-wallet-frontend-0.3.0\` (`bundle/` + `manifest.json`)
+- **Immutable artifact ID**: `privacy-wallet-native-ipc-0.3.0-4f710e27f572`
+- **Contract version**: `0.3.0`
+- **Schema path & SHA-256**: `specs/001-privacy-wallet-frontend/contracts/ipc-schema.json` · `91c3c70338fa191a52aebdbc91b00967365388ace26e776592aebaff27a93e3e`
+- **Bundle root digest (sorted paths + SHA-256)**: `c444f15349c6659225ba879e62a6535dff006ecd7889b97e1ee431de3798b2a4`
+- **Frozen timestamp (UTC)**: `2026-12-13T12:43:06.351Z`
+
+| Relative path | Bytes | SHA-256 |
+| --- | --- | --- |
+| `assets/index-CWYdJaoL.css` | 11,753 | `7f8f39e852441613966e20a113f8b767fc6ffcac073dca1c12ee69bd78ec81c0` |
+| `assets/index.native-Cs-LnM98.js` | 896,283 | `dc9d9df63f43e3f79d1d06c2a6a316345615d58bc4921d2c2042c471c73b9664` |
+| `index.native.html` | 566 | `3615e7e16154c4bd65a0cf09fad3e5d8f8b2bb7b7dd319488390a177f618b86a` |
+
+### Separated verification evidence (`quickstart.md` §§1–5)
+
+| Scope | Outcome | Evidence |
+| --- | --- | --- |
+| Contract (`quickstart.md` §§1–2) | Pass | `pwsh -NoProfile -File ./specs/001-privacy-wallet-frontend/contracts/check-contract.ps1` (38 signatures, 20 reads, 18 writes, 8 drift mutations), `npm run contracts:check` (0 drift), `npm run test:contract` (38 signatures + 2 generator tests), and `tests/contract/{schema,adapters}.test.ts`. |
+| Static, setup & tamper-detection checks | Pass | `npm run lint` (0 warnings, 0 errors), `npm run typecheck` (0 errors), `npm run test:setup` (14/14 passing, including `tests/setup/native-compatibility.test.mjs` proving failure on changed/added/missing bundle files, schema/version mismatch, skipped profile/path, mock leaks, and weakened frozen Tauri config), and `npm run check:release-isolation` (49 native source modules, 3 native / 3 demo bundle files, zero leaks). |
+| Unit & component suite (Vitest) | Pass | `npm test` passed all 28 test files with 0 unhandled errors. |
+| Rust mappings (`src-tauri/`) | Pass | `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check`, `cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings`, and `cargo test --locked --manifest-path src-tauri/Cargo.toml` (2 lib probe/navigation tests + 2 `contract_fixtures` round-trip/rejection tests). |
+| Production builds & offline demo E2E | Pass | `npm run build:demo` (`dist/demo/`, 87 modules), `npm run build` (`dist/native/`, 65 modules), and `npm run test:e2e` passed **74/74** across 1280×800 (`desktop`) and 800×600 (`compact`), including all six demo stories, accessibility, pagination, privacy sentinel scans, and native transport suites. |
+| Unchanged native bundle freeze & replay (`SC-009`–`SC-013`) | Pass | `npm run acceptance:native -- --freeze` and `npm run acceptance:native -- --verify` verified the identical 3-file native bundle before, between, and after Profile A (`6/6`) and Profile B + negative controls (`10/10`) across both `desktop` (`8/8`) and `compact` (`8/8`) viewports (**16/16 passed, 0 failed, 0 skipped**) without rebuilding frontend assets. |
+| Desktop shell build, frozen packaging & WebView2 smoke | Pass | `npm run tauri -- build --no-bundle`, `npm run test:shell` (`tests/shell/native-smoke.test.ts` on Windows WebView2), and `npm run package:frozen` (packaged `src-tauri/target/release/privacy-wallet.exe` directly from the retained external bundle via `src-tauri/tauri.frozen.conf.json` skipping `beforeBuildCommand`, verified manifest before and after packaging, confirmed `dist/native` untouched, and verified unavailable shell launch cleanly without a service). |
+| Real service | Out of Scope | Only the fictitious in-memory mock service, independent external native transport responders, and the two existing `unavailable` compatibility probes were exercised. |
+| Cryptography | Out of Scope | No real key storage, signing, PPOI proof generation, or zero-knowledge proving occurred. |
+| On-chain | Out of Scope | No RPC calls, broadcast, settlement, or real funds were used. |
+
+### `SC-009`–`SC-013` coverage matrix (unchanged native bundle)
+
+| Criterion | Coverage in `tests/e2e/native-railgun.spec.ts` | Profile A (desktop / compact) | Profile B (desktop / compact) | Outcome |
+| --- | --- | --- | --- | --- |
+| **SC-009** Unchanged dual-profile production interface | Same 3-file `dist/native/` bundle verified via SHA-256 before, between, and after Profile A (`chain 11155111`, `AUSD`/`AWETH`/`AETH`, full access) and Profile B (`chain 42161`, equal-symbol `USDC` contracts, `FEEB` fee token, `circuit-b:2.1.0`, view-only + no-signer broadcaster) with zero rebuilds or edits | 3/3 · 3/3 | 5/5 · 5/5 | Pass |
+| **SC-010** Protected lifecycle, receive, addressing & view-only denial | Protected create/resume, full & view-only restore, account choice, lock/unlock, universal/restricted receive copy, malformed/wrong-kind/wrong-chain rejection, view-only private spend denial with public signer, zero secret inputs or sample actions | 1/1 · 1/1 | 2/2 · 2/2 | Pass |
+| **SC-011** Eligibility reasons, self vs third-party Shield & single-input hold | All 6 FR-019 reasons (`shieldPending`, `shieldBlocked`, `proofSubmitted`, `missingInternalProof`, `missingExternalProof`, `unknown`), `unavailable` eligibility, omitted spender with gas formatted, self & third-party Shield attribution, 10-unit single input paying 3 blocking competing 1-unit spend and unavailable 7-unit change | 2/2 · 2/2 | 1/1 · 1/1 | Pass |
+| **SC-012** Exact fees, debits, visibility, expiry & authorization order | Same-token & different-token (`FEEB`) broadcaster fees, insufficient fee token denial with zero `start_proving`, changed sender visibility / changed broadcaster fee recipient / expired quote consent invalidation, `privateSpend` before `start_proving`, zero `publicSign` for broadcaster, separate `publicSign` for `selfRelay` | 1/1 · 1/1 | 1/1 · 1/1 | Pass |
+| **SC-013** Cold restart rediscovery, scanned receipts & reversal | Discarded `BrowserContext`, protected unlock, automatic `list_pending_requests` rediscovery, pre-ID hold blocking writes, `recoveryRef` reconciliation without `create_operation` replay, independent scanned `receive` and `change` (not income), live `wallet-refresh` reversal updating Activity and Overview spendable balance | — | 1/1 · 1/1 | Pass |
+| **Negative controls & incompatible fixture detection** | Missing runtime, wrong version (`0.2.0`), malformed reply with zero sentinel leakage, simulated-only desktop service, cancelled unlock prompt, stale cross-wallet reply, unavailable proof resource, revoked capability refresh, and deliberately mismatched command/result fixture rejection | — | 2/2 · 2/2 | Pass |
+
+**Outstanding work / gaps**:
+- Historical convergence items `T114–T121` and Phase 12 IDs `T135–T137` remain unchecked because this run targeted only `T139–T141`.
+- All 36 non-probe native wallet handlers in `src-tauri/` remain unimplemented, and live service, cryptographic, and on-chain verification remain Out of Scope until backend integration.
+
+`T139–T141` are complete and marked `[X]` in `tasks.md`. Phase 13 is complete.
+
+
+
+## 2026-12-13 — Phase 12 unchanged production frontend and Rust handoff (T135–T137)
+
+Windows 11 x64, Node `v24.21.0`, npm `11.19.0`, PowerShell `7.7.1`, Rust `rustc 1.100.1` (`x86_64-pc-windows-msvc`), Vitest `4.1.11`, and Playwright Chromium `1.65.1`.
+Executed the requested Phase 12 IDs `T135–T137` (leaving historical Phase 11 items `T114–T121` untouched per scope rules). The specification quality checklist passed 16/16 (`requirements.md`). Audited existing `T139–T141` implementations against `T135–T137`, `quickstart.md` §§1–5, and `SC-009–013`, closed five remaining test coverage gaps in `tests/e2e/native-railgun.spec.ts` without modifying any frontend source or wire contract, and re-ran the complete validation guide end-to-end.
+
+### T135 coverage tightenings applied (test-only; zero production source changes)
+
+- Added keyboard contact delete confirmation in `[profile-a][lifecycle-receive-contacts-prefs]` (asserting `create_contact`, `update_contact`, and `delete_contact`).
+- Added explicit review assertions for protocol fee deduction (`0.0125 AUSD`), net proceeds (`4.9875 AUSD`), total debits (`5 AUSD`), estimated gas / gas ceiling, and approval gas / approval gas ceiling in `[profile-a][shield-self-and-third-party]`.
+- Added declined `privateSpend` authorization verification before proving (`start_proving` count = `0`), same-asset broadcaster fee review (`2 AUSD` net + `0.1 AUSD` fee = `2.1 AUSD` private debit, `7.9 AUSD` expected change), and Self-Relay gas/ceiling assertions in `[profile-a][private-spend-both-methods-full-input]`.
+- Forwarded Playwright's `viewport` fixture into `createOfflineContext(browser, baseURL, viewport)` in `[profile-b][fresh-interface-cold-restart]` so `compact` (`800×600`) executes cold restart at the configured compact viewport.
+- Added an explicit `unknownFutureAction` capability negative control in `[profile-b][negative-controls]` verifying `malformed` bootstrap rejection with zero demo controls and disabled navigation.
+
+### Frozen production release artifact
+
+- **Artifact directory (outside source tree)**: `D:\workspace\privacy-wallet-release-artifacts\001-privacy-wallet-frontend-0.3.0\` (`bundle/` + `manifest.json`)
+- **Immutable artifact ID**: `privacy-wallet-native-ipc-0.3.0-4f710e27f572`
+- **Contract version**: `0.3.0`
+- **Schema path & SHA-256**: `specs/001-privacy-wallet-frontend/contracts/ipc-schema.json` · `91c3c70338fa191a52aebdbc91b00967365388ace26e776592aebaff27a93e3e`
+- **Bundle root digest (sorted paths + SHA-256)**: `c444f15349c6659225ba879e62a6535dff006ecd7889b97e1ee431de3798b2a4`
+- **Frozen timestamp (UTC)**: `2026-12-13T12:55:55.009Z`
+
+| Relative path | Bytes | SHA-256 |
+| --- | --- | --- |
+| `assets/index-CWYdJaoL.css` | 11,753 | `7f8f39e852441613966e20a113f8b767fc6ffcac073dca1c12ee69bd78ec81c0` |
+| `assets/index.native-Cs-LnM98.js` | 896,283 | `dc9d9df63f43e3f79d1d06c2a6a316345615d58bc4921d2c2042c471c73b9664` |
+| `index.native.html` | 566 | `3615e7e16154c4bd65a0cf09fad3e5d8f8b2bb7b7dd319488390a177f618b86a` |
+
+### Separated verification evidence (`quickstart.md` §§1–5)
+
+| Scope | Outcome | Evidence |
+| --- | --- | --- |
+| Contract (`quickstart.md` §§1–2) | Pass | `pwsh -NoProfile -File ./specs/001-privacy-wallet-frontend/contracts/check-contract.ps1` (38 signatures, 20 reads, 18 writes, 8 drift mutations), `npm run contracts:check` (0 drift), `npm run test:contract` (38 signatures + 2 generator tests), and `tests/contract/{schema,adapters}.test.ts`. |
+| Static, setup & tamper-detection checks (`T136`) | Pass | `npm run lint` (0 warnings, 0 errors), `npm run typecheck` (0 errors), `npm run test:setup` (14/14 passing including changed/added/missing bundle files, schema/version mismatch, skipped profile/path, mock leaks, and weakened frozen Tauri config), and `npm run check:release-isolation` (49 native source modules, 3 native / 3 demo bundle files). |
+| Unit & component suite (Vitest) | Pass | `npm test` passed all 28 files with 0 unhandled errors. |
+| Rust mappings (`src-tauri/`) | Pass | `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check`, `cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings`, and `cargo test --locked --manifest-path src-tauri/Cargo.toml` (2 lib probe/navigation tests + 2 `contract_fixtures` round-trip/rejection tests). |
+| Production builds & offline demo E2E | Pass | `npm run build:demo` (`dist/demo/`, 87 modules), `npm run build` (`dist/native/`, 65 modules), and `npm run test:e2e` passed **74/74** across `1280×800` (`desktop`) and `800×600` (`compact`). |
+| Unchanged native bundle freeze & replay (`T135`, `T136`, `SC-009`–`SC-013`) | Pass | `npm run acceptance:native -- --freeze` and `npm run acceptance:native -- --verify` verified the identical 3-file native bundle before, between, and after Profile A (`6/6`) and Profile B + negative controls (`10/10`) across both `desktop` (`8/8`) and `compact` (`8/8`) viewports (**16/16 passed, 0 failed, 0 skipped**) without rebuilding frontend assets. |
+| Desktop shell build, frozen packaging & WebView2 smoke (`T136`, `T137`) | Pass | `npm run tauri -- build --no-bundle`, `npm run test:shell` (`tests/shell/native-smoke.test.ts` on Windows WebView2), and `npm run package:frozen` packaged `src-tauri/target/release/privacy-wallet.exe` directly from the retained external bundle via `src-tauri/tauri.frozen.conf.json` (`beforeBuildCommand: ""`), verified manifest hashes before and after packaging, confirmed `dist/native` untouched, and verified clean unavailable launch (`launchChecked=true`). |
+| Real service | Out of Scope | Only the fictitious in-memory mock service, independent external native transport responders, and the two existing `unavailable` shell probes were exercised. |
+| Cryptography | Out of Scope | No real custody, signing, PPOI proof generation, or zero-knowledge proving occurred. |
+| On-chain | Out of Scope | No RPC, broadcast, settlement, or real funds were used. |
+
+### `SC-009`–`SC-013` coverage matrix (Phase 12 final run)
+
+| Criterion | Verified paths in `tests/e2e/native-railgun.spec.ts` | Profile A (desktop / compact) | Profile B (desktop / compact) | Outcome |
+| --- | --- | --- | --- | --- |
+| **SC-009** Unchanged dual-profile production interface | Same 3-file `dist/native/` bundle verified via SHA-256 before, between, and after Profile A and Profile B with zero edits, rebuilds, or fallback | 3/3 · 3/3 | 5/5 · 5/5 | Pass |
+| **SC-010** Protected lifecycle, receive, addressing & view-only denial | Protected create/resume, full/view-only restore, account choice, lock/unlock, universal/restricted receive copy, keyboard contact CRUD (create/edit/delete) & preferences, malformed/wrong-kind/wrong-chain rejection, view-only denial with public signer, zero secret inputs/sample controls | 1/1 · 1/1 | 2/2 · 2/2 | Pass |
+| **SC-011** Eligibility reasons, self vs third-party Shield & single-input hold | All 6 FR-019 reasons, `unavailable` eligibility, omitted spender with formatted gas, self & third-party Shield attribution, 10-unit single input paying 3 blocking competing 1-unit spend and unavailable 7-unit change | 2/2 · 2/2 | 1/1 · 1/1 | Pass |
+| **SC-012** Exact fees, debits, visibility, expiry & authorization order | Protocol fee deduction, approval & network gas ceilings, same-asset (`AUSD`) and different-asset (`FEEB`) broadcaster fees, insufficient fee denial & declined `privateSpend` auth sending zero `start_proving`, changed visibility/broadcaster/expired quote invalidation, zero `publicSign` for broadcaster, separate post-proof `publicSign` for Self-Relay | 1/1 · 1/1 | 1/1 · 1/1 | Pass |
+| **SC-013** Cold restart rediscovery, scanned receipts & reversal | Discarded `BrowserContext` at both `1280×800` and `800×600`, protected unlock, `list_pending_requests` rediscovery, pre-ID hold blocking writes, `recoveryRef` reconciliation without `create_operation` replay, independent scanned `receive` and `change` (not income), live `wallet-refresh` reversal | — | 1/1 · 1/1 | Pass |
+| **Negative controls & incompatible fixture detection** | Missing runtime, wrong version (`0.2.0`), malformed reply with zero sentinel leakage, simulated-only service, unknown capability action, cancelled unlock prompt, stale cross-wallet reply, unavailable proof resource, revoked capability refresh, and deliberately mismatched command/result fixture rejection | — | 2/2 · 2/2 | Pass |
+
+**Outstanding work / gaps**:
+- Historical Phase 11 convergence checklist items `T114–T121` remain unchecked in `tasks.md` because they were outside the requested `T135–T137` scope.
+- All 36 non-probe native wallet handlers in `src-tauri/` remain unimplemented, and live service, cryptographic, and on-chain checks remain Out of Scope until an approved Rust Core service is integrated and re-verified against artifact `privacy-wallet-native-ipc-0.3.0-4f710e27f572`.
+
+`T135–T137` are complete and marked `[X]` in `tasks.md`. Phase 12 is complete.

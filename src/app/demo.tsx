@@ -167,6 +167,12 @@ service.runtime.emitRawChannelFrame = (channelId, raw) => {
   ) {
     return service.resolvePendingRequest(recoveryRef, patch, options)
   },
+  invalidateCursors() {
+    service.invalidateCursors()
+  },
+  seedCompletedOperations(walletId: string, chainId: string, count: number) {
+    return service.seedCompletedOperations({ walletId, chainId }, count)
+  },
   remountFreshUi() {
     mountDemoUi()
   },

@@ -550,6 +550,7 @@ describe('ShieldFlow protected preparation and third-party attribution (T134)', 
     const service = createMockService()
     service.setCapabilities({
       ...service.getCapabilitiesSnapshot(),
+      profile: 'railgun',
       interactions: 'protected',
       publicSigning: 'protected',
       privateSpending: 'protected',
@@ -609,5 +610,168 @@ describe('ShieldFlow protected preparation and third-party attribution (T134)', 
       expect(screen.queryByTestId('shield-preparation-panel')).toBeNull()
     })
     expect(screen.queryByRole('button', { name: /sample/i })).toBeNull()
+  })
+})
+
+describe('Shield manual private destination scope and contact selection (T142)', () => {
+  it('lets manual private destinations select universal versus chain-restricted applicability', async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi.fn()
+    const service = createMockService()
+    const gates = gatesFor(service)
+
+    render(
+      <ShieldForm
+        assets={assets}
+        network={{ ...SAMPLE_NETWORK }}
+        account={linkedAccount}
+        publicBalances={publicBalances()}
+        publicBalancesError={null}
+        spender={{ ...SAMPLE_SHIELD_SPENDER }}
+        walletAddresses={[{ kind: 'private', applicability: 'restricted', chainId: SAMPLE_CHAIN_ID, value: 'sample-priv-addr-a' }]}
+        permissions={new Set(['view', 'shield'])}
+        gates={gates}
+        onSubmit={onSubmit}
+      />,
+    )
+
+    const form = screen.getByRole('region', { name: /shield amount and destination/i })
+    await user.type(within(form).getByLabelText('Amount'), '5')
+    await user.selectOptions(within(form).getByLabelText('Private destination'), '__manual__')
+    await user.type(within(form).getByLabelText(/private destination address/i), '0zk1sample-universal-shield')
+
+    // Select universal applicability explicitly.
+    const scopeSelect = within(form).getByLabelText(/address network scope/i)
+    await user.selectOptions(scopeSelect, 'universal')
+    await user.click(within(form).getByRole('button', { name: /continue to review/i }))
+    expect(onSubmit).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        destination: {
+          kind: 'private',
+          applicability: 'universal',
+          value: '0zk1sample-universal-shield',
+        },
+      }),
+    )
+
+    // Switch back to chain-restricted applicability.
+    await user.selectOptions(scopeSelect, 'restricted')
+    await user.click(within(form).getByRole('button', { name: /continue to review/i }))
+    expect(onSubmit).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        destination: {
+          kind: 'private',
+          applicability: 'restricted',
+          chainId: SAMPLE_CHAIN_ID,
+          value: '0zk1sample-universal-shield',
+        },
+      }),
+    )
+  })
+
+  it('selects only compatible private contact destinations in ShieldFlow and keeps reviewed destinations immutable on contact edit/delete', async () => {
+    const user = userEvent.setup()
+    const service = createMockService()
+    const client = createMockClient(service)
+    const coordinator = createWriteCoordinator(client)
+
+    // Create a contact with a public address, a universal private address, and a chain-1001 restricted private address.
+    const created = await client.createContact(
+      {
+        context: { walletId: SCOPE.walletId },
+        contact: {
+          label: 'Shield Recipient',
+          destinations: [
+            { kind: 'public', chainId: SAMPLE_CHAIN_ID, value: 'sample-pub-addr-recipient' },
+            { kind: 'private', applicability: 'universal', value: '0zk1sample-contact-universal' },
+            { kind: 'private', applicability: 'restricted', chainId: SAMPLE_CHAIN_ID, value: '0zk1sample-contact-restricted' },
+          ],
+        },
+      },
+      { idempotencyKey: 't142-create-contact' },
+    )
+    if (!created.ok) throw new Error('Expected contact creation to succeed')
+
+    render(
+      <ShieldFlow
+        client={client}
+        coordinator={coordinator}
+        scope={SCOPE}
+        generation={1}
+        network={{ ...SAMPLE_NETWORK }}
+        assets={assets}
+        spender={{ ...SAMPLE_SHIELD_SPENDER }}
+        walletAddresses={[{ kind: 'private', applicability: 'restricted', chainId: SAMPLE_CHAIN_ID, value: 'sample-priv-addr-a' }]}
+        permissions={new Set(['view', 'shield', 'approve', 'authorize', 'submit', 'cancel', 'contacts'])}
+        gates={gatesFor(service)}
+        locked={false}
+        nowMs={() => service.runtime.nowMs()}
+      />,
+    )
+
+    const flow = await screen.findByRole('region', { name: /shield public tokens/i })
+    await waitFor(() => {
+      expect(within(flow).getByTestId('shield-account')).toHaveTextContent(ACCOUNT_ID)
+    })
+
+    const contactSelect = await within(flow).findByLabelText(/saved contact/i)
+    await waitFor(() => expect(contactSelect).toBeEnabled())
+    await user.selectOptions(contactSelect, created.result.contactId)
+
+    // Only private destinations (universal + current-chain restricted) are offered; public destination is excluded.
+    const destinationSelect = within(flow).getByLabelText(/contact destination/i)
+    const optionTexts = within(destinationSelect)
+      .getAllByRole('option')
+      .map(option => option.textContent ?? '')
+    expect(optionTexts).toHaveLength(3)
+    expect(optionTexts.some(text => text.includes('sample-pub-addr-recipient'))).toBe(false)
+    expect(optionTexts.some(text => text.includes('0zk1sample-contact-universal'))).toBe(true)
+    expect(optionTexts.some(text => text.includes('0zk1sample-contact-restricted'))).toBe(true)
+
+    await user.selectOptions(
+      destinationSelect,
+      'Private universal — 0zk1sample-contact-universal',
+    )
+
+    expect(within(flow).getByLabelText(/private destination address/i)).toHaveValue('0zk1sample-contact-universal')
+    expect(within(flow).getByLabelText(/address network scope/i)).toHaveValue('universal')
+
+    await user.type(within(flow).getByLabelText('Amount'), '5')
+    await user.click(within(flow).getByRole('button', { name: /continue to review/i }))
+    await user.click(within(flow).getByRole('button', { name: /request estimate/i }))
+
+    const review = await within(flow).findByRole('region', { name: /payment review/i })
+    expect(within(review).getByTestId('payment-destination')).toHaveTextContent('0zk1sample-contact-universal')
+    expect(within(review).getByTestId('payment-destination')).toHaveTextContent(/all networks/i)
+
+    // Editing and then deleting the source contact must preserve the copied reviewed destination and consent.
+    const updated = await client.updateContact(
+      {
+        context: { walletId: SCOPE.walletId },
+        contactId: created.result.contactId,
+        changes: {
+          label: 'Shield Recipient Renamed',
+          destinations: [
+            { kind: 'private', applicability: 'universal', value: '0zk1sample-contact-changed' },
+          ],
+          revision: created.result.revision,
+        },
+      },
+      { idempotencyKey: 't142-edit-contact' },
+    )
+    if (!updated.ok) throw new Error('Expected contact update to succeed')
+
+    expect(within(review).getByTestId('payment-destination')).toHaveTextContent('0zk1sample-contact-universal')
+
+    await client.deleteContact(
+      {
+        context: { walletId: SCOPE.walletId, expectedRevision: updated.result.revision },
+        contactId: created.result.contactId,
+      },
+      { idempotencyKey: 't142-delete-contact' },
+    )
+
+    expect(within(review).getByTestId('payment-destination')).toHaveTextContent('0zk1sample-contact-universal')
+    expect(within(review).getByLabelText(/i consent to this exact quote/i)).toBeEnabled()
   })
 })

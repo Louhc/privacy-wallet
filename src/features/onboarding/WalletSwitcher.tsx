@@ -1,8 +1,5 @@
-import { useEffect, useId, useState } from 'react'
 import type { Action, Id, SafeError, Wallet, WalletSummary } from '../../backend/client'
 import type { CapabilityGates } from '../../app/bootstrap'
-import type { SensitiveCleanupRegistry } from '../../session/privacy'
-import { scrubFormDraft } from '../../session/privacy'
 import type { SessionState } from '../../session/reducer'
 import type { WalletListStatus } from '../../session/wallet-scope'
 import { StatusView } from '../../ui/StatusView'
@@ -48,7 +45,6 @@ export interface WalletSwitcherProps {
   readonly walletLoading: boolean
   readonly walletError: SafeError | null
   readonly gates: CapabilityGates
-  readonly cleanup: SensitiveCleanupRegistry
   readonly onSelectWallet: (walletId: Id) => void
   readonly onRefreshWallets: () => void
   readonly onRefreshPermissions: () => void
@@ -62,22 +58,10 @@ export function WalletSwitcher({
   walletLoading,
   walletError,
   gates,
-  cleanup,
   onSelectWallet,
   onRefreshWallets,
   onRefreshPermissions,
 }: WalletSwitcherProps) {
-  const draftInputId = useId()
-  const [draft, setDraft] = useState(() => scrubFormDraft({ note: '' }))
-
-  // Register transient form draft with centralized privacy cleanup so lock, switch,
-  // disconnect, or resume clears it immediately and unlock never restores old input.
-  useEffect(() => {
-    return cleanup.register(() => {
-      setDraft(scrubFormDraft({ note: '' }))
-    })
-  }, [cleanup])
-
   const unlockedWallet =
     !session.masked && session.lockState === 'unlocked' && session.wallet?.kind === 'unlocked'
       ? session.wallet
@@ -225,22 +209,6 @@ export function WalletSwitcher({
               })}
             </ul>
           </section>
-
-          <div className="pw-subsection">
-            <div className="pw-field">
-              <label className="pw-label" htmlFor={draftInputId}>
-                Rehearsal draft note (transient, cleared on switch or lock)
-              </label>
-              <input
-                id={draftInputId}
-                type="text"
-                className="pw-input"
-                value={draft.note}
-                onChange={e => setDraft({ note: e.target.value })}
-                placeholder="Temporary fictitious rehearsal note"
-              />
-            </div>
-          </div>
         </section>
       ) : null}
     </div>

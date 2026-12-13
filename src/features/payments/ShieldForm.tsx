@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import type { CapabilityGates } from '../../app/bootstrap'
 import type {
   Account,
@@ -32,9 +32,11 @@ export interface ShieldFormProps {
   readonly publicBalancesError: SafeError | null
   readonly spender: Public | null
   readonly walletAddresses: readonly Private[]
+  readonly selectedDestination?: Private | null
   readonly permissions: ReadonlySet<Action>
   readonly gates: CapabilityGates
   readonly onSubmit: (draft: ShieldDraft) => void
+  readonly onEdit?: () => void
 }
 
 const AMOUNT_ERROR_TEXT: Record<string, string> = {
@@ -82,18 +84,29 @@ export function ShieldForm({
   publicBalancesError,
   spender,
   walletAddresses,
+  selectedDestination = null,
   permissions,
   gates,
   onSubmit,
+  onEdit,
 }: ShieldFormProps) {
   const amountId = useId()
   const assetFieldId = useId()
   const destinationId = useId()
   const manualDestinationId = useId()
+  const manualScopeId = useId()
   const [selectedAssetId, setSelectedAssetId] = useState(() => defaultAssetId(assets))
   const [amount, setAmount] = useState('')
   const [destinationChoice, setDestinationChoice] = useState('')
   const [manualDestination, setManualDestination] = useState('')
+  const [manualApplicability, setManualApplicability] = useState<'universal' | 'restricted'>('restricted')
+
+  useEffect(() => {
+    if (!selectedDestination) return
+    setDestinationChoice(MANUAL_DESTINATION)
+    setManualDestination(selectedDestination.value)
+    setManualApplicability(selectedDestination.applicability)
+  }, [selectedDestination])
 
   const assetList: readonly Asset[] = useMemo(
     () => assets.filter(item => item.asset.chainId === network.chainId).map(item => item.asset),
@@ -202,12 +215,18 @@ export function ShieldForm({
       : undefined
     const destination: Private = matchedWalletAddress
       ? structuredClone(matchedWalletAddress)
-      : {
-          kind: 'private',
-          applicability: 'restricted',
-          chainId: network.chainId,
-          value: destinationValue,
-        }
+      : manualApplicability === 'universal'
+        ? {
+            kind: 'private',
+            applicability: 'universal',
+            value: destinationValue,
+          }
+        : {
+            kind: 'private',
+            applicability: 'restricted',
+            chainId: network.chainId,
+            value: destinationValue,
+          }
     onSubmit({
       assetId: selected.asset.assetId,
       units: parsed.units,
@@ -232,7 +251,10 @@ export function ShieldForm({
             id={assetFieldId}
             className="pw-select"
             value={selectedAssetId}
-            onChange={event => setSelectedAssetId(event.target.value)}
+            onChange={event => {
+              onEdit?.()
+              setSelectedAssetId(event.target.value)
+            }}
           >
             {assetList.length === 0 ? <option value="">No discovered assets</option> : null}
             {assetList.map(asset => (
@@ -251,7 +273,10 @@ export function ShieldForm({
             inputMode="decimal"
             autoComplete="off"
             value={amount}
-            onChange={event => setAmount(event.target.value)}
+            onChange={event => {
+              onEdit?.()
+              setAmount(event.target.value)
+            }}
             aria-describedby={`${amountId}-status`}
           />
         </div>
@@ -261,7 +286,10 @@ export function ShieldForm({
             id={destinationId}
             className="pw-select"
             value={effectiveChoice}
-            onChange={event => setDestinationChoice(event.target.value)}
+            onChange={event => {
+              onEdit?.()
+              setDestinationChoice(event.target.value)
+            }}
           >
             {compatibleAddresses.map(address => (
               <option key={address.value} value={address.value}>{address.value}</option>
@@ -272,16 +300,36 @@ export function ShieldForm({
       </div>
 
       {manual ? (
-        <div className="pw-field">
-          <label className="pw-label" htmlFor={manualDestinationId}>Private destination address</label>
-          <input
-            id={manualDestinationId}
-            className="pw-input"
-            type="text"
-            autoComplete="off"
-            value={manualDestination}
-            onChange={event => setManualDestination(event.target.value)}
-          />
+        <div className="pw-inline-fields">
+          <div className="pw-field">
+            <label className="pw-label" htmlFor={manualDestinationId}>Private destination address</label>
+            <input
+              id={manualDestinationId}
+              className="pw-input"
+              type="text"
+              autoComplete="off"
+              value={manualDestination}
+              onChange={event => {
+                onEdit?.()
+                setManualDestination(event.target.value)
+              }}
+            />
+          </div>
+          <div className="pw-field">
+            <label className="pw-label" htmlFor={manualScopeId}>Address network scope</label>
+            <select
+              id={manualScopeId}
+              className="pw-select"
+              value={manualApplicability}
+              onChange={event => {
+                onEdit?.()
+                setManualApplicability(event.target.value as 'universal' | 'restricted')
+              }}
+            >
+              <option value="universal">Universal (all networks)</option>
+              <option value="restricted">Restricted to chain {network.chainId}</option>
+            </select>
+          </div>
         </div>
       ) : null}
 
