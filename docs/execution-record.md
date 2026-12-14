@@ -82,3 +82,28 @@ cryptography, and on-chain statuses. Never record wallet payloads.
 | Real service | Out of Scope | The 36 non-probe native wallet handlers remain unimplemented. |
 | Cryptography | Out of Scope | No real custody, signing, PPOI proof generation or zero-knowledge proving occurred. |
 | On-chain | Out of Scope | No RPC, broadcast, settlement or real funds were used. |
+
+### 2026-12-14 · Minimal Wallet Engine Phase 1 (T001–T003)
+
+Tests only. Windows x64 build 26300, PowerShell 7.6.9, Node 24.21.0, npm 11.19.0,
+Rust 1.100.1 (`x86_64-pc-windows-msvc`). Used existing dependencies and offline Cargo.
+Before the changes, `npm test -- tests/contract/schema.test.ts` and
+`cargo test --locked --manifest-path src-tauri/Cargo.toml --test contract_fixtures`
+passed against IPC 0.3.0.
+
+| Scope | Outcome | Evidence after T001–T003 |
+| --- | --- | --- |
+| Shared fixtures | Pass | 135 positive and 107 negative cases. Checked 39 request and success commands, 19 keyed writes and all five branches for each of three superseded versions. The focused Vitest fixture coverage check and both Rust corpus checks passed. |
+| Current IPC 0.3.0 | Pass | `npm run contracts:check` and `npm run test:contract` confirmed the existing generated files and 38-command inventory. |
+| IPC 0.4.0 | Failed | Expected. `npm test -- tests/contract` passed adapter tests and failed schema tests. The current schema rejects 0.4.0 and still accepts the five 0.3.0 controls. |
+| Rust mappings | Failed | Expected. Repeating the locked fixture command passed 2 corpus checks and failed 4 independent schema and serde checks. Serde cannot yet decode 0.4.0 for exact round trips and still accepts 0.3.0. |
+| Frontend checks | Pass | `npm run lint`, `npm run typecheck` and `npm run build` passed. Vite warned about the native JavaScript chunk size. |
+| Rust checks | Pass | `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check` and `cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings`. |
+| Browser demo | Not Run | No demo journeys exercised. |
+| Desktop shell | Not Run | No desktop build or interactive launch. |
+| Live service | Out of Scope | No service calls. |
+| Cryptography | Out of Scope | No custody, signing or proving. |
+| On-chain | Out of Scope | No chain access. |
+
+The schema, inventory, generated bindings and Rust mappings remain at 0.3.0.
+T004–T006 remain open. Repeat the contract checks after those changes.

@@ -6,7 +6,7 @@ use privacy_wallet::contract::{Command, WalletMessage};
 use serde::Deserialize;
 use serde_json::Value;
 
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Corpus {
     version: String,
@@ -14,7 +14,7 @@ struct Corpus {
     rejected: Vec<RejectedEntry>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct CorpusEntry {
     id: String,
@@ -22,7 +22,7 @@ struct CorpusEntry {
     message: Value,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RejectedEntry {
     id: String,
@@ -57,23 +57,107 @@ fn load_corpus() -> Corpus {
 }
 
 #[test]
-fn accepted_corpus_passes_schema_serde_and_exact_json_roundtrip() {
+fn corpus_covers_superseded_versions_and_structural_rejections() {
+    let corpus = load_corpus();
+    assert_eq!(corpus.version, "0.4.0");
+    let branches = BTreeSet::from(["Request", "Success", "Failure", "Channel", "Refresh"]);
+    for version in ["0.1.0", "0.2.0", "0.3.0"] {
+        let covered: BTreeSet<_> = corpus
+            .rejected
+            .iter()
+            .filter(|entry| entry.serde_reject && entry.message["version"] == version)
+            .map(|entry| entry.branch.as_str())
+            .collect();
+        assert_eq!(covered, branches, "missing rejection for {version}");
+    }
+
+    for entry in &corpus.rejected {
+        if !entry.category.starts_with("version_") {
+            assert!(
+                entry.message["version"] == corpus.version,
+                "stale fixture {}",
+                entry.id
+            );
+        }
+        if matches!(
+            entry.category.as_str(),
+            "unknown_field" | "missing_field" | "null_field" | "secret_field" | "tag"
+        ) {
+            assert!(entry.serde_reject, "expected structural case {}", entry.id);
+        }
+    }
+}
+
+#[test]
+fn roundtrip_corpus_exercises_sample_fields_and_omissions() {
+    let corpus = load_corpus();
+    let messages = |command: &'static str| {
+        corpus
+            .accepted
+            .iter()
+            .filter(move |entry| entry.message["command"] == command)
+            .map(|entry| &entry.message)
+    };
+    assert!(messages("create_wallet").any(|m| m["args"]["setup"]["kind"] == "sampleNamed"));
+    assert!(messages("estimate_operation").any(|m| m["args"]["intent"]["method"] == "direct"));
+    assert!(messages("get_capabilities").any(|m| m["result"]["resetSample"] == true));
+    assert!(messages("reset_sample_session")
+        .any(|m| m["idempotencyKey"].is_string() && m["args"] == serde_json::json!({})));
+    assert!(messages("reset_sample_session").any(|m| m["result"]["reset"] == true));
+
+    for (command, kind, path) in [
+        ("list_wallets", None, "/result/items/0/label"),
+        ("get_wallet", Some("locked"), "/result/label"),
+        ("get_wallet", Some("unlocked"), "/result/label"),
+        ("get_transaction", None, "/result/counterparty"),
+    ] {
+        let matches_result =
+            |m: &Value| m["kind"] == "success" && kind.is_none_or(|k| m["result"]["kind"] == k);
+        let mut results = messages(command).filter(|m| matches_result(m));
+        assert!(
+            results
+                .clone()
+                .any(|m| m.pointer(path).is_some_and(|value| !value.is_null())),
+            "missing {command} field {path}"
+        );
+        assert!(
+            results.any(|m| m.pointer(path).is_none()),
+            "missing {command} omission {path}"
+        );
+        assert!(
+            corpus.rejected.iter().any(|entry| {
+                entry.serde_reject
+                    && entry.message["command"] == command
+                    && matches_result(&entry.message)
+                    && entry.message.pointer(path) == Some(&Value::Null)
+            }),
+            "missing {command} null rejection {path}"
+        );
+    }
+}
+
+#[test]
+fn accepted_corpus_passes_schema() {
     let validator = load_schema_validator();
     let corpus = load_corpus();
-    assert_eq!(corpus.version, "0.3.0");
-
-    let mut request_commands = BTreeSet::new();
-    let mut success_commands = BTreeSet::new();
-
     for entry in &corpus.accepted {
         assert!(
             validator.is_valid(&entry.message),
             "jsonschema should accept fixture {}",
             entry.id
         );
+    }
+}
 
+#[test]
+fn accepted_corpus_roundtrips_exactly_through_serde() {
+    let corpus = load_corpus();
+    let mut request_commands = BTreeSet::new();
+    let mut success_commands = BTreeSet::new();
+
+    for entry in &corpus.accepted {
         let parsed: WalletMessage = serde_json::from_value(entry.message.clone())
-            .unwrap_or_else(|err| panic!("serde should deserialize {}: {}", entry.id, err));
+            .unwrap_or_else(|_| panic!("serde should deserialize {}", entry.id));
 
         match (&entry.branch[..], &parsed) {
             ("Request", WalletMessage::Request(req)) => {
@@ -85,52 +169,30 @@ fn accepted_corpus_passes_schema_serde_and_exact_json_roundtrip() {
             ("Failure", WalletMessage::Failure(_))
             | ("Channel", WalletMessage::Channel(_))
             | ("Refresh", WalletMessage::Refresh(_)) => {}
-            (branch, other) => {
-                panic!(
-                    "fixture {} expected branch {}, parsed {:?}",
-                    entry.id, branch, other
-                );
-            }
+            (branch, _) => panic!("fixture {} expected branch {}", entry.id, branch),
         }
 
         let roundtripped = serde_json::to_value(&parsed)
-            .unwrap_or_else(|err| panic!("serde should serialize {}: {}", entry.id, err));
-        assert_eq!(
-            roundtripped, entry.message,
+            .unwrap_or_else(|_| panic!("serde should serialize {}", entry.id));
+        // Keep both JSON values out of assertion output, including on a failed round trip.
+        assert!(
+            roundtripped == entry.message,
             "exact JSON round-trip mismatch for fixture {}",
             entry.id
         );
     }
 
-    assert_eq!(
-        request_commands.len(),
-        38,
-        "all 38 Request commands must be tested"
-    );
-    assert_eq!(
-        success_commands.len(),
-        38,
-        "all 38 Success commands must be tested"
-    );
-    assert_eq!(
-        request_commands,
-        Command::ALL.iter().copied().collect::<BTreeSet<_>>()
-    );
-    assert_eq!(
-        success_commands,
-        Command::ALL.iter().copied().collect::<BTreeSet<_>>()
-    );
+    let commands = BTreeSet::from(Command::ALL);
+    assert_eq!(Command::ALL.len(), 39);
+    assert_eq!(commands.len(), 39);
+    assert_eq!(request_commands, commands);
+    assert_eq!(success_commands, commands);
 }
 
 #[test]
-fn rejected_corpus_fails_schema_and_structural_cases_fail_serde() {
+fn rejected_corpus_fails_schema() {
     let validator = load_schema_validator();
     let corpus = load_corpus();
-
-    let mut checked_unknown = 0usize;
-    let mut checked_null = 0usize;
-    let mut checked_version_020 = 0usize;
-    let mut checked_secret = 0usize;
 
     for entry in &corpus.rejected {
         assert!(
@@ -140,39 +202,18 @@ fn rejected_corpus_fails_schema_and_structural_cases_fail_serde() {
             entry.branch,
             entry.category
         );
-
-        if entry.serde_reject {
-            let parsed = serde_json::from_value::<WalletMessage>(entry.message.clone());
-            assert!(
-                parsed.is_err(),
-                "serde must reject structural fixture {} ({})",
-                entry.id,
-                entry.category
-            );
-            match entry.category.as_str() {
-                "unknown_field" => checked_unknown += 1,
-                "null_field" => checked_null += 1,
-                "version_0_2_0" => checked_version_020 += 1,
-                "secret_field" => checked_secret += 1,
-                _ => {}
-            }
-        }
     }
+}
 
-    assert!(
-        checked_unknown >= 5,
-        "must exercise deny_unknown_fields across message branches"
-    );
-    assert!(
-        checked_null >= 5,
-        "must exercise absent-vs-null rejection across optional fields"
-    );
-    assert!(
-        checked_version_020 >= 5,
-        "must reject superseded 0.2.0 version across all 5 branches"
-    );
-    assert!(
-        checked_secret >= 6,
-        "must reject secret-bearing fields across sensitive commands and results"
-    );
+#[test]
+fn structural_rejections_fail_serde_independently_of_schema() {
+    let corpus = load_corpus();
+    for entry in corpus.rejected.into_iter().filter(|e| e.serde_reject) {
+        assert!(
+            serde_json::from_value::<WalletMessage>(entry.message).is_err(),
+            "serde must reject structural fixture {} ({})",
+            entry.id,
+            entry.category
+        );
+    }
 }

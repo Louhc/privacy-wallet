@@ -1,12 +1,12 @@
 {
-  "version": "0.3.0",
+  "version": "0.4.0",
   "accepted": [
     {
       "id": "req_get_app_health",
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_app_health",
         "requestId": "req-001",
         "args": {}
@@ -17,7 +17,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_capabilities",
         "requestId": "req-002",
         "args": {}
@@ -28,7 +28,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "list_networks",
         "requestId": "req-003",
         "args": {
@@ -43,7 +43,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "list_networks",
         "requestId": "req-003b",
         "args": {
@@ -59,7 +59,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_network_status",
         "requestId": "req-004",
         "args": {
@@ -72,7 +72,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "list_assets",
         "requestId": "req-005",
         "args": {
@@ -88,7 +88,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "list_wallets",
         "requestId": "req-006",
         "args": {
@@ -103,7 +103,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "create_wallet",
         "requestId": "req-007a",
         "idempotencyKey": "idem-create-wallet-1",
@@ -121,7 +121,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "create_wallet",
         "requestId": "req-007b",
         "idempotencyKey": "idem-create-wallet-prot",
@@ -139,7 +139,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "import_wallet",
         "requestId": "req-008a",
         "idempotencyKey": "idem-import-wallet-1",
@@ -157,7 +157,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "import_wallet",
         "requestId": "req-008b",
         "idempotencyKey": "idem-import-wallet-2",
@@ -180,7 +180,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "import_wallet",
         "requestId": "req-008c",
         "idempotencyKey": "idem-import-wallet-3",
@@ -198,7 +198,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_wallet",
         "requestId": "req-009",
         "args": {
@@ -211,7 +211,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "unlock_wallet",
         "requestId": "req-010a",
         "idempotencyKey": "idem-unlock-1",
@@ -228,7 +228,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "unlock_wallet",
         "requestId": "req-010b",
         "idempotencyKey": "idem-unlock-2",
@@ -247,7 +247,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "lock_wallet",
         "requestId": "req-011",
         "idempotencyKey": "idem-lock-1",
@@ -261,7 +261,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_public_account",
         "requestId": "req-012",
         "args": {
@@ -277,7 +277,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "select_public_account",
         "requestId": "req-012s-a",
         "idempotencyKey": "idem-select-acct-1",
@@ -298,7 +298,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "select_public_account",
         "requestId": "req-012s-b",
         "idempotencyKey": "idem-select-acct-2",
@@ -319,7 +319,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "select_public_account",
         "requestId": "req-012s-c",
         "idempotencyKey": "idem-select-acct-3",
@@ -339,7 +339,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_public_balances",
         "requestId": "req-013a",
         "args": {
@@ -361,7 +361,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_public_balances",
         "requestId": "req-013b",
         "args": {
@@ -378,7 +378,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_private_balances",
         "requestId": "req-014",
         "args": {
@@ -394,7 +394,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "start_sync",
         "requestId": "req-015a",
         "idempotencyKey": "idem-sync-1",
@@ -411,7 +411,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "start_sync",
         "requestId": "req-015b",
         "idempotencyKey": "idem-sync-2",
@@ -429,7 +429,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_sync_status",
         "requestId": "req-016",
         "args": {
@@ -445,7 +445,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_artifact_status",
         "requestId": "req-017",
         "args": {
@@ -465,7 +465,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "ensure_artifacts",
         "requestId": "req-018",
         "idempotencyKey": "idem-artifact-1",
@@ -486,7 +486,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "prepare_shield",
         "requestId": "req-018p-a",
         "idempotencyKey": "idem-prep-shield-1",
@@ -508,7 +508,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "prepare_shield",
         "requestId": "req-018p-b",
         "idempotencyKey": "idem-prep-shield-2",
@@ -530,7 +530,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "estimate_operation",
         "requestId": "req-019a",
         "args": {
@@ -564,7 +564,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "estimate_operation",
         "requestId": "req-019b",
         "args": {
@@ -594,7 +594,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "estimate_operation",
         "requestId": "req-019c",
         "args": {
@@ -622,7 +622,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "create_operation",
         "requestId": "req-020",
         "idempotencyKey": "idem-create-op-1",
@@ -805,7 +805,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "approve_operation_token",
         "requestId": "req-021",
         "idempotencyKey": "idem-approve-1",
@@ -829,7 +829,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "start_proving",
         "requestId": "req-022",
         "idempotencyKey": "idem-prove-1",
@@ -843,7 +843,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "authorize_operation",
         "requestId": "req-023a",
         "idempotencyKey": "idem-auth-1",
@@ -861,7 +861,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "authorize_operation",
         "requestId": "req-023b",
         "idempotencyKey": "idem-auth-2",
@@ -880,7 +880,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "submit_operation",
         "requestId": "req-024",
         "idempotencyKey": "idem-submit-1",
@@ -894,7 +894,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "cancel_operation",
         "requestId": "req-025",
         "idempotencyKey": "idem-cancel-1",
@@ -908,7 +908,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "list_operations",
         "requestId": "req-026a",
         "args": {
@@ -930,7 +930,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "list_operations",
         "requestId": "req-026b",
         "args": {
@@ -953,7 +953,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "list_operations",
         "requestId": "req-026c",
         "args": {
@@ -976,7 +976,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "list_operations",
         "requestId": "req-026d",
         "args": {
@@ -999,7 +999,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_operation",
         "requestId": "req-027",
         "args": {
@@ -1012,7 +1012,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "list_transactions",
         "requestId": "req-028a",
         "args": {
@@ -1031,7 +1031,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "list_transactions",
         "requestId": "req-028b",
         "args": {
@@ -1051,7 +1051,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_transaction",
         "requestId": "req-029",
         "args": {
@@ -1064,7 +1064,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "list_pending_requests",
         "requestId": "req-029p-a",
         "args": {
@@ -1082,7 +1082,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "list_pending_requests",
         "requestId": "req-029p-b",
         "args": {
@@ -1103,7 +1103,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "list_contacts",
         "requestId": "req-030",
         "args": {
@@ -1121,7 +1121,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "create_contact",
         "requestId": "req-031",
         "idempotencyKey": "idem-contact-create-1",
@@ -1158,7 +1158,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "update_contact",
         "requestId": "req-032",
         "idempotencyKey": "idem-contact-update-1",
@@ -1187,7 +1187,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "delete_contact",
         "requestId": "req-033",
         "idempotencyKey": "idem-contact-delete-1",
@@ -1205,7 +1205,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_settings",
         "requestId": "req-034",
         "args": {
@@ -1220,7 +1220,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "update_settings",
         "requestId": "req-035a",
         "idempotencyKey": "idem-settings-1",
@@ -1242,7 +1242,7 @@
       "branch": "Request",
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "update_settings",
         "requestId": "req-035b",
         "idempotencyKey": "idem-settings-2",
@@ -1263,7 +1263,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_app_health",
         "requestId": "req-001",
         "result": {
@@ -1276,7 +1276,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_app_health",
         "requestId": "req-001b",
         "result": {
@@ -1289,11 +1289,11 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_capabilities",
         "requestId": "req-002a",
         "result": {
-          "contractVersion": "0.3.0",
+          "contractVersion": "0.4.0",
           "profile": "railgun",
           "networks": [
             "1001"
@@ -1328,7 +1328,8 @@
           "createSample": true,
           "importSample": true,
           "createProtected": false,
-          "restoreProtected": false
+          "restoreProtected": false,
+          "resetSample": false
         }
       }
     },
@@ -1337,11 +1338,11 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_capabilities",
         "requestId": "req-002b",
         "result": {
-          "contractVersion": "0.3.0",
+          "contractVersion": "0.4.0",
           "profile": "railgun",
           "networks": [
             "1001",
@@ -1369,7 +1370,8 @@
           "createSample": false,
           "importSample": false,
           "createProtected": true,
-          "restoreProtected": true
+          "restoreProtected": true,
+          "resetSample": false
         }
       }
     },
@@ -1378,11 +1380,11 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_capabilities",
         "requestId": "req-002c",
         "result": {
-          "contractVersion": "0.3.0",
+          "contractVersion": "0.4.0",
           "profile": "railgun",
           "networks": [
             "2002"
@@ -1411,7 +1413,8 @@
           "createSample": false,
           "importSample": false,
           "createProtected": true,
-          "restoreProtected": true
+          "restoreProtected": true,
+          "resetSample": false
         }
       }
     },
@@ -1420,7 +1423,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "list_networks",
         "requestId": "req-003",
         "result": {
@@ -1438,7 +1441,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "list_networks",
         "requestId": "req-003b",
         "result": {
@@ -1457,7 +1460,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_network_status",
         "requestId": "req-004a",
         "result": {
@@ -1471,7 +1474,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_network_status",
         "requestId": "req-004b",
         "result": {
@@ -1523,7 +1526,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_network_status",
         "requestId": "req-004c",
         "result": {
@@ -1550,7 +1553,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "list_assets",
         "requestId": "req-005",
         "result": {
@@ -1608,7 +1611,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "list_wallets",
         "requestId": "req-006",
         "result": {
@@ -1632,7 +1635,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "create_wallet",
         "requestId": "req-007a",
         "result": {
@@ -1648,7 +1651,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "create_wallet",
         "requestId": "req-007b",
         "result": {
@@ -1663,7 +1666,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "import_wallet",
         "requestId": "req-008a",
         "result": {
@@ -1678,7 +1681,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "import_wallet",
         "requestId": "req-008b",
         "result": {
@@ -1692,7 +1695,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_wallet",
         "requestId": "req-009a",
         "result": {
@@ -1707,7 +1710,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_wallet",
         "requestId": "req-009b",
         "result": {
@@ -1746,7 +1749,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_wallet",
         "requestId": "req-009c",
         "result": {
@@ -1774,7 +1777,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "unlock_wallet",
         "requestId": "req-010a",
         "result": {
@@ -1803,7 +1806,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "lock_wallet",
         "requestId": "req-011",
         "result": {
@@ -1818,7 +1821,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_public_account",
         "requestId": "req-012a",
         "result": {
@@ -1831,7 +1834,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_public_account",
         "requestId": "req-012b",
         "result": {
@@ -1852,7 +1855,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "select_public_account",
         "requestId": "req-012s-a",
         "result": {
@@ -1873,7 +1876,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "select_public_account",
         "requestId": "req-012s-c",
         "result": {
@@ -1886,7 +1889,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_public_balances",
         "requestId": "req-013a",
         "result": {
@@ -1924,7 +1927,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_public_balances",
         "requestId": "req-013b",
         "result": {
@@ -1956,7 +1959,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_private_balances",
         "requestId": "req-014",
         "result": {
@@ -2032,7 +2035,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "start_sync",
         "requestId": "req-015a",
         "result": {
@@ -2058,7 +2061,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_sync_status",
         "requestId": "req-016",
         "result": {
@@ -2086,7 +2089,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_artifact_status",
         "requestId": "req-017",
         "result": {
@@ -2110,7 +2113,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "ensure_artifacts",
         "requestId": "req-018",
         "result": {
@@ -2133,7 +2136,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "prepare_shield",
         "requestId": "req-018p-a",
         "result": {
@@ -2154,7 +2157,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "estimate_operation",
         "requestId": "req-019b",
         "result": {
@@ -2289,7 +2292,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "create_operation",
         "requestId": "req-020",
         "result": {
@@ -2464,7 +2467,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "approve_operation_token",
         "requestId": "req-021",
         "result": {
@@ -2644,7 +2647,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "start_proving",
         "requestId": "req-022",
         "result": {
@@ -2823,7 +2826,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "authorize_operation",
         "requestId": "req-023a",
         "result": {
@@ -2954,7 +2957,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "submit_operation",
         "requestId": "req-024",
         "result": {
@@ -3117,7 +3120,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "cancel_operation",
         "requestId": "req-025",
         "result": {
@@ -3267,7 +3270,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "list_operations",
         "requestId": "req-026a",
         "result": {
@@ -3283,7 +3286,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "list_operations",
         "requestId": "req-026c",
         "result": {
@@ -3403,7 +3406,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "list_operations",
         "requestId": "req-026d",
         "result": {
@@ -3416,7 +3419,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "list_operations",
         "requestId": "req-026e",
         "result": {
@@ -3429,7 +3432,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_operation",
         "requestId": "req-027",
         "result": {
@@ -3546,7 +3549,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "list_transactions",
         "requestId": "req-028a",
         "result": {
@@ -3650,7 +3653,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_transaction",
         "requestId": "req-029",
         "result": {
@@ -3680,7 +3683,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "list_pending_requests",
         "requestId": "req-029p-b",
         "result": {
@@ -3755,7 +3758,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "list_contacts",
         "requestId": "req-030",
         "result": {
@@ -3786,7 +3789,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "create_contact",
         "requestId": "req-031",
         "result": {
@@ -3819,7 +3822,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "update_contact",
         "requestId": "req-032",
         "result": {
@@ -3842,7 +3845,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "delete_contact",
         "requestId": "req-033",
         "result": {
@@ -3856,7 +3859,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_settings",
         "requestId": "req-034",
         "result": {
@@ -3872,7 +3875,7 @@
       "branch": "Success",
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "update_settings",
         "requestId": "req-035b",
         "result": {
@@ -3887,7 +3890,7 @@
       "branch": "Failure",
       "message": {
         "kind": "failure",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_app_health",
         "requestId": "req-fail-1",
         "error": {
@@ -3902,7 +3905,7 @@
       "branch": "Failure",
       "message": {
         "kind": "failure",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "submit_operation",
         "requestId": "req-fail-2",
         "error": {
@@ -3917,7 +3920,7 @@
       "branch": "Failure",
       "message": {
         "kind": "failure",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "create_operation",
         "requestId": "req-fail-3",
         "error": {
@@ -3932,7 +3935,7 @@
       "branch": "Failure",
       "message": {
         "kind": "failure",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "unlock_wallet",
         "requestId": "req-fail-4",
         "error": {
@@ -3947,7 +3950,7 @@
       "branch": "Failure",
       "message": {
         "kind": "failure",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "prepare_shield",
         "requestId": "req-fail-5",
         "error": {
@@ -3962,7 +3965,7 @@
       "branch": "Channel",
       "message": {
         "kind": "progress",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "progress": {
           "stage": "proving",
           "sequence": "4",
@@ -3975,7 +3978,7 @@
       "branch": "Channel",
       "message": {
         "kind": "progress",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "progress": {
           "stage": "queued",
           "sequence": "0"
@@ -3987,7 +3990,7 @@
       "branch": "Refresh",
       "message": {
         "kind": "refresh",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "topic": "wallet"
       }
     },
@@ -3996,8 +3999,411 @@
       "branch": "Refresh",
       "message": {
         "kind": "refresh",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "topic": "capabilities"
+      }
+    },
+    {
+      "id": "req_create_wallet_sample_named",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.4.0",
+        "command": "create_wallet",
+        "requestId": "req-create_wallet_sample_named",
+        "idempotencyKey": "key-create-named",
+        "args": {
+          "setup": {
+            "kind": "sampleNamed",
+            "label": "Sample One"
+          }
+        }
+      }
+    },
+    {
+      "id": "req_estimate_operation_direct",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.4.0",
+        "command": "estimate_operation",
+        "requestId": "req-estimate_operation_direct",
+        "args": {
+          "intent": {
+            "kind": "transfer",
+            "scope": {
+              "walletId": "eval-wallet-1",
+              "chainId": "9001"
+            },
+            "assetId": "eval-usd",
+            "units": "50000000",
+            "amountMode": "fundingTotal",
+            "destination": {
+              "kind": "private",
+              "applicability": "universal",
+              "value": "sample-addr:wallet-2"
+            },
+            "method": "direct"
+          }
+        }
+      }
+    },
+    {
+      "id": "req_reset_sample_session",
+      "branch": "Request",
+      "message": {
+        "kind": "request",
+        "version": "0.4.0",
+        "command": "reset_sample_session",
+        "requestId": "req-reset_sample_session",
+        "idempotencyKey": "key-reset",
+        "args": {}
+      }
+    },
+    {
+      "id": "res_get_capabilities_desktop_sample",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.4.0",
+        "command": "get_capabilities",
+        "requestId": "req-get_capabilities_desktop_sample",
+        "result": {
+          "contractVersion": "0.4.0",
+          "profile": "sample",
+          "networks": [
+            "9001"
+          ],
+          "actions": [
+            "view",
+            "receive",
+            "shield",
+            "transfer",
+            "unshield"
+          ],
+          "methods": [
+            "direct"
+          ],
+          "interactions": "simulated",
+          "publicSigning": "unavailable",
+          "privateSpending": "unavailable",
+          "userPreparation": false,
+          "shieldPreparation": false,
+          "createSample": true,
+          "importSample": false,
+          "createProtected": false,
+          "restoreProtected": false,
+          "resetSample": true
+        }
+      }
+    },
+    {
+      "id": "res_get_network_status_direct",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.4.0",
+        "command": "get_network_status",
+        "requestId": "req-get_network_status_direct",
+        "result": {
+          "chainId": "9001",
+          "available": true,
+          "deploymentId": "eval-railgun-sim-v1",
+          "protocolVersion": "sample-bookkeeping-0.1",
+          "gasAsset": {
+            "chainId": "9001",
+            "assetId": "eval-gas",
+            "symbol": "sGAS",
+            "decimals": "18"
+          },
+          "shieldSpender": {
+            "kind": "public",
+            "chainId": "9001",
+            "value": "sample-contract:9001:shield-vault"
+          },
+          "proofResources": [],
+          "methods": [
+            "direct"
+          ],
+          "feeAssets": []
+        }
+      }
+    },
+    {
+      "id": "res_list_wallets_labeled",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.4.0",
+        "command": "list_wallets",
+        "requestId": "req-list_wallets_labeled",
+        "result": {
+          "items": [
+            {
+              "walletId": "eval-wallet-1",
+              "locked": false,
+              "revision": "1",
+              "label": "Sample One"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "res_get_wallet_locked_labeled",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.4.0",
+        "command": "get_wallet",
+        "requestId": "req-get_wallet_locked_labeled",
+        "result": {
+          "kind": "locked",
+          "walletId": "eval-wallet-1",
+          "revision": "1",
+          "label": "Sample One"
+        }
+      }
+    },
+    {
+      "id": "res_get_wallet_unlocked_labeled",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.4.0",
+        "command": "get_wallet",
+        "requestId": "req-get_wallet_unlocked_labeled",
+        "result": {
+          "kind": "unlocked",
+          "walletId": "eval-wallet-1",
+          "walletType": "full",
+          "allowed": [
+            "view",
+            "receive",
+            "shield",
+            "transfer",
+            "unshield"
+          ],
+          "addresses": [
+            {
+              "kind": "private",
+              "applicability": "universal",
+              "value": "sample-addr:wallet-1"
+            }
+          ],
+          "accountId": "eval-funding-1",
+          "revision": "1",
+          "label": "Sample One"
+        }
+      }
+    },
+    {
+      "id": "res_estimate_operation_direct",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.4.0",
+        "command": "estimate_operation",
+        "requestId": "req-estimate_operation_direct",
+        "result": {
+          "quoteId": "eval-quote-1",
+          "deploymentId": "eval-railgun-sim-v1",
+          "intent": {
+            "kind": "transfer",
+            "scope": {
+              "walletId": "eval-wallet-1",
+              "chainId": "9001"
+            },
+            "assetId": "eval-usd",
+            "units": "50000000",
+            "amountMode": "fundingTotal",
+            "destination": {
+              "kind": "private",
+              "applicability": "universal",
+              "value": "sample-addr:wallet-2"
+            },
+            "method": "direct"
+          },
+          "amountMode": "fundingTotal",
+          "expiresAt": "2026-12-14T00:05:00Z",
+          "fees": [],
+          "debits": [
+            {
+              "source": {
+                "kind": "privateBalance"
+              },
+              "value": {
+                "chainId": "9001",
+                "assetId": "eval-usd",
+                "units": "50000000"
+              }
+            }
+          ],
+          "net": {
+            "chainId": "9001",
+            "assetId": "eval-usd",
+            "units": "50000000"
+          },
+          "resources": []
+        }
+      }
+    },
+    {
+      "id": "res_get_transaction_outgoing_counterparty",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.4.0",
+        "command": "get_transaction",
+        "requestId": "req-get_transaction_outgoing_counterparty",
+        "result": {
+          "transactionId": "eval-tx-1",
+          "operationId": "eval-op-1",
+          "scope": {
+            "walletId": "eval-wallet-1",
+            "chainId": "9001"
+          },
+          "role": "transfer",
+          "source": "local",
+          "value": {
+            "chainId": "9001",
+            "assetId": "eval-usd",
+            "units": "50000000"
+          },
+          "state": "confirmed",
+          "counterparty": {
+            "kind": "private",
+            "applicability": "universal",
+            "value": "sample-addr:wallet-2"
+          },
+          "updatedAt": "2026-12-14T00:01:00Z",
+          "revision": "1"
+        }
+      }
+    },
+    {
+      "id": "res_get_transaction_incoming_counterparty",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.4.0",
+        "command": "get_transaction",
+        "requestId": "req-get_transaction_incoming_counterparty",
+        "result": {
+          "transactionId": "eval-tx-2",
+          "attributionId": "eval-op-1",
+          "scope": {
+            "walletId": "eval-wallet-2",
+            "chainId": "9001"
+          },
+          "role": "receive",
+          "source": "local",
+          "value": {
+            "chainId": "9001",
+            "assetId": "eval-usd",
+            "units": "50000000"
+          },
+          "state": "confirmed",
+          "counterparty": {
+            "kind": "private",
+            "applicability": "universal",
+            "value": "sample-addr:wallet-1"
+          },
+          "updatedAt": "2026-12-14T00:01:00Z",
+          "revision": "1"
+        }
+      }
+    },
+    {
+      "id": "res_get_transaction_public_counterparty",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.4.0",
+        "command": "get_transaction",
+        "requestId": "req-get_transaction_public_counterparty",
+        "result": {
+          "transactionId": "eval-tx-3",
+          "operationId": "eval-op-2",
+          "scope": {
+            "walletId": "eval-wallet-1",
+            "chainId": "9001"
+          },
+          "role": "deposit",
+          "source": "local",
+          "value": {
+            "chainId": "9001",
+            "assetId": "eval-usd",
+            "units": "49875000"
+          },
+          "state": "confirmed",
+          "counterparty": {
+            "kind": "public",
+            "chainId": "9001",
+            "value": "sample-pub:9001:wallet-1"
+          },
+          "updatedAt": "2026-12-14T00:01:00Z",
+          "revision": "1",
+          "fee": {
+            "chainId": "9001",
+            "assetId": "eval-usd",
+            "units": "125000"
+          }
+        }
+      }
+    },
+    {
+      "id": "res_reset_sample_session",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.4.0",
+        "command": "reset_sample_session",
+        "requestId": "req-reset_sample_session",
+        "result": {
+          "reset": true
+        }
+      }
+    },
+    {
+      "id": "fail_reset_sample_session_unsupported",
+      "branch": "Failure",
+      "message": {
+        "kind": "failure",
+        "version": "0.4.0",
+        "command": "reset_sample_session",
+        "requestId": "req-reset-unsupported",
+        "error": {
+          "code": "unsupported",
+          "message": "checkInput",
+          "retry": "never"
+        }
+      }
+    },
+    {
+      "id": "res_list_pending_requests_reset",
+      "branch": "Success",
+      "message": {
+        "kind": "success",
+        "version": "0.4.0",
+        "command": "list_pending_requests",
+        "requestId": "req-list_pending_requests_reset",
+        "result": {
+          "items": [
+            {
+              "recoveryRef": "ref-reset",
+              "category": "write",
+              "command": "reset_sample_session",
+              "state": "notAccepted",
+              "blockedScope": {
+                "kind": "onboarding"
+              },
+              "nextAction": "cancelOrRetry",
+              "updatedAt": "2026-12-14T00:01:00Z",
+              "revision": "1"
+            }
+          ]
+        }
       }
     }
   ],
@@ -4076,7 +4482,7 @@
     {
       "id": "rej_old_version_request",
       "branch": "Request",
-      "category": "version",
+      "category": "version_0_1_0",
       "serdeReject": true,
       "message": {
         "kind": "request",
@@ -4089,7 +4495,7 @@
     {
       "id": "rej_old_version_success",
       "branch": "Success",
-      "category": "version",
+      "category": "version_0_1_0",
       "serdeReject": true,
       "message": {
         "kind": "success",
@@ -4105,7 +4511,7 @@
     {
       "id": "rej_old_version_failure",
       "branch": "Failure",
-      "category": "version",
+      "category": "version_0_1_0",
       "serdeReject": true,
       "message": {
         "kind": "failure",
@@ -4122,7 +4528,7 @@
     {
       "id": "rej_old_version_channel",
       "branch": "Channel",
-      "category": "version",
+      "category": "version_0_1_0",
       "serdeReject": true,
       "message": {
         "kind": "progress",
@@ -4136,11 +4542,82 @@
     {
       "id": "rej_old_version_refresh",
       "branch": "Refresh",
-      "category": "version",
+      "category": "version_0_1_0",
       "serdeReject": true,
       "message": {
         "kind": "refresh",
         "version": "0.1.0",
+        "topic": "wallet"
+      }
+    },
+    {
+      "id": "rej_v030_version_request",
+      "branch": "Request",
+      "category": "version_0_3_0",
+      "serdeReject": true,
+      "message": {
+        "kind": "request",
+        "version": "0.3.0",
+        "command": "get_app_health",
+        "requestId": "r1",
+        "args": {}
+      }
+    },
+    {
+      "id": "rej_v030_version_success",
+      "branch": "Success",
+      "category": "version_0_3_0",
+      "serdeReject": true,
+      "message": {
+        "kind": "success",
+        "version": "0.3.0",
+        "command": "get_network_status",
+        "requestId": "r1",
+        "result": {
+          "chainId": "1001",
+          "available": false
+        }
+      }
+    },
+    {
+      "id": "rej_v030_version_failure",
+      "branch": "Failure",
+      "category": "version_0_3_0",
+      "serdeReject": true,
+      "message": {
+        "kind": "failure",
+        "version": "0.3.0",
+        "command": "get_app_health",
+        "requestId": "r1",
+        "error": {
+          "code": "unavailable",
+          "message": "unavailable",
+          "retry": "never"
+        }
+      }
+    },
+    {
+      "id": "rej_v030_version_channel",
+      "branch": "Channel",
+      "category": "version_0_3_0",
+      "serdeReject": true,
+      "message": {
+        "kind": "progress",
+        "version": "0.3.0",
+        "progress": {
+          "stage": "proving",
+          "sequence": "1"
+        }
+      }
+    },
+    {
+      "id": "rej_v030_version_refresh",
+      "branch": "Refresh",
+      "category": "version_0_3_0",
+      "serdeReject": true,
+      "message": {
+        "kind": "refresh",
+        "version": "0.3.0",
         "topic": "wallet"
       }
     },
@@ -4151,7 +4628,7 @@
       "serdeReject": true,
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "create_wallet",
         "requestId": "r1",
         "idempotencyKey": "k1",
@@ -4172,7 +4649,7 @@
       "serdeReject": true,
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "import_wallet",
         "requestId": "r1",
         "idempotencyKey": "k1",
@@ -4193,7 +4670,7 @@
       "serdeReject": true,
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "unlock_wallet",
         "requestId": "r1",
         "idempotencyKey": "k1",
@@ -4214,7 +4691,7 @@
       "serdeReject": true,
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "prepare_shield",
         "requestId": "r1",
         "result": {
@@ -4237,7 +4714,7 @@
       "serdeReject": true,
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "authorize_operation",
         "requestId": "r1",
         "idempotencyKey": "k1",
@@ -4258,7 +4735,7 @@
       "serdeReject": true,
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_operation",
         "requestId": "r1",
         "result": {
@@ -4420,7 +4897,7 @@
       "serdeReject": true,
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "list_pending_requests",
         "requestId": "r1",
         "result": {
@@ -4453,7 +4930,7 @@
       "serdeReject": true,
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "unlock_wallet",
         "requestId": "r1",
         "idempotencyKey": "k1",
@@ -4470,7 +4947,7 @@
       "serdeReject": true,
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "authorize_operation",
         "requestId": "r1",
         "idempotencyKey": "k1",
@@ -4487,7 +4964,7 @@
       "serdeReject": true,
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "create_wallet",
         "requestId": "r1",
         "idempotencyKey": "k1",
@@ -4507,7 +4984,7 @@
       "serdeReject": true,
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "authorize_operation",
         "requestId": "r1",
         "idempotencyKey": "k1",
@@ -4527,7 +5004,7 @@
       "serdeReject": true,
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_wallet",
         "requestId": "r1",
         "result": {
@@ -4556,7 +5033,7 @@
       "serdeReject": true,
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_wallet",
         "requestId": "r1",
         "result": {
@@ -4584,7 +5061,7 @@
       "serdeReject": true,
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_wallet",
         "requestId": "r1",
         "result": {
@@ -4612,7 +5089,7 @@
       "serdeReject": true,
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_public_balances",
         "requestId": "r1",
         "result": {
@@ -4647,7 +5124,7 @@
       "serdeReject": true,
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_public_balances",
         "requestId": "r1",
         "result": {
@@ -4686,7 +5163,7 @@
       "serdeReject": true,
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "list_assets",
         "requestId": "r1",
         "result": {
@@ -4708,7 +5185,7 @@
       "serdeReject": true,
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "estimate_operation",
         "requestId": "r1",
         "result": {
@@ -4749,7 +5226,7 @@
       "serdeReject": true,
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_transaction",
         "requestId": "r1",
         "result": {
@@ -4772,7 +5249,7 @@
       "serdeReject": true,
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "list_pending_requests",
         "requestId": "r1",
         "result": {
@@ -4800,7 +5277,7 @@
       "serdeReject": true,
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "list_networks",
         "requestId": "r1",
         "args": {
@@ -4818,7 +5295,7 @@
       "serdeReject": true,
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "list_networks",
         "requestId": "r1",
         "result": {
@@ -4834,7 +5311,7 @@
       "serdeReject": true,
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_network_status",
         "requestId": "r1",
         "result": {
@@ -4864,7 +5341,7 @@
       "serdeReject": true,
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_wallet",
         "requestId": "r1",
         "result": {
@@ -4887,7 +5364,7 @@
       "serdeReject": true,
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "update_settings",
         "requestId": "r1",
         "idempotencyKey": "k1",
@@ -4911,7 +5388,7 @@
       "serdeReject": true,
       "message": {
         "kind": "progress",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "progress": {
           "stage": "proving",
           "sequence": "1",
@@ -4926,7 +5403,7 @@
       "serdeReject": true,
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "import_wallet",
         "requestId": "r1",
         "idempotencyKey": "k1",
@@ -4947,7 +5424,7 @@
       "serdeReject": true,
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_transaction",
         "requestId": "r1",
         "result": {
@@ -4976,7 +5453,7 @@
       "serdeReject": false,
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_sync_status",
         "requestId": "r1",
         "result": {
@@ -5003,7 +5480,7 @@
       "serdeReject": false,
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_sync_status",
         "requestId": "r1",
         "result": {
@@ -5030,7 +5507,7 @@
       "serdeReject": false,
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_sync_status",
         "requestId": "r1",
         "result": {
@@ -5057,7 +5534,7 @@
       "serdeReject": false,
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_sync_status",
         "requestId": "r1",
         "result": {
@@ -5084,7 +5561,7 @@
       "serdeReject": false,
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_network_status",
         "requestId": "r1",
         "args": {
@@ -5099,7 +5576,7 @@
       "serdeReject": false,
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "lock_wallet",
         "requestId": "r1",
         "result": {
@@ -5116,7 +5593,7 @@
       "serdeReject": false,
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_network_status",
         "requestId": "r1",
         "args": {
@@ -5131,7 +5608,7 @@
       "serdeReject": true,
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_network_status",
         "requestId": "r1",
         "args": {
@@ -5146,7 +5623,7 @@
       "serdeReject": false,
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "estimate_operation",
         "requestId": "r1",
         "args": {
@@ -5178,7 +5655,7 @@
       "serdeReject": false,
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "update_settings",
         "requestId": "r1",
         "idempotencyKey": "k1",
@@ -5201,7 +5678,7 @@
       "serdeReject": true,
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_app_health",
         "requestId": "r1",
         "args": {},
@@ -5215,7 +5692,7 @@
       "serdeReject": true,
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "create_wallet",
         "requestId": "r1",
         "idempotencyKey": "k1",
@@ -5236,7 +5713,7 @@
       "serdeReject": true,
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_wallet",
         "requestId": "r1",
         "result": {
@@ -5256,7 +5733,7 @@
       "serdeReject": true,
       "message": {
         "kind": "failure",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_app_health",
         "requestId": "r1",
         "error": {
@@ -5274,7 +5751,7 @@
       "serdeReject": true,
       "message": {
         "kind": "refresh",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "topic": "wallet",
         "payload": "private"
       }
@@ -5286,7 +5763,7 @@
       "serdeReject": true,
       "message": {
         "kind": "progress",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "progress": {
           "stage": "proving",
           "sequence": "1",
@@ -5301,7 +5778,7 @@
       "serdeReject": true,
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_network_status",
         "requestId": "r1",
         "result": {
@@ -5322,7 +5799,7 @@
       "serdeReject": true,
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_network_status",
         "requestId": "r1",
         "result": {
@@ -5339,7 +5816,7 @@
       "serdeReject": true,
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_network_status",
         "requestId": "r1",
         "result": {
@@ -5355,7 +5832,7 @@
       "serdeReject": false,
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_network_status",
         "requestId": "r1",
         "result": {
@@ -5393,7 +5870,7 @@
       "serdeReject": true,
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_network_status",
         "requestId": "r1",
         "result": {
@@ -5428,7 +5905,7 @@
       "serdeReject": true,
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "estimate_operation",
         "requestId": "r1",
         "args": {
@@ -5458,7 +5935,7 @@
       "serdeReject": true,
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "estimate_operation",
         "requestId": "r1",
         "result": {
@@ -5512,7 +5989,7 @@
       "serdeReject": true,
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "lock_wallet",
         "requestId": "r1",
         "args": {
@@ -5527,7 +6004,7 @@
       "serdeReject": true,
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "list_pending_requests",
         "requestId": "r1",
         "idempotencyKey": "unexpected-key",
@@ -5548,7 +6025,7 @@
       "serdeReject": false,
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_wallet",
         "requestId": "r1",
         "args": {
@@ -5563,7 +6040,7 @@
       "serdeReject": false,
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_operation",
         "requestId": "r1",
         "args": {
@@ -5578,7 +6055,7 @@
       "serdeReject": false,
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "create_contact",
         "requestId": "r1",
         "idempotencyKey": "k1",
@@ -5607,7 +6084,7 @@
       "serdeReject": true,
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_artifact_status",
         "requestId": "r1",
         "args": {
@@ -5628,7 +6105,7 @@
       "serdeReject": false,
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "list_networks",
         "requestId": "r1",
         "args": {
@@ -5645,7 +6122,7 @@
       "serdeReject": false,
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "list_networks",
         "requestId": "r1",
         "args": {
@@ -5662,7 +6139,7 @@
       "serdeReject": false,
       "message": {
         "kind": "progress",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "progress": {
           "stage": "proving",
           "sequence": "1",
@@ -5677,7 +6154,7 @@
       "serdeReject": false,
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "create_contact",
         "requestId": "r1",
         "idempotencyKey": "k1",
@@ -5699,7 +6176,7 @@
       "serdeReject": true,
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "estimate_operation",
         "requestId": "r1",
         "args": {
@@ -5728,7 +6205,7 @@
       "serdeReject": true,
       "message": {
         "kind": "request",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "estimate_operation",
         "requestId": "r1",
         "args": {
@@ -5758,7 +6235,7 @@
       "serdeReject": true,
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "list_operations",
         "requestId": "r1",
         "result": {
@@ -5773,7 +6250,7 @@
       "serdeReject": true,
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "get_app_health",
         "requestId": "r1",
         "result": {
@@ -5788,12 +6265,627 @@
       "serdeReject": true,
       "message": {
         "kind": "success",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "command": "delete_contact",
         "requestId": "r1",
         "result": {
           "contactId": "contact-001",
           "deleted": false
+        }
+      }
+    },
+    {
+      "id": "rej_sample_named_missing_label",
+      "branch": "Request",
+      "category": "missing_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "request",
+        "version": "0.4.0",
+        "command": "create_wallet",
+        "requestId": "req-create_wallet_sample_named",
+        "idempotencyKey": "key-create-named",
+        "args": {
+          "setup": {
+            "kind": "sampleNamed"
+          }
+        }
+      }
+    },
+    {
+      "id": "rej_sample_named_blank_label",
+      "branch": "Request",
+      "category": "reference",
+      "serdeReject": false,
+      "message": {
+        "kind": "request",
+        "version": "0.4.0",
+        "command": "create_wallet",
+        "requestId": "req-create_wallet_sample_named",
+        "idempotencyKey": "key-create-named",
+        "args": {
+          "setup": {
+            "kind": "sampleNamed",
+            "label": "   "
+          }
+        }
+      }
+    },
+    {
+      "id": "rej_sample_named_null_label",
+      "branch": "Request",
+      "category": "null_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "request",
+        "version": "0.4.0",
+        "command": "create_wallet",
+        "requestId": "req-create_wallet_sample_named",
+        "idempotencyKey": "key-create-named",
+        "args": {
+          "setup": {
+            "kind": "sampleNamed",
+            "label": null
+          }
+        }
+      }
+    },
+    {
+      "id": "rej_sample_named_with_sample_id",
+      "branch": "Request",
+      "category": "unknown_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "request",
+        "version": "0.4.0",
+        "command": "create_wallet",
+        "requestId": "req-create_wallet_sample_named",
+        "idempotencyKey": "key-create-named",
+        "args": {
+          "setup": {
+            "kind": "sampleNamed",
+            "label": "Sample One",
+            "sampleId": "sampleA"
+          }
+        }
+      }
+    },
+    {
+      "id": "rej_sample_with_label",
+      "branch": "Request",
+      "category": "unknown_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "request",
+        "version": "0.4.0",
+        "command": "create_wallet",
+        "requestId": "req-007a",
+        "idempotencyKey": "idem-create-wallet-1",
+        "args": {
+          "setup": {
+            "kind": "sample",
+            "sampleId": "sampleA",
+            "walletType": "full",
+            "label": "Sample One"
+          }
+        }
+      }
+    },
+    {
+      "id": "rej_protected_with_label",
+      "branch": "Request",
+      "category": "unknown_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "request",
+        "version": "0.4.0",
+        "command": "create_wallet",
+        "requestId": "req-007b",
+        "idempotencyKey": "idem-create-wallet-prot",
+        "args": {
+          "setup": {
+            "kind": "protected",
+            "purpose": "createWallet",
+            "walletType": "full",
+            "label": "Sample One"
+          }
+        }
+      }
+    },
+    {
+      "id": "rej_secret_sample_named_seed",
+      "branch": "Request",
+      "category": "secret_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "request",
+        "version": "0.4.0",
+        "command": "create_wallet",
+        "requestId": "req-create_wallet_sample_named",
+        "idempotencyKey": "key-create-named",
+        "args": {
+          "setup": {
+            "kind": "sampleNamed",
+            "label": "Sample One",
+            "seed": "forbidden"
+          }
+        }
+      }
+    },
+    {
+      "id": "rej_unknown_method",
+      "branch": "Request",
+      "category": "tag",
+      "serdeReject": true,
+      "message": {
+        "kind": "request",
+        "version": "0.4.0",
+        "command": "estimate_operation",
+        "requestId": "req-estimate_operation_direct",
+        "args": {
+          "intent": {
+            "kind": "transfer",
+            "scope": {
+              "walletId": "eval-wallet-1",
+              "chainId": "9001"
+            },
+            "assetId": "eval-usd",
+            "units": "50000000",
+            "amountMode": "fundingTotal",
+            "destination": {
+              "kind": "private",
+              "applicability": "universal",
+              "value": "sample-addr:wallet-2"
+            },
+            "method": "unknown"
+          }
+        }
+      }
+    },
+    {
+      "id": "rej_missing_reset_sample",
+      "branch": "Success",
+      "category": "missing_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "success",
+        "version": "0.4.0",
+        "command": "get_capabilities",
+        "requestId": "req-get_capabilities_desktop_sample",
+        "result": {
+          "contractVersion": "0.4.0",
+          "profile": "sample",
+          "networks": [
+            "9001"
+          ],
+          "actions": [
+            "view",
+            "receive",
+            "shield",
+            "transfer",
+            "unshield"
+          ],
+          "methods": [
+            "direct"
+          ],
+          "interactions": "simulated",
+          "publicSigning": "unavailable",
+          "privateSpending": "unavailable",
+          "userPreparation": false,
+          "shieldPreparation": false,
+          "createSample": true,
+          "importSample": false,
+          "createProtected": false,
+          "restoreProtected": false
+        }
+      }
+    },
+    {
+      "id": "rej_null_reset_sample",
+      "branch": "Success",
+      "category": "null_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "success",
+        "version": "0.4.0",
+        "command": "get_capabilities",
+        "requestId": "req-get_capabilities_desktop_sample",
+        "result": {
+          "contractVersion": "0.4.0",
+          "profile": "sample",
+          "networks": [
+            "9001"
+          ],
+          "actions": [
+            "view",
+            "receive",
+            "shield",
+            "transfer",
+            "unshield"
+          ],
+          "methods": [
+            "direct"
+          ],
+          "interactions": "simulated",
+          "publicSigning": "unavailable",
+          "privateSpending": "unavailable",
+          "userPreparation": false,
+          "shieldPreparation": false,
+          "createSample": true,
+          "importSample": false,
+          "createProtected": false,
+          "restoreProtected": false,
+          "resetSample": null
+        }
+      }
+    },
+    {
+      "id": "rej_non_boolean_reset_sample",
+      "branch": "Success",
+      "category": "tag",
+      "serdeReject": true,
+      "message": {
+        "kind": "success",
+        "version": "0.4.0",
+        "command": "get_capabilities",
+        "requestId": "req-get_capabilities_desktop_sample",
+        "result": {
+          "contractVersion": "0.4.0",
+          "profile": "sample",
+          "networks": [
+            "9001"
+          ],
+          "actions": [
+            "view",
+            "receive",
+            "shield",
+            "transfer",
+            "unshield"
+          ],
+          "methods": [
+            "direct"
+          ],
+          "interactions": "simulated",
+          "publicSigning": "unavailable",
+          "privateSpending": "unavailable",
+          "userPreparation": false,
+          "shieldPreparation": false,
+          "createSample": true,
+          "importSample": false,
+          "createProtected": false,
+          "restoreProtected": false,
+          "resetSample": "true"
+        }
+      }
+    },
+    {
+      "id": "rej_stale_contract_version",
+      "branch": "Success",
+      "category": "tag",
+      "serdeReject": true,
+      "message": {
+        "kind": "success",
+        "version": "0.4.0",
+        "command": "get_capabilities",
+        "requestId": "req-get_capabilities_desktop_sample",
+        "result": {
+          "contractVersion": "0.3.0",
+          "profile": "sample",
+          "networks": [
+            "9001"
+          ],
+          "actions": [
+            "view",
+            "receive",
+            "shield",
+            "transfer",
+            "unshield"
+          ],
+          "methods": [
+            "direct"
+          ],
+          "interactions": "simulated",
+          "publicSigning": "unavailable",
+          "privateSpending": "unavailable",
+          "userPreparation": false,
+          "shieldPreparation": false,
+          "createSample": true,
+          "importSample": false,
+          "createProtected": false,
+          "restoreProtected": false,
+          "resetSample": true
+        }
+      }
+    },
+    {
+      "id": "rej_null_wallet_summary_label",
+      "branch": "Success",
+      "category": "null_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "success",
+        "version": "0.4.0",
+        "command": "list_wallets",
+        "requestId": "req-list_wallets_labeled",
+        "result": {
+          "items": [
+            {
+              "walletId": "eval-wallet-1",
+              "locked": false,
+              "revision": "1",
+              "label": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rej_null_locked_wallet_label",
+      "branch": "Success",
+      "category": "null_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "success",
+        "version": "0.4.0",
+        "command": "get_wallet",
+        "requestId": "req-get_wallet_locked_labeled",
+        "result": {
+          "kind": "locked",
+          "walletId": "eval-wallet-1",
+          "revision": "1",
+          "label": null
+        }
+      }
+    },
+    {
+      "id": "rej_null_unlocked_wallet_label",
+      "branch": "Success",
+      "category": "null_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "success",
+        "version": "0.4.0",
+        "command": "get_wallet",
+        "requestId": "req-get_wallet_unlocked_labeled",
+        "result": {
+          "kind": "unlocked",
+          "walletId": "eval-wallet-1",
+          "walletType": "full",
+          "allowed": [
+            "view",
+            "receive",
+            "shield",
+            "transfer",
+            "unshield"
+          ],
+          "addresses": [
+            {
+              "kind": "private",
+              "applicability": "universal",
+              "value": "sample-addr:wallet-1"
+            }
+          ],
+          "accountId": "eval-funding-1",
+          "revision": "1",
+          "label": null
+        }
+      }
+    },
+    {
+      "id": "rej_null_transaction_counterparty",
+      "branch": "Success",
+      "category": "null_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "success",
+        "version": "0.4.0",
+        "command": "get_transaction",
+        "requestId": "req-get_transaction_incoming_counterparty",
+        "result": {
+          "transactionId": "eval-tx-2",
+          "attributionId": "eval-op-1",
+          "scope": {
+            "walletId": "eval-wallet-2",
+            "chainId": "9001"
+          },
+          "role": "receive",
+          "source": "local",
+          "value": {
+            "chainId": "9001",
+            "assetId": "eval-usd",
+            "units": "50000000"
+          },
+          "state": "confirmed",
+          "counterparty": null,
+          "updatedAt": "2026-12-14T00:01:00Z",
+          "revision": "1"
+        }
+      }
+    },
+    {
+      "id": "rej_counterparty_missing_applicability",
+      "branch": "Success",
+      "category": "missing_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "success",
+        "version": "0.4.0",
+        "command": "get_transaction",
+        "requestId": "req-get_transaction_incoming_counterparty",
+        "result": {
+          "transactionId": "eval-tx-2",
+          "attributionId": "eval-op-1",
+          "scope": {
+            "walletId": "eval-wallet-2",
+            "chainId": "9001"
+          },
+          "role": "receive",
+          "source": "local",
+          "value": {
+            "chainId": "9001",
+            "assetId": "eval-usd",
+            "units": "50000000"
+          },
+          "state": "confirmed",
+          "counterparty": {
+            "kind": "private",
+            "value": "sample-addr:wallet-1"
+          },
+          "updatedAt": "2026-12-14T00:01:00Z",
+          "revision": "1"
+        }
+      }
+    },
+    {
+      "id": "rej_secret_counterparty_private_key",
+      "branch": "Success",
+      "category": "secret_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "success",
+        "version": "0.4.0",
+        "command": "get_transaction",
+        "requestId": "req-get_transaction_incoming_counterparty",
+        "result": {
+          "transactionId": "eval-tx-2",
+          "attributionId": "eval-op-1",
+          "scope": {
+            "walletId": "eval-wallet-2",
+            "chainId": "9001"
+          },
+          "role": "receive",
+          "source": "local",
+          "value": {
+            "chainId": "9001",
+            "assetId": "eval-usd",
+            "units": "50000000"
+          },
+          "state": "confirmed",
+          "counterparty": {
+            "kind": "private",
+            "applicability": "universal",
+            "value": "sample-addr:wallet-1",
+            "privateKey": "forbidden"
+          },
+          "updatedAt": "2026-12-14T00:01:00Z",
+          "revision": "1"
+        }
+      }
+    },
+    {
+      "id": "rej_reset_missing_key",
+      "branch": "Request",
+      "category": "missing_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "request",
+        "version": "0.4.0",
+        "command": "reset_sample_session",
+        "requestId": "req-reset_sample_session",
+        "args": {}
+      }
+    },
+    {
+      "id": "rej_reset_null_key",
+      "branch": "Request",
+      "category": "null_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "request",
+        "version": "0.4.0",
+        "command": "reset_sample_session",
+        "requestId": "req-reset_sample_session",
+        "idempotencyKey": null,
+        "args": {}
+      }
+    },
+    {
+      "id": "rej_reset_empty_key",
+      "branch": "Request",
+      "category": "reference",
+      "serdeReject": false,
+      "message": {
+        "kind": "request",
+        "version": "0.4.0",
+        "command": "reset_sample_session",
+        "requestId": "req-reset_sample_session",
+        "idempotencyKey": "",
+        "args": {}
+      }
+    },
+    {
+      "id": "rej_reset_nonempty_args",
+      "branch": "Request",
+      "category": "unknown_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "request",
+        "version": "0.4.0",
+        "command": "reset_sample_session",
+        "requestId": "req-reset_sample_session",
+        "idempotencyKey": "key-reset",
+        "args": {
+          "walletId": "eval-wallet-1"
+        }
+      }
+    },
+    {
+      "id": "rej_secret_reset_seed",
+      "branch": "Request",
+      "category": "secret_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "request",
+        "version": "0.4.0",
+        "command": "reset_sample_session",
+        "requestId": "req-reset_sample_session",
+        "idempotencyKey": "key-reset",
+        "args": {
+          "seed": "forbidden"
+        }
+      }
+    },
+    {
+      "id": "rej_reset_false",
+      "branch": "Success",
+      "category": "tag",
+      "serdeReject": true,
+      "message": {
+        "kind": "success",
+        "version": "0.4.0",
+        "command": "reset_sample_session",
+        "requestId": "req-reset_sample_session",
+        "result": {
+          "reset": false
+        }
+      }
+    },
+    {
+      "id": "rej_reset_missing_result_flag",
+      "branch": "Success",
+      "category": "missing_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "success",
+        "version": "0.4.0",
+        "command": "reset_sample_session",
+        "requestId": "req-reset_sample_session",
+        "result": {}
+      }
+    },
+    {
+      "id": "rej_reset_extra_result_field",
+      "branch": "Success",
+      "category": "unknown_field",
+      "serdeReject": true,
+      "message": {
+        "kind": "success",
+        "version": "0.4.0",
+        "command": "reset_sample_session",
+        "requestId": "req-reset_sample_session",
+        "result": {
+          "reset": true,
+          "walletId": "eval-wallet-1"
         }
       }
     }

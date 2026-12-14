@@ -32,9 +32,9 @@ description: "Task list for Minimal Wallet Engine implementation"
 
 **Purpose**: Establish the failing cross-language IPC 0.4.0 acceptance corpus before changing the authoritative contract. The existing project and pinned dependencies are reused; no package initialization or dependency installation is needed.
 
-- [ ] T001 Extend the accepted/rejected cross-language corpus in `tests/contract/fixtures/messages.json` for IPC 0.4.0, rejection of 0.1.0/0.2.0/0.3.0, `SampleNamed`, `Method::Direct`, wallet labels, `Transaction.counterparty`, keyed `reset_sample_session`, omitted-versus-null fields, and secret-field rejection
-- [ ] T002 [P] Add failing IPC 0.4.0 version, 39-command/19-write inventory, closed-union, fixture, and validation assertions in `tests/contract/schema.test.ts`
-- [ ] T003 [P] Add failing JSON Schema rejection, structural serde failure, and exact round-trip assertions for the new 0.4.0 fixtures in `src-tauri/tests/contract_fixtures.rs`
+- [X] T001 Extend the accepted/rejected cross-language corpus in `tests/contract/fixtures/messages.json` for IPC 0.4.0, rejection of 0.1.0/0.2.0/0.3.0, `SampleNamed`, `Method::Direct`, wallet labels, `Transaction.counterparty`, keyed `reset_sample_session`, omitted-versus-null fields, and secret-field rejection
+- [X] T002 [P] Add failing IPC 0.4.0 version, 39-command/19-write inventory, closed-union, fixture, and validation assertions in `tests/contract/schema.test.ts`
+- [X] T003 [P] Add failing JSON Schema rejection, structural serde failure, and exact round-trip assertions for the new 0.4.0 fixtures in `src-tauri/tests/contract_fixtures.rs`
 
 ---
 
