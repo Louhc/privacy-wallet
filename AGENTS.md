@@ -119,3 +119,7 @@ changes or an explicit no-change note to [the Rust handoff](docs/rust-handoff.md
 outside the generated block. Preserve history. Report demo, contract, Rust
 mappings, shell, live service, cryptography, and on-chain evidence separately.
 Use `Pass`, `Failed`, `Not Run`, or `Out of Scope`.
+
+## Current Status
+
+[001-privacy-wallet-frontend](specs/001-privacy-wallet-frontend/) was completed. Now work on [002-minimal-wallet-engine](specs/002-minimal-wallet-engine/).

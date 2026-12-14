@@ -8,6 +8,8 @@
 
 **Input**: User description: "I want to build a minimal wallet engine so that I can try the function of the app. No cryptography. Just simple financial management."
 
+**Terminology**: The wallet engine manages all sample wallets in a desktop session. Each sample wallet has its own addresses, balances, and activity.
+
 ## Clarifications
 
 ### Session 2026-12-14

@@ -4,14 +4,14 @@
 **Date**: 2026-12-14  
 **Spec**: [spec.md](spec.md) · **Research**: [research.md](research.md)
 
-All authoritative state described below lives strictly in memory inside the Rust desktop backend (`src-tauri/src/engine/`). The React/TypeScript WebView never computes, caches authoritatively, or persists balances or ledger entries.
+All authoritative state described below lives strictly in memory inside the Rust desktop backend (`src-tauri/src/wallet/`). The React/TypeScript WebView never computes, caches authoritatively, or persists balances or ledger entries.
 
 ---
 
 ## 1. Domain Entities & Relationships
 
 ```text
-EngineConfig (immutable per engine instance)
+WalletConfig (immutable per engine instance)
   ├── network: SampleNetworkConfig (exactly 1 network: chainId "9001")
   ├── gas_asset: GasAssetConfig (1 native public-only asset: sGAS, 18 decimals)
   ├── tokens: [TokenAssetConfig; 2] (sWGAS 18 decimals, sUSD 6 decimals)
@@ -20,7 +20,7 @@ EngineConfig (immutable per engine instance)
   ├── fee_bps: u16 (default 25, invariant: < 10_000)
   └── opening_balances: OpeningBalancesConfig
 
-EngineState (guarded by a single std::sync::Mutex<EngineState>)
+WalletState (shared across all sample wallets in one session, guarded by a single std::sync::Mutex<WalletState>)
   ├── session_revision: u64
   ├── next_wallet_seq: u64
   ├── next_quote_seq: u64
@@ -142,6 +142,6 @@ EngineState (guarded by a single std::sync::Mutex<EngineState>)
    ```
    No `created`, `approvalRequired`, `approving`, `proving`, `awaitingAuthorization`, `ready`, `submitting`, `pending`, `uncertain`, `cancelling`, or `reversed` states are emitted by the minimal sample engine.
 4. **Validation-Before-Mutation Atomicity (FR-008, FR-009, FR-010)**:
-   All checks (wallet existence, network match, ERC-20 asset eligibility, positive canonical `u128` amount, destination format & resolution, non-self-transfer / same-balance rejection, quote binding & expiry, balance sufficiency) complete **before** any balance, treasury, revision, operation, or transaction field is mutated. Any failure leaves `EngineState` bit-for-bit unchanged.
+   All checks (wallet existence, network match, ERC-20 asset eligibility, positive canonical `u128` amount, destination format & resolution, non-self-transfer / same-balance rejection, quote binding & expiry, balance sufficiency) complete **before** any balance, treasury, revision, operation, or transaction field is mutated. Any failure leaves `WalletState` bit-for-bit unchanged.
 5. **Session Reset Lifecycle (FR-015, SC-006)**:
-   `reset_sample_session` replaces `EngineState` with a fresh empty state (zero wallets, zero treasury, zero quotes, zero operations/transactions, zero prior creation keys, cleared prior idempotency map) while retaining only the reset request's own idempotency entry so an immediate duplicate delivery of the same reset key succeeds cleanly.
+   `reset_sample_session` replaces `WalletState` with a fresh empty state (zero wallets, zero treasury, zero quotes, zero operations/transactions, zero prior creation keys, cleared prior idempotency map) while retaining only the reset request's own idempotency entry so an immediate duplicate delivery of the same reset key succeeds cleanly.

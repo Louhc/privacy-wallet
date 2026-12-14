@@ -74,8 +74,8 @@ Every technical unknown from the specification, constitution, and existing `001-
 ## 4. Rust Engine Domain Architecture, Atomicity, Idempotency & Timestamps
 
 - **Decision**:
-  - Isolate all wallet domain logic in a pure-Rust module tree `src-tauri/src/engine/` (`mod.rs`, `config.rs`, `state.rs`, `arithmetic.rs`, `addresses.rs`, `handlers.rs`) with **zero `tauri` imports**.
-  - Wrap authoritative in-memory `EngineState` in `EngineHandle(Arc<Mutex<EngineState>>)` (with injectable clock trait for deterministic quote-expiry and timestamp tests) and attach it via `tauri::Builder::manage(...)` in `src-tauri/src/lib.rs`.
+  - Isolate all wallet domain logic in a pure-Rust module tree `src-tauri/src/wallet/` (`mod.rs`, `config.rs`, `state.rs`, `arithmetic.rs`, `addresses.rs`, `handlers.rs`) with **zero `tauri` imports**.
+  - Expose the engine through the `WalletEngine` facade. Wrap authoritative in-memory `WalletState` in `WalletHandle(Arc<Mutex<WalletState>>)` (with injectable clock trait for deterministic quote-expiry and timestamp tests) and attach it via `tauri::Builder::manage(...)` in `src-tauri/src/lib.rs`.
   - Implement UTC RFC-3339 / ISO-8601 formatting (`YYYY-MM-DDTHH:MM:SSZ`) directly from `std::time::SystemTime` using standard civil-calendar conversion (zero external `chrono`/`time` crate needed).
   - Execute every write (`create_wallet`, `create_operation`, `reset_sample_session`) inside a single mutex lock with **idempotency lookup first**, followed by **complete validation before any state mutation**, followed by **atomic commit** of balances, treasury, operation, linked/recipient transaction records, and idempotency entry.
   - Never panic (`unwrap`/`expect`) in command handlers; map lock poisoning to `SafeError { code: Unavailable, message: Unavailable, retry: ReadAgain }`.
@@ -84,7 +84,7 @@ Every technical unknown from the specification, constitution, and existing `001-
   - Zero new Cargo dependencies avoids security review risk and keeps `Cargo.lock` minimal.
 - **Alternatives considered**:
   - *Adding `chrono` or `time` crates*: Rejected under dependency minimization; UTC second-precision timestamps from `UNIX_EPOCH` require ~20 lines of pure, unit-tested `std` Rust.
-  - *Per-wallet locks*: Rejected because two-wallet transfers mutate sender and recipient atomically; a single coarse `Mutex<EngineState>` guarantees deadlock-free linearizability for single-user desktop sessions with microsecond critical sections.
+  - *Per-wallet locks*: Rejected because two-wallet transfers mutate sender and recipient atomically; a single coarse `Mutex<WalletState>` guarantees deadlock-free linearizability for single-user desktop sessions with microsecond critical sections.
 
 ---
 

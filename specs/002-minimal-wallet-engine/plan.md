@@ -6,7 +6,7 @@
 
 ## Summary
 
-Build an authoritative, in-memory minimal sample wallet engine in the Tauri Rust desktop backend (`src-tauri/src/engine/`) that powers the existing React/TypeScript wallet journeys (named sample wallet creation and switching, funding vs private balances, receive addresses, shield, unshield, two-wallet private transfers, activity inspection, and session reset) with zero cryptography, signing, proving, or blockchain access. To deliver this cleanly as the incremental foundation for the future RAILGUN wallet engine, bump the single authoritative IPC wire contract (`specs/001-privacy-wallet-frontend/contracts/ipc-schema.json`) from `0.3.0` to `0.4.0` (adding named sample wallet creation, wallet labels, `Method::Direct`, `Transaction.counterparty`, `Capabilities.resetSample`, and `reset_sample_session`), declare a closed desktop sample/evaluation capability profile, compute RAILGUN-style shield/unshield protocol fees (`floor(amount × feeBps / 10000)`, default 25 bps, credited to a fictitious non-user protocol treasury) using overflow-free `u128` integer arithmetic, and register only the 20 least-privilege Tauri commands required by the desktop shell while leaving the offline browser demo unchanged.
+Build an authoritative, in-memory minimal sample wallet engine in the Tauri Rust desktop backend (`src-tauri/src/wallet/`) that powers the existing React/TypeScript wallet journeys (named sample wallet creation and switching, funding vs private balances, receive addresses, shield, unshield, two-wallet private transfers, activity inspection, and session reset) with zero cryptography, signing, proving, or blockchain access. To deliver this cleanly as the incremental foundation for the future RAILGUN wallet engine, bump the single authoritative IPC wire contract (`specs/001-privacy-wallet-frontend/contracts/ipc-schema.json`) from `0.3.0` to `0.4.0` (adding named sample wallet creation, wallet labels, `Method::Direct`, `Transaction.counterparty`, `Capabilities.resetSample`, and `reset_sample_session`), declare a closed desktop sample/evaluation capability profile, compute RAILGUN-style shield/unshield protocol fees (`floor(amount × feeBps / 10000)`, default 25 bps, credited to a fictitious non-user protocol treasury) using overflow-free `u128` integer arithmetic, and register only the 20 least-privilege Tauri commands required by the desktop shell while leaving the offline browser demo unchanged.
 
 ## Technical Context
 
@@ -18,7 +18,7 @@ Build an authoritative, in-memory minimal sample wallet engine in the Tauri Rust
 - Backend (`src-tauri/Cargo.toml`): `tauri = "=2.11.5"`, `serde = "=1.0.229"`, `serde_json = "=1.0.151"`, `tauri-build = "=2.6.3"`, dev-dep `jsonschema = "=0.65.0"`. **Zero new Cargo crates required** (pure `std::sync::Mutex`, `std::collections`, overflow-free `u128` math, and zero-dependency `std::time::SystemTime` UTC RFC-3339 formatter).
 - Frontend (`package.json`): `@tauri-apps/api = "2.11.0"`, `react = "19.2.7"`, `react-dom = "19.2.7"`, `vite = "8.1.5"`, `ajv = "8.20.0"` (contract validator generation). **Zero new npm dependencies required.**
 
-**Storage**: Authoritative in-memory Rust session state (`Arc<Mutex<EngineState>>` managed by Tauri) — intentionally non-persistent across full app restarts and clearable on demand via `reset_sample_session`. Zero WebView persistence.
+**Storage**: Authoritative in-memory Rust session state (`Arc<Mutex<WalletState>>` managed by Tauri) — intentionally non-persistent across full app restarts and clearable on demand via `reset_sample_session`. Zero WebView persistence.
 
 **Testing**:
 - Rust: `cargo test --locked --manifest-path src-tauri/Cargo.toml` (domain unit/precision/concurrency/idempotency/conservation tests, shell handler & navigation guard tests, `contract_fixtures` cross-language JSON schema + serde round-trip tests)
@@ -46,7 +46,7 @@ Build an authoritative, in-memory minimal sample wallet engine in the Tauri Rust
 
 | Constitution Principle | Pre-Research Gate | Post-Design Re-Check | Design Evidence |
 | --- | --- | --- | --- |
-| **I. Frontend isolation** | PASS | PASS | Desktop entry `src/app/native.tsx` binds only `createNativeClient()`. `src-tauri/src/engine/` is sole authority for wallets, balances, fees, validation, and activity. `SampleOnboarding.tsx` and `src/backend/mock/` stay strictly demo-only; new `SampleWalletSetup.tsx` is capability-gated with zero mock imports, preserving `scripts/check-release-isolation.mjs`. |
+| **I. Frontend isolation** | PASS | PASS | Desktop entry `src/app/native.tsx` binds only `createNativeClient()`. `src-tauri/src/wallet/` is sole authority for wallets, balances, fees, validation, and activity. `SampleOnboarding.tsx` and `src/backend/mock/` stay strictly demo-only; new `SampleWalletSetup.tsx` is capability-gated with zero mock imports, preserving `scripts/check-release-isolation.mjs`. |
 | **II. IPC contracts** | PASS | PASS | Single authoritative schema `specs/001-privacy-wallet-frontend/contracts/ipc-schema.json` bumped cleanly `0.3.0` → `0.4.0` (`39` commands: `20` reads, `19` writes). Closed tagged unions (`WalletSetup::SampleNamed`, `Method::Direct`), omitted absent fields, explicit null rejection, canonical `UInt`/`Positive` strings, UTC timestamps, and cross-language fixtures verified in TS and Rust. |
 | **III. Security** | PASS | PASS | Zero secrets, keys, signing, proving, or chain access (FR-016). Desktop `bootstrap.ts` accepts only closed `railgun` protected or closed `sample` evaluation profiles (rejecting mixed/simulated `railgun` authority). Least-privilege `src-tauri/capabilities/main.json` grants only the 20 needed commands + 2 event permissions. Rust validates every command independently; CSP, navigation, and popup guards remain unchanged. |
 | **IV. Data integrity** | PASS | PASS | All base-unit amounts and fees use canonical decimal strings over IPC and overflow-free `u128` arithmetic in Rust (`q * feeBps + (r * feeBps) / 10000`). Native gas (`sGAS`) stays public-only and is rejected for shield/unshield/transfer. Funding and private balances are separate and conserved (`debit = fee + credit`, treasury receives fees). Quote expiry and parameter binding verified on `create_operation`. |
@@ -84,10 +84,10 @@ src-tauri/
 │   └── main.json                  # Least-privilege grants for main window (20 commands + 2 event perms)
 ├── src/
 │   ├── main.rs                    # Existing desktop entry point (unchanged)
-│   ├── lib.rs                     # Thin Tauri command handlers, window/nav guards, EngineHandle wiring
+│   ├── lib.rs                     # Thin Tauri command handlers, window/nav guards, WalletHandle wiring
 │   ├── contract.rs                # Hand-maintained IPC 0.4.0 Rust serde bindings & SafeError
-│   └── engine/                    # Pure-Rust minimal wallet engine (zero Tauri dependency)
-│       ├── mod.rs                 # Engine facade, EngineHandle (Arc<Mutex<EngineState>>), Clock trait
+│   └── wallet/                    # Pure-Rust minimal wallet engine (zero Tauri dependency)
+│       ├── mod.rs                 # WalletEngine facade, WalletHandle (Arc<Mutex<WalletState>>), Clock trait
 │       ├── config.rs              # Sample network (9001), assets (sGAS/sWGAS/sUSD), opening balances, feeBps
 │       ├── state.rs               # Authoritative wallets, balances, treasury, quotes, ops, txs, idempotency
 │       ├── arithmetic.rs          # Canonical u128 decimal parsing, overflow-free fee math, UTC formatter
@@ -95,7 +95,7 @@ src-tauri/
 │       └── handlers.rs            # Command validation, atomic transitions, pagination, unsupported rejections
 └── tests/
     ├── contract_fixtures.rs       # Updated 0.4.0 JSON Schema + serde round-trip fixture verification
-    └── engine_integration.rs      # Precision, fee boundary, idempotency, concurrency, conservation & reset tests
+    └── wallet_integration.rs      # Precision, fee boundary, idempotency, concurrency, conservation & reset tests
 
 src/
 ├── app/
@@ -141,7 +141,7 @@ docs/
 └── execution-record.md            # Appended verification evidence per phase/checkpoint
 ```
 
-**Structure Decision**: Retain the repository's existing desktop-app layout (`src/` frontend + `src-tauri/` Rust backend/shell) and introduce a pure-Rust `src-tauri/src/engine/` domain module with zero Tauri coupling so future features (real custody, cryptography, proving, chain sync) can replace or extend engine internals behind the same IPC contract and thin Tauri command handlers without rewriting the shell or UI.
+**Structure Decision**: Retain the repository's existing desktop-app layout (`src/` frontend + `src-tauri/` Rust backend/shell) and introduce a pure-Rust `src-tauri/src/wallet/` domain module with zero Tauri coupling so future features (real custody, cryptography, proving, chain sync) can replace or extend engine internals behind the same IPC contract and thin Tauri command handlers without rewriting the shell or UI.
 
 ## Complexity Tracking
 
